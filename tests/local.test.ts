@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as L from "@/game/local";
-import { clockFor, exportCode, importCode, gameTime, setSpeed } from "@/game/storage";
+import { clockFor, badCodeMessage, exportCode, importCode, gameTime, setSpeed } from "@/game/storage";
 import { kkey } from "@/game/missions";
 import { hourlyRates } from "@/game/config";
 
@@ -79,6 +79,12 @@ describe("singleplayer engine", () => {
     expect(await importCode(code)).toEqual({ save: s, gameNow: T0 + 5 * H });
     const mangled = `Here is my save:\n${code.slice(0, 40)}\n ${code.slice(40, 90)}  ${code.slice(90)}\n`;
     expect((await importCode(mangled))?.save).toEqual(s);
+    // What a hand paste on iOS can add: zero-width/non-breaking spaces, smart dashes, a lowercase prefix.
+    const zw = "\u200B", nb = "\u00A0";
+    const ios = `afn2:${code.slice(5, 60)}${zw}${nb}${code.slice(60, 200)}\u2028${code.slice(200)}`.replace(/--/g, "\u2014");
+    expect((await importCode(ios))?.save).toEqual(s);
+    expect(badCodeMessage(code.slice(0, 100))).toMatch(/95 characters/);
+    expect(badCodeMessage("hello")).toMatch(/No save code/);
     expect(await importCode("garbage")).toBeNull();
     expect(await importCode(code.slice(0, code.length - 30))).toBeNull();
   });

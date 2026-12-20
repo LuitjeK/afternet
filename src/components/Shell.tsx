@@ -5,7 +5,7 @@ import { GameProvider, useGame, type View } from "./state";
 import * as I from "./icons";
 import { fmt } from "./ui";
 import * as L from "@/game/local";
-import { clockFor, importCode, loadAll, readClipboard, type Clock, type Transfer } from "@/game/storage";
+import { badCodeMessage, clockFor, importCode, loadAll, readClipboard, type Clock, type Transfer } from "@/game/storage";
 import { CommandScreen } from "./screens/Command";
 import { PlanetScreen } from "./screens/Planet";
 import { ResearchScreen } from "./screens/Research";
@@ -93,7 +93,7 @@ function NewGame({ onStart, onImport, clock }: { onStart: (s: L.Save) => void; o
               <p className="muted" style={{ fontSize: 13, marginTop: 14 }}>Your game is saved in this browser. <button type="button" className="teal" style={{ background: "none", border: 0, padding: 0, textDecoration: "underline" }} onClick={() => setImporting(true)}>Load a save code</button></p>
             </form>
           ) : (
-            <form onSubmit={async (e) => { e.preventDefault(); const t = await importCode(code); if (t) onImport(t); else setError("That doesn't look like a complete save code. Copy it again from Profile on the other device."); }}>
+            <form onSubmit={async (e) => { e.preventDefault(); const t = await importCode(code); if (t) onImport(t); else setError(badCodeMessage(code)); }}>
               <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Load a save</h1>
               <p className="muted" style={{ margin: "6px 0 6px" }}>Paste the save code you copied from Profile on another device.</p>
               <label htmlFor="code">Save code</label>

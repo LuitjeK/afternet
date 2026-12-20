@@ -82,9 +82,29 @@ export async function exportCode(save: Save, gameNow: number): Promise<string> {
 }
 
 /** Accepts a code with any surrounding text, spaces or line breaks (as pasted from notes, mail, chat). */
+/**
+ * Find the code in pasted text. A hand-pasted code on iOS can come with line breaks,
+ * zero-width or non-breaking spaces, or "smart" dashes, so after the AFN prefix we
+ * drop everything outside the code alphabet. Damage is still caught by gzip's checksum.
+ */
+export function cleanCode(input: string): [string, string, string] | null {
+  const norm = input.normalize("NFKC").replace(/\u2014/g, "--").replace(/[\u2010-\u2013\u2212]/g, "-");
+  const at = norm.search(/AFN(1|2R|2):/i);
+  if (at < 0) return null;
+  const head = norm.slice(at).match(/^AFN(1|2R|2):/i)!;
+  const body = norm.slice(at + head[0].length).replace(/[^A-Za-z0-9+/_=-]/g, "");
+  return body ? [head[0], head[1].toUpperCase(), body] : null;
+}
+
+/** A short explanation for a code that didn't load, so a bad paste can be told apart from a cut-off one. */
+export function badCodeMessage(input: string) {
+  const m = cleanCode(input);
+  if (!m) return "No save code found. It should start with AFN2: — copy it again from Profile on the other device.";
+  return `That save code is damaged or incomplete (${m[2].length} characters came through). Copy it again with the Copy save code button and try Paste from clipboard.`;
+}
+
 export async function importCode(input: string): Promise<Transfer | null> {
-  const flat = input.replace(/\s+/g, "");
-  const m = flat.match(/AFN(1|2|2R):([A-Za-z0-9+/_=-]+)/);
+  const m = cleanCode(input);
   if (!m) return null;
   try {
     const bytes = fromB64(m[2]);
