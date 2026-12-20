@@ -123,8 +123,8 @@ export function Objectives({ compact = false }: { compact?: boolean }) {
             <span className="grow">
               {o.text}
               {o === next && <div className="muted" style={{ fontSize: 12 }}>{o.hint}</div>}
+              {!o.done && Object.keys(o.reward).length > 0 && <div className="reward"><RewardLine reward={o.reward} /></div>}
             </span>
-            {!o.done && Object.keys(o.reward).length > 0 && <RewardLine reward={o.reward} />}
           </li>
         ))}
       </ul>
