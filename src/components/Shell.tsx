@@ -85,7 +85,7 @@ function NewGame({ onStart, onImport, clock }: { onStart: (s: L.Save) => void; o
   return (
     <main className="auth">
       <div className="auth-card">
-        <div className="brand" style={{ padding: "0 0 22px" }}><b>AFTERNET</b><span>first contact</span></div>
+        <div className="brand" style={{ padding: "0 0 22px" }}><img className="brand-mark" src="./icon.svg" alt="" /><b>AFTERNET</b><span>first contact</span></div>
         <section className="panel" style={{ padding: 22 }}>
           {!importing ? (
             <form onSubmit={(e) => { e.preventDefault(); if (valid) onStart(L.newGame(alias, planet.trim(), gameNow(clock), origin)); }}>
@@ -135,7 +135,7 @@ function Frame() {
   return (
     <div className="shell">
       <nav className="rail" aria-label="Main">
-        <div className="brand"><b>AFTERNET</b><span>first contact</span></div>
+        <div className="brand"><img className="brand-mark" src="./icon.svg" alt="" /><b>AFTERNET</b><span>first contact</span></div>
         {NAV.map((n) => (
           <button key={n.id} className="nav-item" aria-current={g.view === n.id ? "page" : undefined} onClick={() => g.setView(n.id)}>
             <n.icon />{n.label}
