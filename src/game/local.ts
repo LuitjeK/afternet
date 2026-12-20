@@ -2,19 +2,24 @@
 // (save, game time) → new save. Storage and the clock live elsewhere (src/game/storage.ts).
 
 import {
-  ALL_TECHS, BUILDINGS, MAX_BUILDING_LEVEL, ORIGINS, SPECS, SPEC_UNLOCK_LEVELS, START_STOCK, buildingCost, buildingSeconds, missionFactor,
-  originById, probeCost, probeSeconds, probeSlots, techCost, techSeconds, totalLevels,
+  ALL_TECHS, BUILDINGS, ORIGINS, RANKS, SPECS, SPEC_UNLOCK_LEVELS, START_STOCK, TRADE_MIN, buildingCost, buildingSeconds, hourlyRates, maxLevel, missionFactor,
+  originById, probeCost, probeSeconds, probeSlots, rankIndex, techCost, techSeconds, totalLevels, tradeRatio,
   type Cost, type Levels, type OriginId, type ProbeType, type Risk, type SpecId, type Stock,
 } from "./config";
 import { canPay, pay, settle, type Amounts, type Job } from "./economy";
 import { checkLaunch, jumps, kkey, missionMinutes, neighbours, rand, resolve, signalActive, stormActive, type Knowledge, type KnowledgeMap, type MissionKind } from "./missions";
-import { DISCOVERIES, FRAGMENTS_TO_REVEAL, HOME_SLOTS, LANES, PLANETS, SIGNALS, SYSTEMS, TRACES, WORLD_EVENTS, discoveryById, planetById, signalById, systemById, traceForSystem } from "./content";
+import { DISCOVERIES, FRAGMENTS_TO_REVEAL, HOME_SLOTS, LANES, PLANETS, SIGNALS, SYSTEMS, TRACES, WORLD_EVENTS, discoveryById, isSecret, planetById, signalById, systemById, traceForSystem, type DiscoveryDef } from "./content";
 import {
-  ALL_OBJECTIVES, CHAPTERS, CHOICE_EVENTS, EVENT_EXPIRE_HOURS, EVENT_FIRST_HOURS, EVENT_MIN_HOURS, EVENT_SPREAD_HOURS, JOURNEY_TITLES,
-  PRESERVE_ECHOES, PRESERVE_HOURS, type Choice, type Effect, type Facts,
+  ALL_OBJECTIVES, CHAPTERS, CHOICE_ECHOES, CHOICE_EVENTS, CONTRACTS, ENDINGS, ENDING_LINES, EPILOGUE, EVENT_EXPIRE_HOURS, EVENT_FIRST_HOURS, EVENT_MIN_HOURS, EVENT_SPREAD_HOURS,
+  FRAGMENT_HINTS, JOURNEY_TITLES, PRESERVE_ECHOES, PRESERVE_HOURS, type Choice, type Effect, type Ending, type Facts,
 } from "./story";
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
+/** The Relay is open for 12 hours, then closed for 12, from the moment you listened (D2). */
+export const RELAY_OPEN_H = 12;
+export const RELAY_CYCLE_H = 24;
+export const LISTEN_PROBES = 3;
+export const BEACON_STAGE = 3;
 const H = 3_600_000;
 const DAY = 86_400_000;
 const RANK: Record<Knowledge, number> = { detected: 1, scanned: 2, surveyed: 3 };
@@ -33,6 +38,9 @@ export interface LogEntry { id: number; kind: "event" | "first" | "system" | "tr
 export interface PendingChoice { discoveryId: string; missionId: string; reward: Cost }
 export interface Preserved { discoveryId: string; reward: Cost; returnsAt: number; done: boolean }
 export interface PendingEvent { n: number; defId: string; at: number; expiresAt: number }
+/** Full-screen moments waiting to be shown: a new chapter (D1), a planet rank (A2) or the ending (D3). */
+export interface Moment { kind: "chapter" | "rank" | "ending"; n: number; at: number }
+export interface Sample { at: number; metals: number; minerals: number; data: number }
 
 export interface Save {
   version: number;
@@ -68,6 +76,17 @@ export interface Save {
   event: { n: number; pending: PendingEvent | null; seen: { defId: string; option: number; at: number }[] };
   traces: string[];
   completedAt: number | null;
+  // v3
+  moments: Moment[];
+  rank: number;
+  contractsDone: string[];
+  traded: number;
+  tuned: number[];
+  history: Sample[];
+  listenedAt: number | null;
+  pendingEnding: boolean;
+  ending: Ending | null;
+  finishedAt: number | null;
 }
 
 export class GameError extends Error {}
@@ -102,11 +121,14 @@ export function newGame(alias: string, planetName: string, now: number, originId
     firedEvents: [], meridianAt: null, reputation: 0, bio: "", lastVisit: now, nextId: 1,
     seed, origin: origin?.id ?? null, choices: {}, pendingChoices: [], preserved: [], objectivesDone: [], chapter: 0, reveal: [],
     event: { n: 0, pending: null, seen: [] }, traces: [], completedAt: null,
+    moments: [], rank: 0, contractsDone: [], traded: 0, tuned: [], history: [], listenedAt: null, pendingEnding: false, ending: null, finishedAt: null,
   };
   (origin?.probes ?? ["surveyor"]).forEach((type, i) => s.probes.push({ id: uid(s, "p"), name: probeName(s, type, i + 1), status: "docked", type }));
   learn(s, "system", home.systemId, "scanned");
   for (const p of PLANETS.filter((p) => p.systemId === home.systemId)) learn(s, "planet", p.id, "scanned");
-  for (const n of neighbours(home.systemId)) if (systemById(n)?.region !== "hidden") learn(s, "system", n, "detected");
+  for (const n of neighbours(home.systemId)) if (!isSecret(systemById(n)?.region)) learn(s, "system", n, "detected");
+  s.rank = rankIndex(s.levels);
+  sample(s, now);
   log(s, "system", `${alias} arrived at ${systemById(home.systemId)?.name}. The universe is listening.`, now);
   if (origin) log(s, "event", origin.intro, now);
   findTrace(s, home.systemId, now);
@@ -118,6 +140,13 @@ export function newGame(alias: string, planetName: string, now: number, originId
 export function migrate(save: Save): Save {
   if (save.version >= SAVE_VERSION) return save;
   const s = save as Save;
+  if (s.version < 2) migrateV2(s);
+  if (s.version < 3) migrateV3(s);
+  s.version = SAVE_VERSION;
+  return s;
+}
+
+function migrateV2(s: Save) {
   s.seed = s.seed ?? ((s.createdAt % 2 ** 31) ^ [...s.alias].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7)) >>> 0;
   s.origin = s.origin ?? null;
   s.choices = s.choices ?? Object.fromEntries(s.discoveries.map((d) => [d.id, "auto" as const]));
@@ -132,8 +161,29 @@ export function migrate(save: Save): Save {
   s.traces = s.traces ?? [s.planet.systemId, ...s.firstScans].map((id) => traceForSystem(id)?.id).filter((x): x is string => !!x);
   s.completedAt = s.completedAt ?? (s.discoveries.some((d) => d.id === "d-relay") ? s.stockAt : null);
   s.probes.forEach((p) => { p.type = p.type ?? "surveyor"; });
-  s.version = SAVE_VERSION;
-  return s;
+}
+
+function migrateV3(s: Save) {
+  for (const b of BUILDINGS) s.levels[b.id] = s.levels[b.id] ?? 0;
+  s.moments = []; s.rank = rankIndex(s.levels); s.contractsDone = []; s.traded = 0; s.tuned = []; s.history = [];
+  s.ending = null; s.finishedAt = null; s.listenedAt = null; s.pendingEnding = false;
+  // Landed on the Relay before endings existed: skip the new steps before it and ask the final question.
+  if (s.discoveries.some((d) => d.id === "d-relay")) {
+    s.listenedAt = s.completedAt ?? s.stockAt;
+    s.objectivesDone = [...new Set([...s.objectivesDone, "o-meridian", "o-beacon", "o-listen", "o-relay"])];
+    s.chapter = Math.min(s.chapter, 3);
+    s.pendingEnding = true;
+  }
+  s.completedAt = null;
+  sample(s, s.stockAt);
+}
+
+function sample(s: Save, at: number) {
+  const r = hourlyRates(s.levels, s.tech);
+  const last = s.history[s.history.length - 1];
+  if (last && last.metals === r.metals && last.minerals === r.minerals && last.data === r.data) return;
+  s.history.push({ at, metals: r.metals, minerals: r.minerals, data: r.data });
+  if (s.history.length > 240) s.history.splice(1, 1);
 }
 
 // ---------- random events (4.2): fixed schedule from the save's seed ----------
@@ -243,6 +293,16 @@ function settleTo(s: Save, at: number) {
   s.stock = state.stock; s.stockAt = state.at; s.levels = state.levels; s.tech = state.tech;
   for (const job of completed) {
     if (job.kind === "probe") s.probes.push({ id: uid(s, "p"), name: job.target, status: "docked", type: s.queues.find((q) => q.id === job.id)?.probeType ?? "surveyor" });
+    if (job.kind === "building" && job.target === "relay_beacon") log(s, "event", `The Relay Beacon reached stage ${job.targetLevel}. ${job.targetLevel >= 5 ? "It is finished, and it is the tallest thing you have ever built." : "You can see it from orbit now."}`, job.finishesAt);
+  }
+  if (completed.length) {
+    sample(s, at);
+    const r = rankIndex(s.levels);
+    if (r > s.rank) {
+      s.rank = r;
+      s.moments.push({ kind: "rank", n: r, at });
+      log(s, "objective", `${s.planet.name} is now a ${RANKS[r].name}. ${RANKS[r].line}`, at);
+    }
   }
   const done = new Set(completed.map((c) => c.id));
   s.queues = s.queues.filter((q) => !done.has(q.id));
@@ -255,12 +315,31 @@ function findTrace(s: Save, systemId: string, at: number) {
   log(s, "trace", `A trace left by ${t.author} (${t.ago}): “${t.text}”`, at);
 }
 
+function resolveListen(s: Save, m: Mission) {
+  m.resolved = true;
+  const probe = s.probes.find((p) => p.id === m.probeId);
+  if (probe) probe.status = "docked";
+  const left = s.missions.filter((x) => x.kind === "listen" && !x.resolved).length;
+  const body = "Three probes, three angles, one moment. For eleven seconds they heard the Relay clearly: a door, opening and closing, once a day. It is open now.";
+  m.result = { title: "Listening at Null Meridian", body, reward: {}, probeLost: false, isFirst: left === 0 };
+  if (left > 0 || s.listenedAt) return;
+  s.listenedAt = m.arrivesAt;
+  learn(s, "planet", "meridian-1", "scanned");
+  s.reveal.push(m.id);
+  log(s, "event", `The Relay has opened. It stays open for ${RELAY_OPEN_H} hours, then closes for ${RELAY_CYCLE_H - RELAY_OPEN_H}. Land while you can.`, m.arrivesAt);
+}
+
+/** Text of a discovery, with the epilogue variant for your ending (F2). */
+const bodyOf = (d: DiscoveryDef, s: Pick<Save, "ending">) => (s.ending && d.byEnding?.[s.ending]) ?? d.body;
+
 function resolveMission(s: Save, m: Mission) {
   if (m.resolved) return;
+  if (m.kind === "listen") return resolveListen(s, m);
   m.resolved = true;
+  const deep = s.levels.deep_array ?? 0;
   const out = resolve({ kind: m.kind, targetId: m.targetId, systemId: m.systemId, seed: m.seed, arrivesAt: m.arrivesAt }, {
-    tech: s.tech, knowledge: s.knowledge, universeStart: s.createdAt, meridianRevealed: !!s.meridianAt,
-    probeType: m.probeType, risk: m.risk, rewardMult: s.tech.patient_orbit ? 1.25 : 1,
+    tech: s.tech, knowledge: s.knowledge, universeStart: s.createdAt, meridianRevealed: !!s.meridianAt, epilogue: !!s.ending,
+    probeType: m.probeType, risk: m.risk, rewardMult: (s.tech.patient_orbit ? 1.25 : 1) * (m.kind === "investigate" ? 1 + 0.1 * deep : 1),
   });
   for (const k of out.knowledge) learn(s, k.type, k.id, k.state);
   const probe = s.probes.find((p) => p.id === m.probeId);
@@ -274,6 +353,7 @@ function resolveMission(s: Save, m: Mission) {
     findTrace(s, m.targetId, m.arrivesAt);
   }
   const d = out.discoveryId ? discoveryById(out.discoveryId) : undefined;
+  if (d?.byEnding && !out.probeLost) out.report.body = bodyOf(d, s);
   if (d && !s.discoveries.some((x) => x.id === d.id)) {
     s.discoveries.push({ id: d.id, at: m.arrivesAt });
     isFirst = true;
@@ -285,9 +365,9 @@ function resolveMission(s: Save, m: Mission) {
       s.pendingChoices.push({ discoveryId: d.id, missionId: m.id, reward: out.reward });
     }
     if (d.fragment) checkMeridian(s, m.arrivesAt);
-    if (d.id === "d-relay" && !s.completedAt) {
-      s.completedAt = m.arrivesAt;
-      log(s, "event", "The Relay has heard you. Your journey report is ready in the Codex.", m.arrivesAt);
+    if (d.id === "d-relay" && !s.ending) {
+      s.pendingEnding = true;
+      log(s, "event", "The Relay has heard you. It is waiting for you to say something.", m.arrivesAt);
     }
   } else {
     s.stock = add(s.stock, out.reward);
@@ -328,7 +408,29 @@ export function facts(s: Save): Facts {
     spec: Object.keys(s.tech).some((k) => k.startsWith("spec_")),
     meridianScanned: meridian === "scanned" || meridian === "surveyed",
     relayFound: s.discoveries.some((d) => d.id === "d-relay"),
+    listened: !!s.listenedAt,
+    ending: !!s.ending,
+    beyondScans: SYSTEMS.filter((x) => x.region === "beyond" && s.firstScans.includes(x.id)).length,
+    beyondDiscoveries: s.discoveries.filter((d) => systemById(siteOf(d.id).systemId)?.region === "beyond").length,
+    lastHeard: s.discoveries.some((d) => d.id === "d-last"),
+    renamed: s.planet.renamed,
+    settledScanned: ["ostra", "pell"].filter((id) => s.firstScans.includes(id)).length,
+    coldSurveyed: PLANETS.filter((p) => /frozen|ice|cold/i.test(p.kind) && s.discoveries.some((d) => d.id === p.discovery)).length,
+    traded: s.traded ?? 0,
+    preserved: Object.values(s.choices).filter((c) => c === "preserve").length,
+    hazardsSurvived: s.missions.filter((m) => m.result?.discoveryId && discoveryById(m.result.discoveryId)?.hazard && !m.result.probeLost).length,
+    tunedByHand: (s.tuned ?? []).length,
+    frontierScanned: SYSTEMS.filter((x) => x.region === "frontier" && s.firstScans.includes(x.id)).length,
+    frontierTotal: SYSTEMS.filter((x) => x.region === "frontier").length,
   };
+}
+
+function dominantChoice(s: Save): Choice | "balanced" {
+  const counts = { study: 0, harvest: 0, preserve: 0 };
+  for (const c of Object.values(s.choices)) if (c !== "auto") counts[c]++;
+  const total = counts.study + counts.harvest + counts.preserve;
+  const top = (Object.entries(counts) as [Choice, number][]).sort((a, b) => b[1] - a[1]);
+  return total === 0 || top[0][1] === top[1][1] ? "balanced" : top[0][0];
 }
 
 function checkObjectives(s: Save, at: number) {
@@ -341,10 +443,28 @@ function checkObjectives(s: Save, at: number) {
       s.stock = add(s.stock, o.reward);
       log(s, "objective", `Objective complete: ${o.text}.`, at);
     }
+    checkContracts(s, f, at);
     if (!ch.objectives.every((o) => s.objectivesDone.includes(o.id))) return;
     s.chapter++;
     const next = CHAPTERS[s.chapter];
-    if (next) log(s, "objective", `${next.title}. ${next.intro}`, at);
+    if (next) {
+      s.moments.push({ kind: "chapter", n: s.chapter, at });
+      log(s, "objective", `${next.title}. ${next.intro}`, at);
+      const dom = dominantChoice(s);
+      if (dom !== "balanced" && Object.keys(s.choices).length >= 3) log(s, "event", CHOICE_ECHOES[dom], at);
+    } else if (!s.finishedAt) {
+      s.finishedAt = at;
+      log(s, "event", "The last voice has spoken. Your journey report is ready in the Codex.", at);
+    }
+  }
+}
+
+function checkContracts(s: Save, f: Facts, at: number) {
+  for (const k of CONTRACTS) {
+    if (k.chapter > s.chapter || s.contractsDone.includes(k.id) || !k.done(f)) continue;
+    s.contractsDone.push(k.id);
+    s.stock = add(s.stock, k.reward);
+    log(s, "objective", `Contract complete: ${k.text}. New badge: ${k.badge}.`, at);
   }
 }
 
@@ -357,7 +477,8 @@ export function upgradeBuilding(save: Save, id: string, now: number): Save {
   const def = BUILDINGS.find((b) => b.id === id);
   if (!def) throw new GameError("Unknown building.");
   const target = (s.levels[def.id] ?? 0) + 1;
-  if (target > MAX_BUILDING_LEVEL) throw new GameError("Already at maximum level.");
+  if (target > maxLevel(def)) throw new GameError("Already at maximum level.");
+  if ((def.unlockChapter ?? 0) > s.chapter) throw new GameError(`Opens in ${CHAPTERS[def.unlockChapter!].title.split(" · ")[0]}.`);
   if (busy(s, "building")) throw new GameError("Construction is busy. One building at a time.");
   const cost = buildingCost(def, target);
   if (!canPay(s.stock, cost)) throw new GameError("Not enough resources.");
@@ -377,7 +498,7 @@ export function startResearch(save: Save, id: string, now: number): Save {
   const cost = techCost(def, target);
   if (!canPay(s.stock, cost)) throw new GameError("Not enough resources.");
   s.stock = pay(s.stock, cost);
-  s.queues.push({ id: uid(s, "q"), kind: "research", target: id, targetLevel: target, startedAt: now, finishesAt: now + techSeconds(def, target) * 1000 });
+  s.queues.push({ id: uid(s, "q"), kind: "research", target: id, targetLevel: target, startedAt: now, finishesAt: now + techSeconds(def, target, s.levels) * 1000 });
   return s;
 }
 
@@ -410,14 +531,101 @@ export function launchMission(
   if (s.missions.some((m) => !m.resolved && m.targetId === targetId)) throw new GameError("A probe is already on its way there.");
   const probe = opts.probeId ? s.probes.find((p) => p.id === opts.probeId && p.status === "docked") : defaultProbe(s.probes);
   if (!probe) throw new GameError("No probe is docked. Wait for one to return or build another.");
+  if (targetId === "meridian-1" && !s.discoveries.some((d) => d.id === "d-relay")) {
+    const w = relayWindow(s, now);
+    if (!w.open) throw new GameError(w.opensAt ? `The Relay is closed. It opens again in ${Math.ceil((w.opensAt - now) / H)} h.` : "The Relay is sealed. Listen with three probes first.");
+  }
   const risk = opts.risk ?? "normal";
   const minutes = missionMinutes(kind, jumps(s.planet.systemId, check.systemId), {
     optics: s.tech.survey_optics ?? 0, strength: check.strength, storm: stormActive(check.systemId, s.createdAt, now),
-    factor: missionFactor(probe.type, risk, s.tech),
+    factor: missionFactor(probe.type, risk, s.tech) * signalFactor(kind, s.levels),
   });
   probe.status = "in_flight";
   s.missions.unshift({ id: uid(s, "m"), kind, targetId, systemId: check.systemId, probeId: probe.id, seed, launchedAt: now, arrivesAt: now + minutes * 60_000, resolved: false, probeType: probe.type ?? "surveyor", risk });
   s.missions = s.missions.slice(0, 80);
+  return s;
+}
+
+/** Deep Array (A5): signal missions 8% faster per level. */
+export const signalFactor = (kind: MissionKind, levels: Partial<Levels>) => (kind === "investigate" ? 1 - 0.08 * (levels.deep_array ?? 0) : 1);
+
+/** Is the Relay open now, and until / from when (D2)? */
+export function relayWindow(s: Pick<Save, "listenedAt">, now: number): { open: boolean; closesAt: number | null; opensAt: number | null } {
+  if (!s.listenedAt || now < s.listenedAt) return { open: false, closesAt: null, opensAt: null };
+  const cycle = RELAY_CYCLE_H * H, open = RELAY_OPEN_H * H;
+  const into = (now - s.listenedAt) % cycle;
+  const start = now - into;
+  return into < open ? { open: true, closesAt: start + open, opensAt: null } : { open: false, closesAt: null, opensAt: start + cycle };
+}
+
+/** Send three docked probes to Null Meridian together (D2). */
+export function listen(save: Save, now: number): Save {
+  const s = advance(save, now);
+  if (s.listenedAt) throw new GameError("You have already heard the Relay.");
+  const k = s.knowledge[kkey("system", "meridian")];
+  if (k !== "scanned" && k !== "surveyed") throw new GameError("Scan Null Meridian first.");
+  if ((s.levels.relay_beacon ?? 0) < BEACON_STAGE) throw new GameError(`The Relay Beacon must reach stage ${BEACON_STAGE} to carry your voice.`);
+  if (s.missions.some((m) => m.kind === "listen" && !m.resolved)) throw new GameError("Your probes are already listening.");
+  const docked = s.probes.filter((p) => p.status === "docked");
+  if (docked.length < LISTEN_PROBES) throw new GameError(`You need ${LISTEN_PROBES} docked probes. ${docked.length} are home.`);
+  const minutes = missionMinutes("listen", jumps(s.planet.systemId, "meridian"), { optics: s.tech.survey_optics ?? 0, factor: s.tech.spec_observatory ? 0.85 : 1 });
+  docked.slice(0, LISTEN_PROBES).forEach((p, i) => {
+    p.status = "in_flight";
+    s.missions.unshift({ id: uid(s, "m"), kind: "listen", targetId: `listen-${i + 1}`, systemId: "meridian", probeId: p.id, seed: i, launchedAt: now, arrivesAt: now + minutes * 60_000, resolved: false, probeType: p.type ?? "surveyor", risk: "careful" });
+  });
+  log(s, "system", "Three probes are on their way to Null Meridian, to listen together.", now);
+  return s;
+}
+
+/** Answer the Relay (D3). Opens the epilogue (F2). */
+export function chooseEnding(save: Save, ending: Ending, now: number): Save {
+  const s = advance(save, now);
+  if (!s.pendingEnding || s.ending) throw new GameError("There is nothing to answer yet.");
+  if (!ENDINGS[ending]) throw new GameError("Unknown answer.");
+  s.ending = ending;
+  s.pendingEnding = false;
+  s.completedAt = now;
+  s.moments.push({ kind: "ending", n: 0, at: now });
+  log(s, "event", `${ENDINGS[ending].title}. ${ENDINGS[ending].text}`, now);
+  for (const n of neighbours("meridian")) if (systemById(n)?.region === "beyond") learn(s, "system", n, "detected");
+  checkObjectives(s, now);
+  return s;
+}
+
+/** Trade Metals for Minerals at the Trade Post (E1). */
+export function trade(save: Save, metals: number, now: number): Save {
+  const s = advance(save, now);
+  const lvl = s.levels.trade_post ?? 0;
+  if (lvl < 1) throw new GameError("Build a Trade Post first.");
+  const m = Math.floor(metals);
+  if (m < TRADE_MIN) throw new GameError(`Trade at least ${TRADE_MIN} Metals.`);
+  if (s.stock.metals < m) throw new GameError("Not enough Metals.");
+  const got = Math.floor(m / tradeRatio(lvl));
+  s.stock = add(s.stock, { metals: -m, minerals: got });
+  s.traded = (s.traded ?? 0) + m;
+  log(s, "system", `Traded ${m} Metals for ${got} Minerals.`, now);
+  checkObjectives(s, now);
+  return s;
+}
+
+/** A fragment tuned by hand (D4): decoded without Xenolinguistics, plus a little Data. */
+export const TUNE_REWARD = 120;
+export function tuneFragment(save: Save, fragment: number, now: number): Save {
+  const s = advance(save, now);
+  const d = DISCOVERIES.find((x) => x.fragment === fragment);
+  if (!d || !s.discoveries.some((x) => x.id === d.id)) throw new GameError("You haven't found that fragment.");
+  if (s.tuned.includes(fragment)) throw new GameError("Already tuned.");
+  s.tuned.push(fragment);
+  s.stock = add(s.stock, { data: TUNE_REWARD });
+  log(s, "system", `You tuned fragment ${fragment} by hand: ${d.decoded ?? ""}`, now);
+  checkObjectives(s, now);
+  return s;
+}
+
+/** Mark a full-screen moment as seen. */
+export function ackMoment(save: Save, now: number): Save {
+  const s = advance(save, now);
+  s.moments.shift();
   return s;
 }
 
@@ -494,6 +702,7 @@ export function rename(save: Save, name: string, now: number): Save {
   if (s.planet.renamed) throw new GameError("You can rename your planet only once.");
   if (!/^[\p{L}\p{N} '\-]{2,24}$/u.test(n)) throw new GameError("2–24 letters, numbers, spaces or dashes.");
   s.planet = { ...s.planet, name: n, renamed: true };
+  checkObjectives(s, now);
   return s;
 }
 
@@ -509,6 +718,7 @@ const TIERS: [string, number][] = [["Archivist", 0.8], ["Cartographer", 0.5], ["
 export const titleFor = (share: number) => TIERS.find(([, at]) => share >= at)![0];
 
 function locationOf(kind: string, targetId: string) {
+  if (kind === "listen") return "Null Meridian · listening";
   if (kind === "scan") return systemById(targetId)?.name ?? targetId;
   if (kind === "survey") { const p = planetById(targetId); return p ? `${systemById(p.systemId)?.name} · ${p.name}` : targetId; }
   const sg = signalById(targetId); return sg ? `${systemById(sg.systemId)?.name} · signal` : targetId;
@@ -526,11 +736,12 @@ function siteOf(discoveryId: string) {
 function journey(s: Save) {
   const counts = { study: 0, harvest: 0, preserve: 0 };
   for (const c of Object.values(s.choices)) if (c !== "auto") counts[c]++;
-  const total = counts.study + counts.harvest + counts.preserve;
-  const top = (Object.entries(counts) as [Choice, number][]).sort((a, b) => b[1] - a[1]);
-  const key: Choice | "balanced" = total === 0 || top[0][1] === top[1][1] ? "balanced" : top[0][0];
+  const key = dominantChoice(s);
   return {
-    ...JOURNEY_TITLES[key], counts,
+    ...JOURNEY_TITLES[key], counts, key,
+    ending: s.ending ? { ...ENDINGS[s.ending], id: s.ending, line: ENDING_LINES[key] } : null,
+    badges: CONTRACTS.filter((k) => s.contractsDone.includes(k.id)).map((k) => k.badge),
+    rank: RANKS[s.rank].name,
     days: Math.max(1, Math.ceil(((s.completedAt ?? s.stockAt) - s.createdAt) / DAY)),
     discoveries: s.discoveries.length, total: DISCOVERIES.length,
     fragments: s.discoveries.filter((d) => discoveryById(d.id)?.fragment).length,
@@ -549,7 +760,8 @@ export function view(s: Save, now: number) {
   const discoveryView = (id: string) => {
     const def = discoveryById(id)!;
     const site = siteOf(id);
-    return { id, title: def.title, body: def.body, kind: def.kind, fragment: def.fragment, decoded: def.decoded && (s.tech.xenolinguistics ?? 0) >= 1 ? def.decoded : undefined, ...site };
+    const decoded = def.decoded && ((s.tech.xenolinguistics ?? 0) >= 1 || (def.fragment && s.tuned.includes(def.fragment))) ? def.decoded : undefined;
+    return { id, title: def.title, body: bodyOf(def, s), kind: def.kind, fragment: def.fragment, decoded, tuned: !!def.fragment && s.tuned.includes(def.fragment), ...site };
   };
   return {
     now,
@@ -569,11 +781,11 @@ export function view(s: Save, now: number) {
       pending: !!m.result!.discoveryId && s.pendingChoices.some((p) => p.missionId === m.id),
     })),
     map: {
-      systems: SYSTEMS.filter((x) => x.region !== "hidden" || st("system", x.id)).map((x) => ({
+      systems: SYSTEMS.filter((x) => !isSecret(x.region) || st("system", x.id)).map((x) => ({
         id: x.id, name: x.name, x: x.x, y: x.y, star: x.star, region: x.region, state: (st("system", x.id) ?? "unknown") as Knowledge | "unknown",
         storm: stormActive(x.id, s.createdAt, now),
       })),
-      lanes: LANES.filter(([a, b]) => (systemById(a)?.region !== "hidden" || st("system", a)) && (systemById(b)?.region !== "hidden" || st("system", b))),
+      lanes: LANES.filter(([a, b]) => (!isSecret(systemById(a)?.region) || st("system", a)) && (!isSecret(systemById(b)?.region) || st("system", b))),
       planets: [
         ...PLANETS.filter((p) => st("planet", p.id)).map((p) => ({ id: p.id, systemId: p.systemId, name: p.name, kind: p.kind, state: st("planet", p.id)!, home: false, choice: s.choices[p.discovery] })),
         { id: "home", systemId: s.planet.systemId, name: s.planet.name, kind: "Your home world", state: "surveyed" as Knowledge, home: true, choice: undefined },
@@ -598,8 +810,43 @@ export function view(s: Save, now: number) {
     // v2
     chapter: ch ? {
       index: s.chapter, title: ch.title, intro: ch.intro,
-      objectives: ch.objectives.map((o) => ({ id: o.id, text: o.text, hint: o.hint, reward: o.reward, done: s.objectivesDone.includes(o.id) })),
+      objectives: ch.objectives.map((o) => ({ id: o.id, text: o.text, hint: o.hint, why: o.why, unlocks: o.unlocks, step: o.step, reward: o.reward, done: s.objectivesDone.includes(o.id) })),
     } : null,
+    // v3
+    story: CHAPTERS.map((c, i) => ({ short: c.short, title: c.title, epilogue: i === EPILOGUE, state: i < s.chapter ? "done" as const : i === s.chapter ? "now" as const : "later" as const,
+      done: c.objectives.filter((o) => s.objectivesDone.includes(o.id)).length, total: c.objectives.length })),
+    moment: (() => {
+      const m = s.moments[0];
+      if (!m) return null;
+      if (m.kind === "rank") return { kind: "rank" as const, title: RANKS[m.n].name, line: RANKS[m.n].line, rank: m.n, next: RANKS[m.n + 1] ?? null };
+      if (m.kind === "ending" && s.ending) return { kind: "ending" as const, title: ENDINGS[s.ending].title, line: `${ENDINGS[s.ending].text} ${ENDING_LINES[dominantChoice(s)]}`, ending: s.ending };
+      const c = CHAPTERS[m.n];
+      return c ? { kind: "chapter" as const, title: c.title, line: c.intro, scene: c.scene, news: c.news, n: m.n } : null;
+    })(),
+    rank: { index: s.rank, name: RANKS[s.rank].name, line: RANKS[s.rank].line, levels: totalLevels(s.levels), next: RANKS[s.rank + 1] ?? null, ranks: RANKS },
+    contracts: CONTRACTS.filter((k) => k.chapter <= s.chapter).map((k) => ({ id: k.id, text: k.text, hint: k.hint, badge: k.badge, reward: k.reward, done: s.contractsDone.includes(k.id) })),
+    badges: CONTRACTS.filter((k) => s.contractsDone.includes(k.id)).map((k) => ({ badge: k.badge, text: k.text })),
+    compass: DISCOVERIES.filter((d) => d.fragment).sort((a, b) => a.fragment! - b.fragment!).map((d) => {
+      const sig = SIGNALS.find((x) => x.discovery === d.id)!;
+      const found = s.discoveries.some((x) => x.id === d.id);
+      const known = !!st("signal", sig.id);
+      const sysKnown = st("system", sig.systemId) === "scanned" || st("system", sig.systemId) === "surveyed";
+      const active = signalActive(sig, s.createdAt, now);
+      return {
+        n: d.fragment!, found, id: d.id, title: found ? d.title : null, tuned: s.tuned.includes(d.fragment!),
+        decoded: found && ((s.tech.xenolinguistics ?? 0) >= 1 || s.tuned.includes(d.fragment!)) ? d.decoded ?? null : null,
+        hint: FRAGMENT_HINTS[d.fragment!], systemId: known || sysKnown ? sig.systemId : null, systemName: known || sysKnown ? systemById(sig.systemId)?.name ?? null : null,
+        detected: known && !found, strength: sig.strength, needs: (s.tech.signal_analysis ?? 0) < sig.strength ? sig.strength : 0,
+        gone: !found && !active && sig.untilDay !== undefined && (now - s.createdAt) / DAY >= sig.untilDay,
+        endsAt: sig.untilDay !== undefined ? s.createdAt + sig.untilDay * DAY : null,
+      };
+    }),
+    relay: { ...relayWindow(s, now), listened: !!s.listenedAt, listening: s.missions.some((m) => m.kind === "listen" && !m.resolved), beacon: s.levels.relay_beacon ?? 0, beaconNeeded: BEACON_STAGE, probesNeeded: LISTEN_PROBES, found: s.discoveries.some((d) => d.id === "d-relay") },
+    pendingEnding: s.pendingEnding,
+    ending: s.ending,
+    finished: s.finishedAt,
+    history: s.history,
+    tradeRatio: tradeRatio(s.levels.trade_post ?? 1),
     chapters: CHAPTERS.length,
     objectivesDone: s.objectivesDone.length,
     objectivesTotal: ALL_OBJECTIVES.length,
@@ -641,7 +888,7 @@ export function nextEventAt(s: Save) {
 
 export function isSave(x: unknown): x is Save {
   const s = x as Save;
-  return !!s && typeof s === "object" && (s.version === 1 || s.version === SAVE_VERSION) && typeof s.alias === "string" && !!s.stock && !!s.levels && Array.isArray(s.missions);
+  return !!s && typeof s === "object" && typeof s.version === "number" && s.version >= 1 && s.version <= SAVE_VERSION && typeof s.alias === "string" && !!s.stock && !!s.levels && Array.isArray(s.missions);
 }
 
 export { ORIGINS };

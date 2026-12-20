@@ -309,3 +309,115 @@ input.field:focus, select.field:focus, textarea.field:focus { outline: none; bor
 .panel.closed { opacity: .5; }
 .doctrine-pair { position: relative; }
 .spec-panel { margin-bottom: 16px; }
+
+/* ---------- v3: plan 2 ---------- */
+
+/* Sky behind every screen, its colour following the chapter (B3). */
+.shell { position: relative; isolation: isolate; --sky: #1b4a6e; }
+.shell[data-chapter="1"] { --sky: #24406e; }
+.shell[data-chapter="2"] { --sky: #5a4220; }
+.shell[data-chapter="3"] { --sky: #6e6650; }
+.shell[data-chapter="4"], .shell[data-chapter="5"] { --sky: #2b4f86; }
+.sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.sky-glow { position: absolute; inset: -20%; background: radial-gradient(ellipse 60% 45% at 75% 10%, color-mix(in srgb, var(--sky) 55%, transparent), transparent 70%), radial-gradient(ellipse 50% 40% at 10% 90%, color-mix(in srgb, var(--sky) 35%, transparent), transparent 70%); transition: background 2s; }
+.sky-stars { position: absolute; inset: -50%; background-image: radial-gradient(1px 1px at 20px 30px, #fff9, transparent), radial-gradient(1px 1px at 120px 80px, #fff6, transparent), radial-gradient(1.5px 1.5px at 200px 160px, #fffa, transparent), radial-gradient(1px 1px at 300px 40px, #fff5, transparent), radial-gradient(1px 1px at 360px 220px, #fff7, transparent); background-size: 400px 260px; animation: drift 240s linear infinite; opacity: .5; }
+.sky-stars.far { background-size: 230px 190px; opacity: .25; animation-duration: 420s; }
+@keyframes drift { to { transform: translate(-400px, -260px); } }
+.panel, .disc-card { backdrop-filter: blur(2px); }
+
+/* Story bar (C1). */
+.storybar { display: flex; gap: 4px; margin: -4px 0 16px; overflow-x: auto; }
+.sb-node { flex: 1 1 0; min-width: 64px; display: grid; justify-items: center; gap: 3px; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: #0d151ecc; position: relative; }
+.sb-dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 600 11px var(--font-jet), monospace; border: 1px solid var(--line-2); color: var(--muted); }
+.sb-label { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.2; }
+.sb-node.done .sb-dot { background: var(--teal); color: #04110e; border-color: var(--teal); }
+.sb-node.now { border-color: #d6a75c88; box-shadow: 0 0 24px #d6a75c22; }
+.sb-node.now .sb-dot { border-color: var(--gold); color: var(--gold); animation: glow 2.4s ease-in-out infinite; }
+.sb-node.now .sb-label { color: var(--ink); }
+.sb-node.epi { border-style: dashed; }
+.sb-prog { width: 70%; height: 3px; border-radius: 2px; background: #ffffff14; overflow: hidden; }
+.sb-prog i { display: block; height: 100%; background: var(--gold); }
+@keyframes glow { 50% { box-shadow: 0 0 12px #d6a75c88; } }
+
+/* Next step (C2). */
+.next-step { border-color: #d6a75c66; background: linear-gradient(135deg, #1a1710ee, #111a24ee); }
+.ns-title { margin: 4px 0 2px; font-size: 20px; font-weight: 600; }
+.home-card .home-art { display: grid; place-items: center; width: 100%; background: none; border: 0; padding: 0; cursor: pointer; margin-bottom: 6px; }
+.home-planet .orbit { animation: spin 40s linear infinite; transform-origin: 100px 100px; }
+.home-planet .orbit.slow { animation-duration: 70s; }
+.home-planet .orbit.fast { animation-duration: 22s; }
+.home-planet .beam { animation: beam 3s ease-in-out infinite; }
+.home-planet .blink, .twinkle { animation: blink 2.6s ease-in-out infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes beam { 50% { opacity: .45; } }
+@keyframes blink { 50% { opacity: .25; } }
+
+/* Activity panel and folds (E4). */
+.act-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.act-row:first-of-type { border-top: 0; }
+.act-k { width: 58px; flex: none; font-size: 11px; text-transform: uppercase; }
+.act-h { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; margin-bottom: 5px; }
+details.fold > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary h2 { margin: 0; font-size: 14px; font-weight: 600; }
+details.fold > summary::after { content: "▾"; color: var(--muted); }
+details.fold[open] > summary { margin-bottom: 10px; }
+details.fold[open] > summary::after { content: "▴"; }
+
+/* Fragment compass (C3) and tuner (D4). */
+.frag-grid { display: grid; gap: 8px; grid-template-columns: 1fr; }
+@media (min-width: 700px) { .frag-grid { grid-template-columns: 1fr 1fr; } }
+.frag { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px dashed var(--line-2); border-radius: 8px; }
+.frag.found { border-style: solid; border-color: #d6a75c66; background: #d6a75c0d; }
+.frag.gone { opacity: .5; }
+.frag-n { width: 24px; height: 24px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12px; border: 1px solid var(--line-2); color: var(--muted); }
+.frag.found .frag-n { background: var(--gold); color: #1a1205; border-color: var(--gold); }
+.linkish { background: none; border: 0; padding: 0; text-decoration: underline; font-size: 12px; text-align: left; cursor: pointer; }
+.tuner { margin-top: 12px; padding: 12px; border: 1px solid #d6a75c55; border-radius: 10px; background: #0a0f15; }
+
+/* The Relay (D2) and the ending (D3). */
+.relay-panel { border-color: #ffe3a055; }
+.relay-steps { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; }
+.relay-steps li.done { color: var(--teal); }
+.relay-steps li.done::marker { content: "✓  "; }
+.ending-choice { border-color: #ffe3a088; box-shadow: 0 0 40px #ffe3a01a; }
+.scene { display: block; border-radius: 10px; }
+.moment-scene { position: relative; margin: 8px -4px 4px; animation: moment-art 1.4s ease-out both; }
+.moment-badge { position: absolute; right: 10px; bottom: -18px; }
+.story-moment .moment-card { border-color: #ffe3a066; }
+.story-moment.rank .moment-card { border-color: #55c7b088; }
+.story-moment .moment-title { font-size: 26px; }
+.news { margin: 4px 0 12px; padding-left: 18px; font-size: 14px; color: var(--teal); animation: moment-fade .9s 1.2s ease-out both; }
+.spin-slow { animation: spin 30s linear infinite; }
+.codex-scene { margin: -4px 0 12px; }
+
+/* Planet: ranks (A2), Trade Post (E1), Beacon (E3). */
+.rank-panel, .trade, .spec-panel { margin-bottom: 16px; }
+.ranks { display: flex; flex-wrap: wrap; gap: 4px; }
+.rank { font: 12px var(--font-jet), monospace; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--line-2); color: var(--muted); }
+.rank.done { color: var(--teal); border-color: #55c7b055; }
+.rank.now { background: var(--teal); color: #04110e; border-color: var(--teal); }
+.beacon-card { border-color: #ffe3a055; }
+.stages { display: flex; gap: 4px; margin-bottom: 10px; }
+.stages i { flex: 1; height: 8px; border-radius: 2px; background: #ffffff12; }
+.stages i.on { background: linear-gradient(90deg, #d6a75c, #ffe3a0); box-shadow: 0 0 8px #ffe3a066; }
+
+/* Live numbers (A3). */
+.res .v.live { position: relative; }
+.pop { position: absolute; left: 0; top: -2px; font: 600 12px var(--font-jet), monospace; color: var(--teal); white-space: nowrap; animation: pop 1.6s ease-out forwards; pointer-events: none; }
+@keyframes pop { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-22px); } }
+
+/* Growth chart (A4). */
+.growth .axis { font: 9px var(--font-jet), monospace; fill: var(--muted); }
+
+/* Living map (B1) and system view (B2). */
+.galaxy-wrap svg { aspect-ratio: 4 / 5; }
+@media (min-width: 600px) { .galaxy-wrap svg { aspect-ratio: 1 / 1; } }
+@media (min-width: 900px) { .galaxy-wrap svg { aspect-ratio: 4 / 3; } }
+.pulse-soft { animation: blink 2.4s ease-in-out infinite; }
+.orrery { display: block; margin: 0 0 10px; border-radius: 8px; background: radial-gradient(ellipse at center, #121c28, #070b11 75%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sky-stars, .sb-node.now .sb-dot, .home-planet .orbit, .home-planet .beam, .home-planet .blink, .twinkle, .pulse-soft, .spin-slow, .pop, .moment-scene, .news { animation: none; }
+}
+.panel { background: color-mix(in srgb, var(--panel) 90%, transparent); }

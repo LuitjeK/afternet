@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { useGame } from "../state";
 import * as L from "@/game/local";
-import { BUILDINGS, MAX_BUILDING_LEVEL, SPECS, SPEC_UNLOCK_LEVELS, buildingCost, buildingSeconds, energyUse, productionAt, totalLevels } from "@/game/config";
-import { PlanetArt } from "../art";
+import { BUILDINGS, SPECS, SPEC_UNLOCK_LEVELS, TRADE_MIN, buildingCost, buildingSeconds, energyUse, maxLevel, productionAt, totalLevels } from "@/game/config";
+import { CHAPTERS } from "@/game/story";
+import { HomePlanet } from "../art";
 import { CostLine, Countdown, PageHead, Panel, Progress, duration, fmt } from "../ui";
 
 export function PlanetScreen() {
@@ -33,8 +34,9 @@ export function PlanetScreen() {
       <div className="grid g3" style={{ marginBottom: 16 }}>
         <Panel className="span2">
           <div style={{ display: "flex", flexWrap: "wrap", gap: 20, alignItems: "center" }}>
-            <PlanetArt kind={g.v.me.origin?.planetKind ?? "ark"} id={`home-${p.name}`} size={140} />
+            <HomePlanet kind={g.v.me.origin?.planetKind ?? "ark"} name={p.name} levels={g.levels} rank={g.v.rank.index} spec={g.v.spec?.id} size={190} />
             <dl className="kv" style={{ flex: "1 1 220px" }}>
+              <dt>Rank</dt><dd className="teal">{g.v.rank.name}</dd>
               <dt>Storage cap</dt><dd>{fmt(g.cap)} each</dd>
               <dt>Probe slots</dt><dd>{g.slots}</dd>
               {g.v.spec && <><dt>Specialisation</dt><dd>{g.v.spec.name}</dd></>}
@@ -53,7 +55,9 @@ export function PlanetScreen() {
         </Panel>
       </div>
 
+      <Ranks />
       <Specialisation />
+      <TradePost />
 
       <div className="grid g2">
         {BUILDINGS.map((def) => {
@@ -62,13 +66,23 @@ export function PlanetScreen() {
           const cost = buildingCost(def, target);
           const secs = buildingSeconds(def, target);
           const mine = build?.target === def.id ? build : null;
-          const maxed = lvl >= MAX_BUILDING_LEVEL;
+          const maxed = lvl >= maxLevel(def);
+          const lockedCh = (def.unlockChapter ?? 0) > (g.v.chapter?.index ?? 99) ? def.unlockChapter! : null;
+          if (lockedCh !== null) {
+            return (
+              <Panel key={def.id} title={<>{def.name} <span className="chip" style={{ fontSize: 11 }}>locked</span></>} className="closed">
+                <p className="muted" style={{ margin: 0, fontSize: 13 }}>{def.blurb}</p>
+                <p className="mono" style={{ fontSize: 12, margin: "8px 0 0" }}>Opens in {CHAPTERS[lockedCh].title}</p>
+              </Panel>
+            );
+          }
           const effect = def.produces
             ? `${productionAt(def, lvl)} → ${productionAt(def, target)} ${def.produces.resource}/h`
-            : def.id === "storage_depot" ? "Raises every storage cap ×1.5" : "+1 probe slot";
+            : def.id === "storage_depot" ? "Raises every storage cap ×1.5" : def.effect ?? "+1 probe slot";
           return (
-            <Panel key={def.id} title={<>{def.name} <span className="mono muted" style={{ fontWeight: 400 }}>lv {lvl}</span></>} meta={def.energyPerLevel ? `−${energyUse(def, lvl)} energy` : undefined}>
+            <Panel key={def.id} className={def.id === "relay_beacon" ? "beacon-card" : ""} title={<>{def.name} <span className="mono muted" style={{ fontWeight: 400 }}>{def.id === "relay_beacon" ? `stage ${lvl}/${maxLevel(def)}` : `lv ${lvl}`}</span></>} meta={def.energyPerLevel ? `−${energyUse(def, lvl)} energy` : undefined}>
               <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>{def.blurb}</p>
+              {def.id === "relay_beacon" && <div className="stages">{Array.from({ length: maxLevel(def) }, (_, i) => <i key={i} className={i < lvl ? "on" : ""} />)}</div>}
               <div className="mono" style={{ fontSize: 12, marginBottom: 10 }}>{effect}{def.energyPerLevel ? ` · uses ${def.energyPerLevel} more energy` : ""}</div>
               {mine ? (
                 <>
@@ -114,6 +128,41 @@ function Specialisation() {
             <span className="muted">{x.effect}</span>
           </button>
         ))}
+      </div>
+    </Panel>
+  );
+}
+
+function Ranks() {
+  const g = useGame();
+  const r = g.v.rank;
+  const prev = r.ranks[r.index].at;
+  const pct = r.next ? Math.min(100, ((r.levels - prev) / (r.next.at - prev)) * 100) : 100;
+  return (
+    <Panel title="Planet rank" meta={`${r.levels} building levels`} className="rank-panel">
+      <div className="ranks">
+        {r.ranks.map((x, i) => <span key={x.name} className={`rank ${i < r.index ? "done" : i === r.index ? "now" : ""}`}>{x.name}</span>)}
+      </div>
+      <p className="muted" style={{ fontSize: 13, margin: "8px 0" }}>{r.line} Every rank adds 5% to all production.</p>
+      {r.next && <><div className="bar"><i style={{ width: `${pct}%` }} /></div><div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{r.next.name} at {r.next.at} building levels</div></>}
+    </Panel>
+  );
+}
+
+function TradePost() {
+  const g = useGame();
+  const lvl = g.levels.trade_post ?? 0;
+  const [amount, setAmount] = useState(500);
+  if (lvl < 1) return null;
+  const ratio = g.v.tradeRatio;
+  const max = Math.floor(g.stock.metals);
+  const amt = Math.min(amount, max);
+  return (
+    <Panel title="Trade Post" meta={`${ratio} Metals → 1 Mineral`} className="trade">
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+        <input type="range" min={TRADE_MIN} max={Math.max(TRADE_MIN, max)} step={50} value={amt} onChange={(e) => setAmount(+e.target.value)} style={{ flex: "1 1 180px" }} aria-label="Metals to trade" />
+        <span className="mono" style={{ fontSize: 13 }}>{fmt(amt)} Met → {fmt(Math.floor(amt / ratio))} Min</span>
+        <button className="btn sm primary" disabled={max < TRADE_MIN} onClick={() => g.run((s, t) => L.trade(s, amt, t), `Traded ${fmt(amt)} Metals.`)}>Trade</button>
       </div>
     </Panel>
   );

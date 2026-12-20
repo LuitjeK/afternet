@@ -11,7 +11,11 @@ export type BuildingId =
   | "solar_array"
   | "data_uplink"
   | "storage_depot"
-  | "probe_bay";
+  | "probe_bay"
+  | "trade_post"
+  | "deep_array"
+  | "decoder_lab"
+  | "relay_beacon";
 
 export interface BuildingDef {
   id: BuildingId;
@@ -21,6 +25,12 @@ export interface BuildingDef {
   baseSeconds: number;
   produces?: { resource: Resource; base: number };
   energyPerLevel?: number;
+  /** Max level (default MAX_BUILDING_LEVEL). */
+  max?: number;
+  /** Chapter index (0 = Chapter I) from which it can be built (A5). */
+  unlockChapter?: number;
+  /** What one more level does, for the planet screen. */
+  effect?: string;
 }
 
 export const COST_GROWTH = 1.6;
@@ -78,7 +88,77 @@ export const BUILDINGS: BuildingDef[] = [
     baseSeconds: 480,
     energyPerLevel: 5,
   },
+  // Chapter buildings (A5) and the megaproject (E3).
+  {
+    id: "trade_post",
+    name: "Trade Post",
+    blurb: "Automated haulers swap your spare Metals for Minerals. Better rates with every level.",
+    baseCost: { metals: 250, minerals: 40 },
+    baseSeconds: 300,
+    energyPerLevel: 5,
+    max: 5,
+    unlockChapter: 1,
+    effect: "Better Metals → Minerals rate",
+  },
+  {
+    id: "deep_array",
+    name: "Deep Array",
+    blurb: "A field of dishes tuned to the faint signals between the stars.",
+    baseCost: { metals: 300, minerals: 150, data: 40 },
+    baseSeconds: 600,
+    energyPerLevel: 15,
+    max: 6,
+    unlockChapter: 1,
+    effect: "Signal missions 8% faster, signals yield 10% more",
+  },
+  {
+    id: "decoder_lab",
+    name: "Decoder Lab",
+    blurb: "Quiet rooms full of people and machines that try to understand what the fragments say.",
+    baseCost: { metals: 400, minerals: 250, data: 120 },
+    baseSeconds: 900,
+    energyPerLevel: 15,
+    max: 5,
+    unlockChapter: 2,
+    effect: "Research 10% faster",
+  },
+  {
+    id: "relay_beacon",
+    name: "Relay Beacon",
+    blurb: "A tower of light that can talk to the Relay. Five stages, each one taller. Hungry for Metals.",
+    baseCost: { metals: 600, minerals: 150, data: 80 },
+    baseSeconds: 1800,
+    energyPerLevel: 20,
+    max: 5,
+    unlockChapter: 3,
+    effect: "One stage taller",
+  },
 ];
+
+export const maxLevel = (def: BuildingDef) => def.max ?? MAX_BUILDING_LEVEL;
+
+/** Metals needed for 1 Mineral at the Trade Post (E1). */
+export const tradeRatio = (level: number) => Math.max(2, 3 - 0.25 * (level - 1));
+export const TRADE_MIN = 100;
+
+// ---------- planet ranks (A2) ----------
+
+export interface RankDef { name: string; at: number; line: string }
+export const RANKS: RankDef[] = [
+  { name: "Outpost", at: 0, line: "A handful of domes and one stubborn probe." },
+  { name: "Colony", at: 10, line: "Lights on the night side. People are starting to stay." },
+  { name: "Settlement", at: 20, line: "Roads between the domes, and traffic on the roads." },
+  { name: "Hub", at: 32, line: "Ships come to you now. Your planet is a place on the map." },
+  { name: "Beacon", at: 46, line: "From three systems away, your world is the brightest thing in the sky." },
+];
+/** +5% production for every rank above Outpost. */
+export const RANK_BONUS = 0.05;
+export function rankIndex(levels: Partial<Levels>) {
+  const t = totalLevels(levels);
+  let i = 0;
+  RANKS.forEach((r, k) => { if (t >= r.at) i = k; });
+  return i;
+}
 
 export const BASE_TRICKLE: Partial<Record<Resource, number>> = { metals: 30, minerals: 15 };
 
@@ -127,9 +207,10 @@ export function hourlyRates(levels: Levels, tech: Record<string, number> = {}) {
     r === "data"
       ? 1 + 0.1 * (tech.data_compression ?? 0) + 0.3 * (tech.spec_observatory ?? 0)
       : 1 + 0.05 * (tech.efficient_extraction ?? 0) + 0.25 * (tech.spec_mining ?? 0);
+  const rank = 1 + RANK_BONUS * rankIndex(levels);
   const scaleStock = (r: Stock) => {
     const trickle = BASE_TRICKLE[r] ?? 0;
-    return Math.round(trickle + (raw[r] - trickle) * efficiency * bonus(r));
+    return Math.round(trickle + (raw[r] - trickle) * efficiency * bonus(r) * rank);
   };
   return {
     metals: scaleStock("metals"),
@@ -153,12 +234,12 @@ export interface TechDef {
 export const TECHS: TechDef[] = [
   { id: "survey_optics", name: "Survey Optics", max: 3, effect: "−10% mission duration per level", baseCost: { minerals: 150, data: 60 }, baseSeconds: 600 },
   { id: "deep_scanning", name: "Deep Scanning", max: 3, effect: "+1 scan range (jumps) per level", baseCost: { metals: 100, minerals: 200, data: 80 }, baseSeconds: 900 },
-  { id: "signal_analysis", name: "Signal Analysis", max: 3, effect: "Investigate signals up to strength = level", baseCost: { minerals: 180, data: 120 }, baseSeconds: 1200 },
+  { id: "signal_analysis", name: "Signal Analysis", max: 3, effect: "Investigate signals up to strength = level", baseCost: { minerals: 150, data: 100 }, baseSeconds: 1000 },
   { id: "probe_shielding", name: "Probe Shielding", max: 2, effect: "Probes survive hazardous sites", baseCost: { metals: 300, minerals: 150, data: 60 }, baseSeconds: 1500 },
   { id: "efficient_extraction", name: "Efficient Extraction", max: 5, effect: "+5% Metals and Minerals per level", baseCost: { metals: 200, minerals: 200, data: 40 }, baseSeconds: 900 },
   { id: "energy_grid", name: "Energy Grid", max: 5, effect: "+5% Energy per level", baseCost: { metals: 150, minerals: 250, data: 40 }, baseSeconds: 900 },
   { id: "data_compression", name: "Data Compression", max: 3, effect: "+10% Data, +1 Data per discovery", baseCost: { minerals: 120, data: 150 }, baseSeconds: 1200 },
-  { id: "xenolinguistics", name: "Xenolinguistics", max: 3, effect: "Decode Precursor fragments", baseCost: { minerals: 300, data: 300 }, baseSeconds: 2400 },
+  { id: "xenolinguistics", name: "Xenolinguistics", max: 3, effect: "Decode Precursor fragments", baseCost: { minerals: 200, data: 220 }, baseSeconds: 1800 },
 ];
 
 /** Doctrines: three pairs of mutually exclusive research paths. Pick one of each pair, or neither. */
@@ -177,8 +258,9 @@ export function techCost(def: TechDef, targetLevel: number): Cost {
   return scale(def.baseCost, 1.8 ** (targetLevel - 1));
 }
 
-export function techSeconds(def: TechDef, targetLevel: number): number {
-  return Math.round(def.baseSeconds * 1.8 ** (targetLevel - 1));
+export function techSeconds(def: TechDef, targetLevel: number, levels?: Partial<Levels>): number {
+  const lab = 1 - 0.1 * (levels?.decoder_lab ?? 0);
+  return Math.round(def.baseSeconds * 1.8 ** (targetLevel - 1) * lab);
 }
 
 export const PROBE_COST: Cost = { metals: 100, minerals: 60, data: 10 };
@@ -238,7 +320,7 @@ export const SPECS: { id: SpecId; name: string; effect: string }[] = [
 ];
 /** Total building levels needed before a specialisation can be chosen. */
 export const SPEC_UNLOCK_LEVELS = 14;
-export const totalLevels = (levels: Levels) => Object.values(levels).reduce((a, b) => a + (b ?? 0), 0);
+export const totalLevels = (levels: Partial<Levels>) => Object.values(levels).reduce((a, b) => a + (b ?? 0), 0);
 
 // ---------- origins (5.3) ----------
 

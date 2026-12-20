@@ -5,6 +5,7 @@ import { useGame } from "../state";
 import * as L from "@/game/local";
 import { badCodeMessage, exportCode, importCode, readClipboard, wipe } from "@/game/storage";
 import { PageHead, Panel, when } from "../ui";
+import { GrowthChart } from "../growth";
 
 const TIERS = [["Drifter", 0], ["Surveyor", 0.25], ["Cartographer", 0.5], ["Archivist", 0.8]] as const;
 
@@ -72,6 +73,17 @@ export function ProfileScreen() {
             <dt>Objectives</dt><dd>{g.v.objectivesDone}/{g.v.objectivesTotal}</dd>
           </dl>
           <button className="btn sm" style={{ marginTop: 12 }} onClick={() => g.setView("codex")}>Open the Codex</button>
+        </Panel>
+
+        <Panel title="Growth" meta={g.v.rank.name} className="span2">
+          <GrowthChart />
+        </Panel>
+
+        <Panel title="Badges" meta={`${g.v.badges.length}/${g.v.contracts.length || 0}`}>
+          {g.v.badges.length === 0 && <div className="empty">Finish side contracts on Command to earn badges.</div>}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {g.v.badges.map((b) => <span key={b.badge} className="chip gold" title={b.text}>{b.badge}</span>)}
+          </div>
         </Panel>
 
         <Panel title="Discovery history" meta={`${g.v.journal.length} discoveries`} className="span2">

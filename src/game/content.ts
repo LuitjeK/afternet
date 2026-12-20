@@ -2,6 +2,7 @@
 // Server-only in practice: the client receives only what a player has discovered (no spoilers).
 
 import type { Cost } from "./config";
+import type { Ending } from "./story";
 
 export type StarClass = "yellow" | "red" | "blue" | "white" | "binary";
 
@@ -11,7 +12,7 @@ export interface SystemDef {
   x: number;
   y: number;
   star: StarClass;
-  region: "settled" | "frontier" | "hidden";
+  region: "settled" | "frontier" | "hidden" | "beyond";
 }
 
 export interface PlanetDef {
@@ -47,6 +48,8 @@ export interface DiscoveryDef {
   decoded?: string;
   /** Hazards destroy the probe unless Probe Shielding ≥ 1. */
   hazard?: boolean;
+  /** Epilogue text that depends on how you answered the Relay (F2). */
+  byEnding?: Record<Ending, string>;
 }
 
 export const SYSTEMS: SystemDef[] = [
@@ -63,7 +66,14 @@ export const SYSTEMS: SystemDef[] = [
   { id: "sorrow", name: "The Sorrow", x: 760, y: 760, star: "red", region: "frontier" },
   { id: "mirren", name: "Mirren", x: 860, y: 260, star: "yellow", region: "frontier" },
   { id: "meridian", name: "Null Meridian", x: 900, y: 640, star: "white", region: "hidden" },
+  // Beyond the Relay (F2): only on the map after the ending.
+  { id: "threshold", name: "Threshold", x: 1000, y: 540, star: "white", region: "beyond" },
+  { id: "harbour", name: "Quiet Harbour", x: 1010, y: 760, star: "yellow", region: "beyond" },
+  { id: "farchoir", name: "The Far Choir", x: 1110, y: 640, star: "blue", region: "beyond" },
 ];
+
+/** Systems that are not on the map until the story puts them there. */
+export const isSecret = (region: SystemDef["region"] | undefined) => region === "hidden" || region === "beyond";
 
 export const LANES: [string, string][] = [
   ["halcyon", "ostra"], ["halcyon", "pell"], ["ostra", "pell"], ["pell", "vey"],
@@ -71,6 +81,7 @@ export const LANES: [string, string][] = [
   ["anwar", "lir"], ["ostra", "eskar"], ["vey", "eskar"], ["kessel", "sorrow"],
   ["corva", "sorrow"], ["vey", "mirren"], ["corva", "vey"], ["tamsin", "lir"],
   ["corva", "meridian"], ["sorrow", "meridian"],
+  ["meridian", "threshold"], ["meridian", "harbour"], ["threshold", "farchoir"], ["harbour", "farchoir"],
 ];
 
 /** Home planet slots, assigned in order on registration. */
@@ -105,21 +116,26 @@ export const PLANETS: PlanetDef[] = [
   { id: "mirren-1", systemId: "mirren", slot: 1, name: "Mirren I", kind: "Temperate", discovery: "d-garden" },
   { id: "mirren-5", systemId: "mirren", slot: 5, name: "Mirren V", kind: "Mirror moon", discovery: "d-mirror" },
   { id: "meridian-1", systemId: "meridian", slot: 1, name: "The Relay", kind: "Artificial", discovery: "d-relay" },
+  { id: "threshold-1", systemId: "threshold", slot: 1, name: "Doorstep", kind: "Barren", discovery: "d-doorstep" },
+  { id: "threshold-3", systemId: "threshold", slot: 3, name: "Lamplight", kind: "Temperate", discovery: "d-lamplight" },
+  { id: "harbour-2", systemId: "harbour", slot: 2, name: "Mooring", kind: "Ocean world", discovery: "d-mooring" },
+  { id: "farchoir-4", systemId: "farchoir", slot: 4, name: "The Organ", kind: "Gas giant", discovery: "d-organ" },
 ];
 
 export const SIGNALS: SignalDef[] = [
   { id: "s-pulse", systemId: "kessel", label: "Repeating pulse, 41.7 s", strength: 1, discovery: "d-pulse" },
   { id: "s-choir", systemId: "vey", label: "The Choir", strength: 2, discovery: "d-choir", untilDay: 8 },
-  { id: "s-lullaby", systemId: "tamsin", label: "A slow lullaby", strength: 1, discovery: "d-lullaby", fromDay: 2 },
+  { id: "s-lullaby", systemId: "tamsin", label: "A slow lullaby", strength: 1, discovery: "d-lullaby", fromDay: 0.5 },
   { id: "s-echo", systemId: "lir", label: "Echo", strength: 2, discovery: "d-echo" },
   { id: "s-count", systemId: "eskar", label: "Counting", strength: 2, discovery: "d-count" },
   { id: "s-silence", systemId: "mirren", label: "A hole in the noise", strength: 1, discovery: "d-silence" },
-  { id: "s-corva", systemId: "corva", label: "Unclassified", strength: 3, discovery: "d-unclassified", fromDay: 1 },
+  { id: "s-corva", systemId: "corva", label: "Unclassified", strength: 3, discovery: "d-unclassified", fromDay: 0.75 },
   { id: "s-distress", systemId: "sorrow", label: "Distress call", strength: 3, discovery: "d-distress" },
   // Short windows (4.4): announced when they open and a day before they close.
   { id: "s-comet", systemId: "anwar", label: "A comet that hums", strength: 1, discovery: "d-comet", fromDay: 3, untilDay: 6 },
   { id: "s-flicker", systemId: "ostra", label: "Flickering beacon", strength: 2, discovery: "d-flicker", fromDay: 5, untilDay: 9 },
   { id: "s-wake", systemId: "kessel", label: "A wake in the dust", strength: 1, discovery: "d-wake", fromDay: 10, untilDay: 13 },
+  { id: "s-last", systemId: "farchoir", label: "The last transmission", strength: 1, discovery: "d-last" },
 ];
 
 const D = (d: DiscoveryDef) => d;
@@ -160,6 +176,26 @@ export const DISCOVERIES: DiscoveryDef[] = [
   D({ id: "d-comet", kind: "signal", title: "The Humming Comet", body: "A comet is crossing Anwar's Reach, and its tail is singing. The ice crystals ring at one note as they boil off. When the probe matched the note, the comet changed course by four metres.", reward: { minerals: 250, data: 120 } }),
   D({ id: "d-flicker", kind: "signal", title: "The Flickering Beacon", body: "A beacon in Ostra flickers in patterns of three. It is an old navigation light, and it is warning ships away from a lane that no longer exists.", reward: { metals: 300, data: 140 } }),
   D({ id: "d-wake", kind: "signal", title: "A Wake in the Dust", body: "Something large passed through Kessel's dust cloud eleven days ago and left a wake that has not closed. It is still moving. It is moving toward Halcyon.", reward: { data: 200 } }),
+  // beyond the Relay (F2)
+  D({ id: "d-doorstep", kind: "planet", title: "The Doorstep", body: "A plain of black stone with one path worn into it, leading from nowhere to the edge of a cliff. The path is new. The footprints are exactly the size of your probe's feet.", reward: { metals: 900, minerals: 400 } }),
+  D({ id: "d-mooring", kind: "planet", title: "The Moorings", body: "Hundreds of empty docking cradles float in Mooring's upper air, each one sized for a ship like yours. One of them has your planet's registration painted on it, in fresh paint.", reward: { minerals: 900, data: 150 } }),
+  D({ id: "d-organ", kind: "planet", title: "The Organ", body: "The gas giant's storms are tuned. Wind runs through bands of cloud like air through pipes, and the planet plays one long chord. Fragment by fragment, it is the Choir's song, slowed down a thousand times.", reward: { data: 400 } }),
+  D({
+    id: "d-lamplight", kind: "planet", title: "Lamplight", body: "A temperate world with oceans, forests and one city.", reward: { metals: 600, minerals: 600, data: 200 },
+    byEnding: {
+      answer: "A temperate world, and on its night side a city's worth of lights spelling your planet's name. They switched them on when your answer arrived.",
+      silence: "A temperate world, dark and calm. Thousands of small receivers cover its hills, all pointed outward, all listening. Yours would fit right in.",
+      shutdown: "A temperate world going dark one district at a time. The last lit window blinks the Choir's four notes, slower each time.",
+    },
+  }),
+  D({
+    id: "d-last", kind: "signal", title: "The Last Transmission", body: "One more message from the Relay's makers.", reward: { data: 600 },
+    byEnding: {
+      answer: "The last transmission is a reply. It is short, and it is in your own protocol: \u201cWe heard you. We are coming to visit. Leave the light on.\u201d",
+      silence: "The last transmission is not a message. It is a list of names, thousands of them: everyone who ever kept quiet at a Relay. Yours is at the bottom. The list is still growing.",
+      shutdown: "The last transmission is an automatic notice, the final one the Relay will ever send: \u201cSignal ended by request. Whoever you are, you are on your own now. Good luck.\u201d",
+    },
+  }),
   D({ id: "d-distress", kind: "signal", title: "Distress Call", body: "A call for help in no language we know, repeating from the Sorrow. The source is a probe. Its design is ours. Its serial number has not been issued yet.", reward: { data: 220 } }),
 ];
 
@@ -177,8 +213,8 @@ export interface WorldEventDef {
 }
 
 export const WORLD_EVENTS: WorldEventDef[] = [
-  { id: "e-corva", day: 1, text: "A weak signal has appeared near Corva. Strength 3. Nobody has heard it before.", revealsSignal: "s-corva" },
-  { id: "e-lullaby", day: 2, text: "Something under Tamsin's ocean has started to sing.", revealsSignal: "s-lullaby" },
+  { id: "e-corva", day: 0.75, text: "A weak signal has appeared near Corva. Strength 3. Nobody has heard it before.", revealsSignal: "s-corva" },
+  { id: "e-lullaby", day: 0.5, text: "Something under Tamsin's ocean has started to sing.", revealsSignal: "s-lullaby" },
   { id: "e-storm", day: 4, text: "An ion storm is building over Corva. Missions there will take half again as long for a day.", storm: { systemId: "corva", hours: 24 } },
   { id: "e-choir-fading", day: 6, text: "The Choir in Vey is fading. Estimated silence in 2 days." },
   { id: "e-anomaly", day: 8, text: "Archive record 0x00F1 was edited. No author. No timestamp." },

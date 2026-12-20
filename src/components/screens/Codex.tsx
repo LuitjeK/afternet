@@ -4,9 +4,10 @@
 
 import { useState } from "react";
 import { useGame } from "../state";
-import { PlanetArt } from "../art";
+import { PlanetArt, SceneArt } from "../art";
 import { PageHead, Panel, when } from "../ui";
-import { ChoiceButtons } from "../story";
+import { GrowthChart } from "../growth";
+import { ChoiceButtons, FragmentCompass } from "../story";
 
 const CHOICE_TEXT = { study: "studied", harvest: "harvested", preserve: "left untouched", auto: "" } as const;
 type Filter = "all" | "planet" | "signal" | "fragment";
@@ -26,6 +27,7 @@ export function CodexScreen() {
     <>
       <PageHead path="codex" title="The Codex" sub={`${found} of ${s.codex.length} discoveries. Every wonder in this universe has a page here; the empty ones are still out there.`} />
       {s.completed && <Journey />}
+      {s.compass.some((f) => f.found) && <div style={{ marginBottom: 16 }}><FragmentCompass /></div>}
 
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10, margin: "0 0 12px" }}>
         <div className="seg" role="group" aria-label="Filter">
@@ -38,8 +40,9 @@ export function CodexScreen() {
 
       {sel && (
         <Panel title={<span className="gold">{sel.title}</span>} meta={<button className="btn sm" onClick={() => setOpen(null)}>Close</button>} className="codex-open">
+          <div className="codex-scene"><SceneArt kind={sel.art} id={sel.artId} title={sel.title} height={150} /></div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center" }}>
-            <PlanetArt kind={sel.art} id={sel.artId} size={110} />
+            <PlanetArt kind={sel.art} id={sel.artId} size={72} />
             <div style={{ flex: "1 1 240px" }}>
               <div className="mono muted" style={{ fontSize: 12 }}>{sel.location} · {when(sel.at, g.now)}{sel.choice && sel.choice !== "auto" ? ` · ${CHOICE_TEXT[sel.choice]}` : ""}</div>
               <p className="lead" style={{ margin: "6px 0" }}>{sel.body}</p>
@@ -86,6 +89,14 @@ function Journey() {
           <p className="lead" style={{ margin: 0 }}>{j.line}</p>
         </div>
       </div>
+      {j.ending && (
+        <div style={{ marginTop: 14 }}>
+          <div className="mono muted" style={{ fontSize: 12 }}>Your ending · {j.ending.title}</div>
+          <p className="lead" style={{ margin: "4px 0 0" }}>{j.ending.text} {j.ending.line}</p>
+        </div>
+      )}
+      {j.badges.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 12 }}>{j.badges.map((b) => <span key={b} className="chip gold">{b}</span>)}</div>}
+      <div style={{ marginTop: 14 }}><GrowthChart /></div>
       <dl className="kv" style={{ marginTop: 14, gridTemplateColumns: "auto 1fr auto 1fr" }}>
         <dt>Days</dt><dd>{j.days}</dd>
         <dt>Discoveries</dt><dd>{j.discoveries}/{j.total}</dd>
@@ -97,6 +108,7 @@ function Journey() {
         <dt>Probes lost</dt><dd>{j.probesLost}</dd>
         <dt>Traces found</dt><dd>{j.traces}</dd>
         <dt>Events answered</dt><dd>{j.events}</dd>
+        <dt>Planet rank</dt><dd>{j.rank}</dd>
       </dl>
     </Panel>
   );
