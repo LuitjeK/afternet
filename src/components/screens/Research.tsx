@@ -8,7 +8,7 @@ import { CostLine, Countdown, PageHead, Panel, Progress, duration } from "../ui"
 export function ResearchScreen() {
   return (
     <>
-      <PageHead path="research" title="Research" sub="One project at a time. Research unlocks deeper scans, stronger signals and the Precursor fragments." />
+      <PageHead path="research" title="Research" sub="One project at a time. Research unlocks deeper scans, stronger signals and the Precursor fragments. A Decoder Lab makes every project faster." />
       <div className="grid g2">
         {TECHS.map((t) => <TechCard key={t.id} t={t} />)}
       </div>
@@ -56,7 +56,7 @@ function TechCard({ t }: { t: TechDef }) {
       ) : (
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
           {maxed ? <span className="muted" style={{ fontSize: 13 }}>Fully researched</span> : (
-            <div><CostLine cost={cost} have={g.stock} /><div className="mono muted" style={{ fontSize: 12 }}>{duration(techSeconds(t, target) * 1000)}</div></div>
+            <div><CostLine cost={cost} have={g.stock} /><div className="mono muted" style={{ fontSize: 12 }}>{duration(techSeconds(t, target, g.levels) * 1000)}</div></div>
           )}
           <button className="btn sm" disabled={maxed || !!job || !g.canAfford(cost)} onClick={() => g.run((s, now) => L.startResearch(s, t.id, now), `${t.name} research started.`)}>
             {maxed ? "Done" : job ? "Lab busy" : t.excludes ? "Choose" : "Start"}

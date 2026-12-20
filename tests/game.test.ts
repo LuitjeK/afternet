@@ -4,7 +4,7 @@ import { accrue, settle, pay, type EconState } from "@/game/economy";
 import { checkLaunch, jumps, missionMinutes, resolve, kkey } from "@/game/missions";
 
 const H = 3_600_000;
-const levels = (l: Partial<Levels> = {}): Levels => ({ metal_extractor: 0, mineral_refinery: 0, solar_array: 0, data_uplink: 0, storage_depot: 0, probe_bay: 0, ...l });
+const levels = (l: Partial<Levels> = {}): Levels => ({ metal_extractor: 0, mineral_refinery: 0, solar_array: 0, data_uplink: 0, storage_depot: 0, probe_bay: 0, trade_post: 0, deep_array: 0, decoder_lab: 0, relay_beacon: 0, ...l });
 const state = (l: Partial<Levels> = {}, stock = { metals: 0, minerals: 0, data: 0 }): EconState => ({ stock, at: 0, levels: levels(l), tech: {} });
 
 describe("production", () => {

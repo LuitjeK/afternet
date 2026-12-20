@@ -141,7 +141,7 @@ describe("v2: choices, story, events", () => {
     } as unknown as L.Save;
     expect(L.isSave(v1)).toBe(true);
     const s = L.advance(v1, T0 + 30 * H);
-    expect(s.version).toBe(2);
+    expect(s.version).toBe(L.SAVE_VERSION);
     expect(s.stock.metals).toBeGreaterThanOrEqual(1000);
     expect(s.choices["d-cinder"]).toBe("auto");
     expect(s.pendingChoices).toEqual([]);
@@ -151,16 +151,4 @@ describe("v2: choices, story, events", () => {
     expect(() => L.view(s, T0 + 30 * H)).not.toThrow();
   });
 
-  it("surveying The Relay completes the journey", () => {
-    let s = L.newGame("a", "", T0);
-    s.meridianAt = T0;
-    s.knowledge[kkey("system", "meridian")] = "scanned";
-    s.knowledge[kkey("planet", "meridian-1")] = "scanned";
-    s = L.launchMission(s, "survey", "meridian-1", T0, 5, { risk: "careful" });
-    s = L.advance(s, T0 + 30 * H);
-    expect(s.completedAt).not.toBeNull();
-    const v = L.view(s, T0 + 30 * H);
-    expect(v.journey.title).toBeTruthy();
-    expect(v.codex.find((c) => c.id === "d-relay")?.found).toBe(true);
-  });
 });

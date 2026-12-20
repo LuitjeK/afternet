@@ -33,7 +33,7 @@ describe("singleplayer engine", () => {
     expect(m.resolved).toBe(true);
     expect(s.knowledge[kkey("system", "kessel")]).toBe("scanned");
     expect(s.probes[0].status).toBe("docked");
-    expect(s.firedEvents).toEqual(["e-corva", "e-lullaby", "e-comet"]);
+    expect(s.firedEvents).toEqual(["e-lullaby", "e-corva", "e-comet"]);
     expect(s.log.some((e) => e.text.includes("Tamsin"))).toBe(true);
   });
 

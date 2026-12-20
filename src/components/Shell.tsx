@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, type ComponentType, type SVGProps } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type SVGProps } from "react";
 import { GameProvider, useGame, type View } from "./state";
 import * as I from "./icons";
 import { fmt } from "./ui";
@@ -16,8 +16,9 @@ import { ArchiveScreen } from "./screens/Archive";
 import { ProfileScreen } from "./screens/Profile";
 import { MoreScreen } from "./screens/More";
 import { CodexScreen } from "./screens/Codex";
-import { DiscoveryMoment } from "./story";
-import { ORIGINS, type OriginId } from "@/game/config";
+import { DiscoveryMoment, StoryMoment } from "./story";
+import { chime } from "./sound";
+import { BUILDINGS, ORIGINS, type OriginId } from "@/game/config";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 const NAV: { id: View; label: string; icon: Icon }[] = [
@@ -132,8 +133,10 @@ function Frame() {
   const me = g.v.me;
   const inFlight = g.missions.length;
 
+  useBuildAlerts();
   return (
-    <div className="shell">
+    <div className="shell" data-chapter={g.v.chapter?.index ?? 5}>
+      <div className="sky" aria-hidden><div className="sky-stars" /><div className="sky-stars far" /><div className="sky-glow" /></div>
       <nav className="rail" aria-label="Main">
         <div className="brand"><img className="brand-mark" src="./icon.svg" alt="" /><b>AFTERNET</b><span>first contact</span></div>
         {NAV.map((n) => (
@@ -155,6 +158,7 @@ function Frame() {
       </div>
 
       <DiscoveryMoment />
+      <StoryMoment />
       {g.toast && <div role="status" className={`toast ${g.toast.tone}`} onClick={() => g.setToast(null)}>{g.toast.text}</div>}
 
       <nav className="tabbar" aria-label="Main">
@@ -172,6 +176,55 @@ function Frame() {
   );
 }
 
+/** A building that finishes lights up with a sound and a note (A3). */
+function useBuildAlerts() {
+  const g = useGame();
+  const prev = useRef(g.levels);
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = g.levels;
+    const up = BUILDINGS.filter((b) => (g.levels[b.id] ?? 0) > (before[b.id] ?? 0));
+    if (up.length === 0) return;
+    chime("build");
+    const b = up[0];
+    queueMicrotask(() => g.setToast({ text: `${b.name} reached ${b.id === "relay_beacon" ? "stage" : "level"} ${g.levels[b.id]}.`, tone: "ok" }));
+  }, [g.levels]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** A number that counts up smoothly, and throws a "+123" when it jumps (A3). */
+function LiveNumber({ value, rate }: { value: number; rate: number }) {
+  const [shown, setShown] = useState(value);
+  const [pops, setPops] = useState<{ id: number; n: number }[]>([]);
+  const last = useRef(value);
+  const shownRef = useRef(value);
+  useEffect(() => {
+    const jump = value - last.current;
+    last.current = value;
+    // A gain much bigger than a few seconds of production is a reward: show it.
+    if (jump > Math.max(20, rate / 600)) {
+      const id = Date.now() + Math.random();
+      setPops((p) => [...p.slice(-2), { id, n: jump }]);
+      setTimeout(() => setPops((p) => p.filter((x) => x.id !== id)), 1600);
+    }
+    const from = shownRef.current, to = value, t0 = performance.now();
+    let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / 600);
+      shownRef.current = from + (to - from) * (1 - (1 - k) ** 3);
+      setShown(shownRef.current);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <span className="v live">
+      {fmt(shown)}
+      {pops.map((p) => <span key={p.id} className="pop">+{fmt(p.n)}</span>)}
+    </span>
+  );
+}
+
 const SPEEDS = [1, 10, 60];
 
 function TopBar() {
@@ -179,10 +232,10 @@ function TopBar() {
   const e = g.rates.energy;
   const balance = e.produced - e.consumed;
   const items = [
-    { l: "Metals", v: fmt(g.stock.metals), r: `+${fmt(g.rates.metals)}/h`, c: "#b9c3cf" },
-    { l: "Minerals", v: fmt(g.stock.minerals), r: `+${fmt(g.rates.minerals)}/h`, c: "var(--blue)" },
+    { l: "Metals", n: g.stock.metals, rate: g.rates.metals, r: `+${fmt(g.rates.metals)}/h`, c: "#b9c3cf" },
+    { l: "Minerals", n: g.stock.minerals, rate: g.rates.minerals, r: `+${fmt(g.rates.minerals)}/h`, c: "var(--blue)" },
     { l: "Energy", v: `${balance >= 0 ? "+" : ""}${balance}`, r: `${e.produced}/${e.consumed}`, c: "var(--teal)", warn: balance < 0 },
-    { l: "Data", v: fmt(g.stock.data), r: `+${fmt(g.rates.data)}/h`, c: "var(--gold)" },
+    { l: "Data", n: g.stock.data, rate: g.rates.data, r: `+${fmt(g.rates.data)}/h`, c: "var(--gold)" },
   ];
   return (
     <header className="topbar">
@@ -190,7 +243,7 @@ function TopBar() {
         {items.map((i) => (
           <div className="res" key={i.l} title={i.l}>
             <span className="l"><span className="dot" style={{ color: i.c }} />{i.l}</span>
-            <span className="v">{i.v}</span>
+            {i.n !== undefined ? <LiveNumber value={i.n} rate={(i.rate ?? 0) * g.speed} /> : <span className="v">{i.v}</span>}
             <span className={`r ${i.warn ? "warn" : ""}`}>{i.r}</span>
           </div>
         ))}

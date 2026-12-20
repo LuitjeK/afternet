@@ -89,7 +89,7 @@ const vary = (c: Cost, seed: number, mult = 1): Cost => {
 
 export function resolve(
   m: { kind: MissionKind; targetId: string; systemId: string; seed: number; arrivesAt: number },
-  ctx: { tech: Record<string, number>; knowledge: KnowledgeMap; universeStart: number; meridianRevealed: boolean; probeType?: ProbeType; risk?: Risk; rewardMult?: number },
+  ctx: { tech: Record<string, number>; knowledge: KnowledgeMap; universeStart: number; meridianRevealed: boolean; epilogue?: boolean; probeType?: ProbeType; risk?: Risk; rewardMult?: number },
 ): Outcome {
   const pt = probeType(ctx.probeType);
   const mult = pt.reward * (ctx.rewardMult ?? 1);
@@ -110,6 +110,7 @@ export function resolve(
     for (const s of signals) if (!ctx.knowledge[kkey("signal", s.id)]) kn.push({ type: "signal", id: s.id, state: "detected" });
     for (const n of neighbours(sys.id)) {
       if (systemById(n)?.region === "hidden" && !ctx.meridianRevealed) continue;
+      if (systemById(n)?.region === "beyond" && !ctx.epilogue) continue;
       if (!ctx.knowledge[kkey("system", n)]) kn.push({ type: "system", id: n, state: "detected" });
     }
     const reward = vary({ data: 25 + 5 * planets.length }, m.seed, mult);
