@@ -11,3 +11,4 @@
 | 2026-12-20 | Accounts created server-side with the secret key after checking the invite code; public sign-up disabled | Invite code can't be bypassed; no confirmation emails (avoids Supabase's email limits) |
 | 2026-12-20 | New players start with Solar Array 1 and Probe Bay 1 + one probe | A first mine works immediately and the first mission can launch within minutes |
 | 2026-12-20 | Next.js Cache Components disabled | Every game page is per-player and dynamic |
+| 2026-12-20 | **Pivot: singleplayer first.** Runs fully in the browser, saves to localStorage, no Supabase/Vercel/accounts. Speed control 1×/10×/60× (time while closed counts at 1×). Save codes move a game between devices | Kevin found multiplayer + live timers too much for the first version. The multiplayer build is kept on the `multiplayer` branch |

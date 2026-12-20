@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { useGame } from "../state";
+import * as L from "@/game/local";
 import { BUILDINGS, MAX_BUILDING_LEVEL, buildingCost, buildingSeconds, energyUse, productionAt } from "@/game/config";
 import { CostLine, Countdown, PageHead, Panel, PlanetGlyph, Progress, duration, fmt } from "../ui";
 
 export function PlanetScreen() {
   const g = useGame();
-  const p = g.snap.planet;
+  const p = g.v.planet;
   const e = g.rates.energy;
   const build = g.activeQueue("building");
   const [renaming, setRenaming] = useState(false);
@@ -21,9 +22,9 @@ export function PlanetScreen() {
 
       {renaming && (
         <form className="panel" style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}
-          onSubmit={async (ev) => { ev.preventDefault(); if (await g.run(() => g.actions.updateProfile({ planetName: newName }), "Planet renamed.")) setRenaming(false); }}>
+          onSubmit={async (ev) => { ev.preventDefault(); if (g.run((s, t) => L.rename(s, newName, t), "Planet renamed.")) setRenaming(false); }}>
           <input className="field" style={{ flex: "1 1 200px" }} value={newName} onChange={(ev) => setNewName(ev.target.value)} maxLength={24} aria-label="New planet name" />
-          <button className="btn primary" disabled={g.pending}>Save name</button>
+          <button className="btn primary" >Save name</button>
           <button type="button" className="btn" onClick={() => setRenaming(false)}>Cancel</button>
         </form>
       )}
@@ -79,7 +80,7 @@ export function PlanetScreen() {
                     <CostLine cost={cost} have={g.stock} />
                     <div className="mono muted" style={{ fontSize: 12 }}>{duration(secs * 1000)}</div>
                   </div>
-                  <button className="btn sm primary" disabled={g.pending || maxed || !!build || !g.canAfford(cost)} onClick={() => g.run(() => g.actions.upgradeBuilding(def.id), `${def.name} upgrade started.`)}>
+                  <button className="btn sm primary" disabled={maxed || !!build || !g.canAfford(cost)} onClick={() => g.run((s, t) => L.upgradeBuilding(s, def.id, t), `${def.name} upgrade started.`)}>
                     {maxed ? "Max level" : build ? "Queue busy" : `Upgrade to ${target}`}
                   </button>
                 </div>

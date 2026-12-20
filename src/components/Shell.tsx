@@ -1,20 +1,18 @@
 "use client";
 
-import { useSyncExternalStore, type ComponentType, type SVGProps } from "react";
-import type { Snapshot } from "@/game/snapshot";
-import { logout } from "@/server/authActions";
+import { useState, useSyncExternalStore, type ComponentType, type SVGProps } from "react";
 import { GameProvider, useGame, type View } from "./state";
 import * as I from "./icons";
 import { fmt } from "./ui";
+import * as L from "@/game/local";
+import { importCode, loadAll, type Clock } from "@/game/storage";
 import { CommandScreen } from "./screens/Command";
 import { PlanetScreen } from "./screens/Planet";
 import { ResearchScreen } from "./screens/Research";
 import { GalaxyScreen } from "./screens/Galaxy";
 import { ExploreScreen } from "./screens/Explore";
-import { CommsScreen, ChatPanel } from "./screens/Comms";
 import { ArchiveScreen } from "./screens/Archive";
 import { ProfileScreen } from "./screens/Profile";
-import { OrgScreen } from "./screens/Org";
 import { MoreScreen } from "./screens/More";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -24,37 +22,43 @@ const NAV: { id: View; label: string; icon: Icon }[] = [
   { id: "research", label: "Research", icon: I.IconResearch },
   { id: "galaxy", label: "Galaxy", icon: I.IconGalaxy },
   { id: "explore", label: "Exploration", icon: I.IconExplore },
-  { id: "comms", label: "Comms", icon: I.IconComms },
   { id: "archive", label: "Archive", icon: I.IconArchive },
-  { id: "org", label: "Organization", icon: I.IconOrg },
   { id: "profile", label: "Profile", icon: I.IconProfile },
 ];
 const TABS: { id: View; label: string; icon: Icon }[] = [
   { id: "command", label: "Command", icon: I.IconCommand },
   { id: "planet", label: "Planet", icon: I.IconPlanet },
   { id: "galaxy", label: "Map", icon: I.IconGalaxy },
-  { id: "comms", label: "Comms", icon: I.IconComms },
+  { id: "explore", label: "Explore", icon: I.IconExplore },
   { id: "more", label: "More", icon: I.IconMore },
 ];
-const MORE: View[] = ["more", "research", "explore", "archive", "org", "profile"];
+const MORE: View[] = ["more", "research", "archive", "profile"];
 
 const SCREENS: Record<View, ComponentType> = {
   command: CommandScreen, planet: PlanetScreen, research: ResearchScreen, galaxy: GalaxyScreen, explore: ExploreScreen,
-  comms: CommsScreen, archive: ArchiveScreen, profile: ProfileScreen, org: OrgScreen, more: MoreScreen,
+  archive: ArchiveScreen, profile: ProfileScreen, more: MoreScreen,
 };
 
-export function Shell({ initial }: { initial: Snapshot }) {
-  // Render after mount: all timers are relative to the viewer's clock.
+const noop = () => () => {};
+
+export function Shell() {
+  // Render after mount: the save lives in this browser.
   const ready = useSyncExternalStore(noop, () => true, () => false);
   if (!ready) return <Boot />;
+  return <Loader />;
+}
+
+function Loader() {
+  const [state, setState] = useState(() => loadAll());
+  if (!state.save) return <NewGame onStart={(save) => setState({ save, clock: state.clock })} clock={state.clock} />;
   return (
-    <GameProvider initial={initial}>
+    <GameProvider save={L.advance(state.save, Math.max(state.save.stockAt, gameNow(state.clock)))} clock={state.clock}>
       <Frame />
     </GameProvider>
   );
 }
 
-const noop = () => () => {};
+const gameNow = (c: Clock) => c.gameAnchor + (Date.now() - c.realAnchor) * c.speed;
 
 function Boot() {
   return (
@@ -64,29 +68,66 @@ function Boot() {
   );
 }
 
+function NewGame({ onStart, clock }: { onStart: (s: L.Save) => void; clock: Clock }) {
+  const [alias, setAlias] = useState("");
+  const [planet, setPlanet] = useState("");
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [importing, setImporting] = useState(false);
+  const valid = /^[A-Za-z0-9_-]{3,16}$/.test(alias);
+
+  return (
+    <main className="auth">
+      <div className="auth-card">
+        <div className="brand" style={{ padding: "0 0 22px" }}><b>AFTERNET</b><span>first contact</span></div>
+        <section className="panel" style={{ padding: 22 }}>
+          {!importing ? (
+            <form onSubmit={(e) => { e.preventDefault(); if (valid) onStart(L.newGame(alias, planet.trim(), gameNow(clock))); }}>
+              <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Choose your alias</h1>
+              <p className="muted" style={{ margin: "6px 0 6px" }}>A quiet universe of thirteen stars. One planet is yours. The rest is waiting to be found.</p>
+              <label htmlFor="alias">Alias</label>
+              <input id="alias" className="field mono" value={alias} onChange={(e) => setAlias(e.target.value)} maxLength={16} autoComplete="nickname" placeholder="3–16 letters or digits" />
+              <label htmlFor="planet">Name your home planet <span style={{ fontSize: 12 }}>(optional)</span></label>
+              <input id="planet" className="field" value={planet} onChange={(e) => setPlanet(e.target.value)} maxLength={24} placeholder="Halcyon 3" />
+              <button className="btn primary" style={{ width: "100%", marginTop: 18 }} disabled={!valid}>Enter the universe</button>
+              <p className="muted" style={{ fontSize: 13, marginTop: 14 }}>Your game is saved in this browser. <button type="button" className="teal" style={{ background: "none", border: 0, padding: 0, textDecoration: "underline" }} onClick={() => setImporting(true)}>Load a save code</button></p>
+            </form>
+          ) : (
+            <form onSubmit={(e) => { e.preventDefault(); const s = importCode(code); if (s) onStart(s); else setError("That save code isn't valid."); }}>
+              <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Load a save</h1>
+              <p className="muted" style={{ margin: "6px 0 6px" }}>Paste the save code you copied from Profile on another device.</p>
+              <label htmlFor="code">Save code</label>
+              <textarea id="code" className="field mono" rows={5} value={code} onChange={(e) => setCode(e.target.value)} style={{ fontSize: 12 }} />
+              {error && <p className="err" role="alert">{error}</p>}
+              <button className="btn primary" style={{ width: "100%", marginTop: 14 }} disabled={!code.trim()}>Load game</button>
+              <button type="button" className="btn" style={{ width: "100%", marginTop: 8 }} onClick={() => setImporting(false)}>Back</button>
+            </form>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
+
 function Frame() {
   const g = useGame();
   const Screen = SCREENS[g.view];
-  const dock = g.view !== "comms";
-  const unread = g.snap.channels.reduce((n, c) => n + c.unread, 0);
-  const missionsDue = g.missions.length;
-  const me = g.snap.me;
+  const me = g.v.me;
+  const inFlight = g.missions.length;
 
   return (
-    <div className={`shell ${dock ? "with-dock" : ""}`}>
+    <div className="shell">
       <nav className="rail" aria-label="Main">
         <div className="brand"><b>AFTERNET</b><span>first contact</span></div>
         {NAV.map((n) => (
           <button key={n.id} className="nav-item" aria-current={g.view === n.id ? "page" : undefined} onClick={() => g.setView(n.id)}>
             <n.icon />{n.label}
-            {n.id === "comms" && unread > 0 && <span className="badge">{unread}</span>}
-            {n.id === "explore" && missionsDue > 0 && <span className="chip teal" style={{ marginLeft: "auto", padding: "0 6px" }}>{missionsDue}</span>}
+            {n.id === "explore" && inFlight > 0 && <span className="chip teal" style={{ marginLeft: "auto", padding: "0 6px" }}>{inFlight}</span>}
           </button>
         ))}
         <div className="rail-foot">
           <div className="mono" style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="dot teal" />{me.alias}</div>
-          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{me.org ? `[${me.org.tag}] · ` : ""}{me.title} · rep {me.reputation}</div>
-          <form action={logout}><button className="btn sm" style={{ marginTop: 10, width: "100%" }}>Log out</button></form>
+          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{me.title} · rep {me.reputation}</div>
         </div>
       </nav>
 
@@ -95,15 +136,7 @@ function Frame() {
         <main className="content"><Screen /></main>
       </div>
 
-      {dock && (
-        <aside className="dock" aria-label="Comms">
-          <ChatPanel compact />
-        </aside>
-      )}
-
-      {g.toast && (
-        <div role="status" className={`toast ${g.toast.tone}`} onClick={() => g.setToast(null)}>{g.toast.text}</div>
-      )}
+      {g.toast && <div role="status" className={`toast ${g.toast.tone}`} onClick={() => g.setToast(null)}>{g.toast.text}</div>}
 
       <nav className="tabbar" aria-label="Main">
         {TABS.map((t) => {
@@ -111,7 +144,6 @@ function Frame() {
           return (
             <button key={t.id} className="tab" aria-current={active ? "page" : undefined} onClick={() => g.setView(t.id)}>
               <t.icon />{t.label}
-              {t.id === "comms" && unread > 0 && <span className="badge">{unread}</span>}
             </button>
           );
         })}
@@ -119,6 +151,8 @@ function Frame() {
     </div>
   );
 }
+
+const SPEEDS = [1, 10, 60];
 
 function TopBar() {
   const g = useGame();
@@ -130,7 +164,6 @@ function TopBar() {
     { l: "Energy", v: `${balance >= 0 ? "+" : ""}${balance}`, r: `${e.produced}/${e.consumed}`, c: "var(--teal)", warn: balance < 0 },
     { l: "Data", v: fmt(g.stock.data), r: `+${fmt(g.rates.data)}/h`, c: "var(--gold)" },
   ];
-  const t = new Date(g.now);
   return (
     <header className="topbar">
       <div className="res-strip">
@@ -142,8 +175,10 @@ function TopBar() {
           </div>
         ))}
       </div>
-      <div className="top-meta">
-        day {g.snap.universeDay} · cap {fmt(g.cap)} · uct {t.toISOString().slice(11, 19)}
+      <div className="speed" role="group" aria-label="Game speed">
+        {SPEEDS.map((s) => (
+          <button key={s} className={`btn sm ${g.speed === s ? "primary" : ""}`} aria-pressed={g.speed === s} onClick={() => g.setSpeed(s)}>{s}×</button>
+        ))}
       </div>
     </header>
   );

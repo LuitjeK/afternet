@@ -7,11 +7,9 @@ import * as I from "../icons";
 export function MoreScreen() {
   const g = useGame();
   const items: { id: View; label: string; sub: string; icon: typeof I.IconCommand }[] = [
-    { id: "explore", label: "Exploration", sub: "Probes, missions, reports", icon: I.IconExplore },
     { id: "research", label: "Research", sub: "Technology projects", icon: I.IconResearch },
     { id: "archive", label: "Archive", sub: "Universe log and your journal", icon: I.IconArchive },
-    { id: "org", label: "Organization", sub: g.snap.me.org ? `${g.snap.me.org.name} [${g.snap.me.org.tag}]` : "Join or found one", icon: I.IconOrg },
-    { id: "profile", label: "Profile", sub: "Reputation and discoveries", icon: I.IconProfile },
+    { id: "profile", label: "Profile", sub: "Reputation, discoveries, save code", icon: I.IconProfile },
   ];
   return (
     <>

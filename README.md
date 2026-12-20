@@ -1,19 +1,20 @@
 # AFTERNET — First Contact
 
-A persistent, asynchronous browser strategy universe. This repo holds the First Contact prototype.
+A slow, mysterious space-exploration strategy game that runs entirely in your browser.
 
-- Product & design docs: [`docs/`](docs/) (start with `00_PROPOSAL.md`)
-- Status: **Phase 2, visual prototype** with sample data (`src/game/mock.ts`). No backend yet.
+**Current version: singleplayer.** Your universe saves in the browser (localStorage), time keeps running while the page is closed, and a speed control (1×, 10×, 60×) makes testing quick. A save code moves a game to another device. The earlier multiplayer build (Supabase, chat, organizations) lives on the [`multiplayer`](../../tree/multiplayer) branch.
 
-## Run locally
+## Run
 
 ```bash
 npm install
-npm run dev   # http://localhost:3000
+npm run dev            # http://localhost:3000
+npm test               # game rules
+./scripts/build-page.sh  # static, relocatable build in ./page
 ```
 
 ## Layout
 
-- `src/game/` pure game rules and sample data (no I/O)
-- `src/components/` UI: `Shell.tsx` (navigation, top bar, comms dock), `screens/*`
-- `docs/` spec, architecture, schema, roadmap
+- `src/game/` game rules, all pure functions: `config.ts` (balance), `economy.ts` (production, settle), `missions.ts`, `content.ts` (the universe and its discoveries), `local.ts` (singleplayer engine on a JSON save), `storage.ts` (browser save + game clock)
+- `src/components/` UI: `Shell.tsx`, `state.tsx`, `screens/*`
+- `docs/` spec, design, decisions

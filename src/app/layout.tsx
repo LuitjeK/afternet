@@ -17,7 +17,7 @@ export const viewport: Viewport = {
   themeColor: "#080D14",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${plex.variable} ${jet.variable}`}>
       <body>

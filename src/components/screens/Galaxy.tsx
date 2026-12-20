@@ -5,16 +5,16 @@ import { useGame } from "../state";
 import { jumpsOn, missionMinutes, routeOn, type MissionKind } from "@/game/map";
 import { PageHead, Panel } from "../ui";
 import { IconMinus, IconPlus } from "../icons";
-import type { Snapshot } from "@/game/snapshot";
+import * as L from "@/game/local";
 
-type Sys = Snapshot["map"]["systems"][number];
+type Sys = L.View["map"]["systems"][number];
 const STAR: Record<string, string> = { yellow: "#f1d79a", red: "#e08f72", blue: "#9cc0ff", white: "#eef3fa", binary: "#f6e2b0" };
 const BASE = { x: 80, y: 150, w: 880, h: 690 };
 
 export function GalaxyScreen() {
   const g = useGame();
-  const m = g.snap.map;
-  const [sel, setSel] = useState<string>(g.focusSystem ?? g.snap.homeSystem);
+  const m = g.v.map;
+  const [sel, setSel] = useState<string>(g.focusSystem ?? g.v.homeSystem);
   const [vb, setVb] = useState(BASE);
   const drag = useRef<{ x: number; y: number; vb: typeof BASE; moved: boolean } | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -64,7 +64,7 @@ export function GalaxyScreen() {
               })}
 
               {g.missions.map((mi) => {
-                const path = routeOn(m.lanes, g.snap.homeSystem, mi.systemId).map(byId).filter(Boolean) as Sys[];
+                const path = routeOn(m.lanes, g.v.homeSystem, mi.systemId).map(byId).filter(Boolean) as Sys[];
                 if (path.length < 2) return null;
                 const d = path.map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join(" ");
                 const t = Math.min(1, Math.max(0, (g.now - mi.launchedAt) / (mi.arrivesAt - mi.launchedAt)));
@@ -98,7 +98,7 @@ export function GalaxyScreen() {
                     {s.state !== "detected" && <circle cx={s.x} cy={s.y} r={r * 3} fill={STAR[s.star]} opacity=".08" />}
                     <circle cx={s.x} cy={s.y} r={r} fill={s.state === "detected" ? "none" : STAR[s.star]} stroke={STAR[s.star]} strokeOpacity={s.state === "detected" ? 0.7 : 0} strokeWidth="1.5" />
                     {s.star === "binary" && s.state !== "detected" && <circle cx={s.x + 9} cy={s.y - 6} r="3" fill={STAR.red} />}
-                    {s.id === g.snap.homeSystem && <circle cx={s.x} cy={s.y} r="13" fill="none" stroke="var(--teal)" strokeWidth="1.2" />}
+                    {s.id === g.v.homeSystem && <circle cx={s.x} cy={s.y} r="13" fill="none" stroke="var(--teal)" strokeWidth="1.2" />}
                     {s.storm && <circle cx={s.x} cy={s.y} r="22" fill="none" stroke="var(--blue)" strokeDasharray="1 5" />}
                     {sig && (
                       <g>
@@ -134,23 +134,23 @@ export function GalaxyScreen() {
 
 export function useLaunch() {
   const g = useGame();
-  const s = g.snap;
+  const s = g.v;
   const minutesFor = (kind: MissionKind, systemId: string, strength = 1) => {
     const sys = s.map.systems.find((x) => x.id === systemId);
-    return missionMinutes(kind, jumpsOn(s.map.lanes, s.homeSystem, systemId), { optics: g.tech.survey_optics ?? 0, strength, storm: sys?.storm, charted: sys?.charted && sys.state === "detected" });
+    return missionMinutes(kind, jumpsOn(s.map.lanes, s.homeSystem, systemId), { optics: g.tech.survey_optics ?? 0, strength, storm: sys?.storm });
   };
   const launch = (kind: MissionKind, targetId: string, label: string) =>
-    g.run(() => g.actions.launchMission(kind, targetId), `Probe launched toward ${label}.`);
+    g.run((sv, t) => L.launchMission(sv, kind, targetId, t), `Probe launched toward ${label}.`);
   return { minutesFor, launch };
 }
 
 function SystemPanel({ id }: { id: string }) {
   const g = useGame();
-  const m = g.snap.map;
+  const m = g.v.map;
   const s = m.systems.find((x) => x.id === id);
   const { minutesFor, launch } = useLaunch();
   if (!s) return null;
-  const j = jumpsOn(m.lanes, g.snap.homeSystem, id);
+  const j = jumpsOn(m.lanes, g.v.homeSystem, id);
   const planets = m.planets.filter((p) => p.systemId === id);
   const signals = m.signals.filter((x) => x.systemId === id);
   const flying = g.missions.filter((mi) => mi.systemId === id);
@@ -164,7 +164,6 @@ function SystemPanel({ id }: { id: string }) {
         <span className={`chip ${s.state === "scanned" ? "teal" : ""}`}>{status}</span>
         {s.state !== "unknown" && <span className="chip">{s.star} star</span>}
         {s.region === "settled" && <span className="chip blue">settled</span>}
-        {s.charted && s.state === "detected" && <span className="chip teal">charted by others · faster</span>}
         {s.storm && <span className="chip blue">ion storm</span>}
       </div>
 
@@ -173,7 +172,7 @@ function SystemPanel({ id }: { id: string }) {
       {s.state === "detected" && (
         <>
           <p className="muted" style={{ fontSize: 13 }}>Something is there. A scan reveals its planets and any signals.</p>
-          <button className="btn primary" style={{ width: "100%" }} disabled={g.pending || noProbe || flying.length > 0} onClick={() => launch("scan", s.id, s.name)}>
+          <button className="btn primary" style={{ width: "100%" }} disabled={noProbe || flying.length > 0} onClick={() => launch("scan", s.id, s.name)}>
             {flying.length ? "Probe en route" : `Scan system · ${minutesFor("scan", s.id)} min`}
           </button>
         </>
@@ -186,14 +185,14 @@ function SystemPanel({ id }: { id: string }) {
             <div className="row" key={p.id}>
               <span className="grow">
                 {p.name} <span className="muted" style={{ fontSize: 12 }}>· {p.kind}</span>
-                <div className="muted" style={{ fontSize: 12 }}>{p.owner ? `home of ${p.owner}` : p.state === "surveyed" ? "surveyed" : "not surveyed"}</div>
+                <div className="muted" style={{ fontSize: 12 }}>{p.home ? "your home world" : p.state === "surveyed" ? "surveyed" : "not surveyed"}</div>
               </span>
-              {!p.owner && p.state === "scanned" && (
-                <button className="btn sm" disabled={g.pending || noProbe || flyingTo(p.id)} onClick={() => launch("survey", p.id, p.name)}>
+              {!p.home && p.state === "scanned" && (
+                <button className="btn sm" disabled={noProbe || flyingTo(p.id)} onClick={() => launch("survey", p.id, p.name)}>
                   {flyingTo(p.id) ? "en route" : `Survey · ${minutesFor("survey", s.id)}m`}
                 </button>
               )}
-              {p.state === "surveyed" && !p.owner && <span className="chip gold">discovered</span>}
+              {p.state === "surveyed" && !p.home && <span className="chip gold">discovered</span>}
             </div>
           ))}
         </div>
@@ -208,7 +207,7 @@ function SystemPanel({ id }: { id: string }) {
                 <div className="h">{x.label}</div>
                 <div className="muted" style={{ fontSize: 12, margin: "2px 0 8px" }}>Unknown signal · strength {x.strength}{x.fading ? " · fading" : ""}</div>
                 {x.state === "surveyed" ? <span className="chip gold">investigated</span> : (
-                  <button className="btn sm gold" disabled={g.pending || !ok || noProbe || flyingTo(x.id)} onClick={() => launch("investigate", x.id, x.label)}>
+                  <button className="btn sm gold" disabled={!ok || noProbe || flyingTo(x.id)} onClick={() => launch("investigate", x.id, x.label)}>
                     {flyingTo(x.id) ? "en route" : ok ? `Investigate · ${minutesFor("investigate", s.id, x.strength)} min` : `Needs Signal Analysis ${x.strength}`}
                   </button>
                 )}

@@ -6,15 +6,15 @@ import { BUILDINGS, TECHS } from "@/game/config";
 
 export function CommandScreen() {
   const g = useGame();
-  const s = g.snap;
+  const s = g.v;
   const build = g.activeQueue("building");
   const research = g.activeQueue("research");
   const b = build && BUILDINGS.find((x) => x.id === build.target);
   const r = research && TECHS.find((x) => x.id === research.target);
-  const since = s.archive.filter((a) => a.at > s.lastVisit);
-  const feed = (since.length ? since : s.archive).slice(0, 6);
+  const since = s.log.filter((a) => a.at > s.lastVisit);
+  const feed = (since.length ? since : s.log).slice(0, 6);
   const latest = s.reports.find((x) => x.kind !== "scan") ?? s.reports[0];
-  const away = s.serverNow - s.lastVisit;
+  const away = g.now - s.lastVisit;
   const signals = s.map.signals.filter((x) => x.state === "detected");
   const firstSession = s.reports.length === 0 && s.missions.length === 0;
 
@@ -24,10 +24,10 @@ export function CommandScreen() {
         path="command"
         title={<>{firstSession ? "Welcome to AFTERNET, " : "Welcome back, "}<span className="teal">{s.me.alias}</span></>}
         sub={firstSession
-          ? `Your home is ${s.planet.name}, in the ${s.planet.systemName} system. You have one probe and a little stock. Start with a mine, then send your probe toward one of the systems at the edge of your charts.`
+          ? `Your home is ${s.planet.name}, in the ${s.planet.systemName} system. You have one probe and a little stock. Start with a mine, then send your probe toward one of the systems at the edge of your charts. In a hurry? The 10× and 60× buttons speed up time.`
           : away > 15 * 60_000
             ? `You were away for ${duration(away)}. ${s.planet.name} kept working while you were gone.${since.length ? ` ${since.length} thing${since.length === 1 ? "" : "s"} happened in the universe.` : ""}`
-            : `Day ${s.universeDay} of First Contact. ${s.players.length} explorer${s.players.length === 1 ? "" : "s"} in the universe.`}
+            : `Day ${s.universeDay} of First Contact. ${s.journal.length} of ${s.totalDiscoveries} discoveries made.`}
       />
 
       <div className="grid g3">
@@ -100,7 +100,7 @@ export function CommandScreen() {
         </Panel>
 
         {latest && (
-          <Panel title="Latest report" meta={latest.isFirst ? "first discoverer" : when(latest.at, g.now)} className="span2">
+          <Panel title="Latest report" meta={when(latest.at, g.now)} className="span2">
             <div className={latest.kind === "scan" ? "" : "disc-card"}>
               <div className={latest.kind === "scan" ? "" : "h"} style={{ fontWeight: 600 }}>{latest.title}</div>
               <div className="mono muted" style={{ fontSize: 12, margin: "2px 0 8px" }}>{latest.location} · {when(latest.at, g.now)}</div>

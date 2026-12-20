@@ -232,3 +232,6 @@ input.field:focus, select.field:focus, textarea.field:focus { outline: none; bor
 .auth-card { width: 100%; max-width: 420px; }
 .auth-card label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
 .err { color: #f0b3a9; font-size: 14px; margin-top: 12px; }
+.speed { display: flex; gap: 4px; flex: none; }
+.speed .btn { min-height: 30px; padding: 0 8px; font-family: var(--font-jet); font-size: 12px; }
+@media (max-width: 899px) { .topbar { flex-wrap: wrap; } .speed { width: 100%; justify-content: flex-end; } .speed .btn { min-height: 26px; } }

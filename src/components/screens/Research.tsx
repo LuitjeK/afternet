@@ -1,6 +1,7 @@
 "use client";
 
 import { useGame } from "../state";
+import * as L from "@/game/local";
 import { TECHS, techCost, techSeconds } from "@/game/config";
 import { CostLine, Countdown, PageHead, Panel, Progress, duration } from "../ui";
 
@@ -38,7 +39,7 @@ export function ResearchScreen() {
                   {maxed ? <span className="muted" style={{ fontSize: 13 }}>Fully researched</span> : (
                     <div><CostLine cost={cost} have={g.stock} /><div className="mono muted" style={{ fontSize: 12 }}>{duration(techSeconds(t, target) * 1000)}</div></div>
                   )}
-                  <button className="btn sm" disabled={g.pending || maxed || !!job || !g.canAfford(cost)} onClick={() => g.run(() => g.actions.startResearch(t.id), `${t.name} research started.`)}>
+                  <button className="btn sm" disabled={maxed || !!job || !g.canAfford(cost)} onClick={() => g.run((s, now) => L.startResearch(s, t.id, now), `${t.name} research started.`)}>
                     {maxed ? "Done" : job ? "Lab busy" : "Start"}
                   </button>
                 </div>

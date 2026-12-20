@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useGame } from "../state";
 import { useLaunch } from "./Galaxy";
+import * as L from "@/game/local";
 import { PROBE_COST, PROBE_SECONDS } from "@/game/config";
 import { jumpsOn, type MissionKind } from "@/game/map";
 import { CostLine, Countdown, PageHead, Panel, Progress, RewardLine, duration, when } from "../ui";
@@ -15,7 +16,7 @@ const KINDS: { id: MissionKind; label: string; help: string }[] = [
 
 export function ExploreScreen() {
   const g = useGame();
-  const s = g.snap;
+  const s = g.v;
   const { minutesFor, launch } = useLaunch();
   const [kind, setKind] = useState<MissionKind>("scan");
   const [target, setTarget] = useState("");
@@ -26,12 +27,11 @@ export function ExploreScreen() {
   const targets = (kind === "scan"
     ? s.map.systems.filter((x) => x.state === "detected").map((x) => ({ id: x.id, label: x.name, systemId: x.id, strength: 1, locked: false }))
     : kind === "survey"
-      ? s.map.planets.filter((p) => !p.owner && p.state === "scanned").map((p) => ({ id: p.id, label: `${p.name} (${sysName(p.systemId)})`, systemId: p.systemId, strength: 1, locked: false }))
+      ? s.map.planets.filter((p) => !p.home && p.state === "scanned").map((p) => ({ id: p.id, label: `${p.name} (${sysName(p.systemId)})`, systemId: p.systemId, strength: 1, locked: false }))
       : s.map.signals.filter((x) => x.state === "detected").map((x) => ({ id: x.id, label: `${x.label} · str ${x.strength}`, systemId: x.systemId, strength: x.strength, locked: (g.tech.signal_analysis ?? 0) < x.strength }))
   ).filter((x) => !inFlight.has(x.id));
   const t = targets.find((x) => x.id === target && !x.locked) ?? targets.find((x) => !x.locked);
   const mins = t ? minutesFor(kind, t.systemId, t.strength) : 0;
-  const universe = s.channels.find((c) => c.kind === "public");
   const slotsFree = (g.levels.probe_bay ?? 0) - s.probes.length;
 
   return (
@@ -58,7 +58,7 @@ export function ExploreScreen() {
               <dt>Probe risk</dt><dd>{kind === "scan" ? "none" : "unknown"}</dd>
             </dl>
           )}
-          <button className="btn primary" style={{ width: "100%" }} disabled={g.pending || !t || g.probesDocked < 1} onClick={() => t && launch(kind, t.id, t.label)}>
+          <button className="btn primary" style={{ width: "100%" }} disabled={!t || g.probesDocked < 1} onClick={() => t && launch(kind, t.id, t.label)}>
             {g.probesDocked < 1 ? "No probes docked" : "Launch"}
           </button>
         </Panel>
@@ -94,7 +94,7 @@ export function ExploreScreen() {
           ) : (
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 10 }}>
               <div><CostLine cost={PROBE_COST} have={g.stock} /><div className="mono muted" style={{ fontSize: 12 }}>{duration(PROBE_SECONDS * 1000)}</div></div>
-              <button className="btn sm" disabled={g.pending || slotsFree < 1 || !g.canAfford(PROBE_COST)} onClick={() => g.run(() => g.actions.buildProbe(), "Probe construction started.")}>
+              <button className="btn sm" disabled={slotsFree < 1 || !g.canAfford(PROBE_COST)} onClick={() => g.run((sv, t) => L.buildProbe(sv, t), "Probe construction started.")}>
                 {slotsFree < 1 ? "Bay full" : "Build probe"}
               </button>
             </div>
@@ -117,11 +117,6 @@ export function ExploreScreen() {
                 {r.decoded && <p className="gold mono" style={{ fontSize: 13, margin: "0 0 8px" }}>{r.decoded}</p>}
                 <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                   <RewardLine reward={r.reward} />
-                  {r.discoveryId && universe && (
-                    <button className="btn sm" disabled={g.pending} onClick={async () => {
-                      if (await g.run(() => g.actions.sendMessage(universe.id, `found something: ${r.title}`, r.discoveryId), "Shared in #universe.")) { g.setChannel(universe.id); g.setView("comms"); }
-                    }}>Share in #universe</button>
-                  )}
                 </div>
               </article>
             ))}
@@ -132,7 +127,7 @@ export function ExploreScreen() {
   );
 }
 
-function jumpsLabel(s: ReturnType<typeof useGame>["snap"], systemId: string) {
+function jumpsLabel(s: L.View, systemId: string) {
   const j = jumpsOn(s.map.lanes, s.homeSystem, systemId);
   return j === 0 ? "home system" : `${j} jump${j === 1 ? "" : "s"}`;
 }

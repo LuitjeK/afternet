@@ -2,27 +2,37 @@
 
 import { useState } from "react";
 import { useGame } from "../state";
+import * as L from "@/game/local";
+import { exportCode, importCode, wipe } from "@/game/storage";
 import { PageHead, Panel, when } from "../ui";
 
 const TIERS = [["Drifter", 0], ["Surveyor", 25], ["Cartographer", 75], ["Archivist", 150]] as const;
 
 export function ProfileScreen() {
   const g = useGame();
-  const me = g.snap.me;
+  const me = g.v.me;
   const next = TIERS.find(([, at]) => at > me.reputation);
   const [editing, setEditing] = useState(false);
   const [bio, setBio] = useState(me.bio);
-  const firsts = g.snap.journal.filter((j) => j.isFirst).length;
+  const [code, setCode] = useState("");
+  const [incoming, setIncoming] = useState("");
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const copy = async () => {
+    const c = exportCode(g.save);
+    setCode(c);
+    try { await navigator.clipboard.writeText(c); g.setToast({ text: "Save code copied.", tone: "ok" }); } catch { g.setToast({ text: "Select the code below and copy it.", tone: "ok" }); }
+  };
 
   return (
     <>
-      <PageHead path={`players/${me.alias}`} title={<span className="mono">{me.alias}</span>} sub={me.bio || "No bio yet."}>
-        <button className="btn sm" onClick={() => setEditing((e) => !e)}>{editing ? "Cancel" : "Edit bio"}</button>
+      <PageHead path={`explorers/${me.alias}`} title={<span className="mono">{me.alias}</span>} sub={me.bio || "No log entry yet."}>
+        <button className="btn sm" onClick={() => setEditing((e) => !e)}>{editing ? "Cancel" : "Edit"}</button>
       </PageHead>
       {editing && (
-        <form className="panel" style={{ marginBottom: 16 }} onSubmit={async (e) => { e.preventDefault(); if (await g.run(() => g.actions.updateProfile({ bio }), "Profile saved.")) setEditing(false); }}>
-          <textarea className="field" rows={3} maxLength={280} value={bio} onChange={(e) => setBio(e.target.value)} aria-label="Bio" />
-          <button className="btn primary" style={{ marginTop: 8 }} disabled={g.pending}>Save</button>
+        <form className="panel" style={{ marginBottom: 16 }} onSubmit={(e) => { e.preventDefault(); if (g.run((s, t) => L.setBio(s, bio, t), "Saved.")) setEditing(false); }}>
+          <textarea className="field" rows={3} maxLength={280} value={bio} onChange={(e) => setBio(e.target.value)} aria-label="Captain's log" />
+          <button className="btn primary" style={{ marginTop: 8 }}>Save</button>
         </form>
       )}
       <div className="grid g3">
@@ -38,25 +48,58 @@ export function ProfileScreen() {
             </>
           )}
           <dl className="kv" style={{ marginTop: 16 }}>
-            <dt>Joined</dt><dd>{me.joined}</dd>
-            <dt>Organization</dt><dd>{me.org ? `[${me.org.tag}] ${me.org.name}` : "none"}</dd>
-            <dt>Home</dt><dd>{g.snap.planet.name}</dd>
+            <dt>Started</dt><dd>{when(me.joined, g.now)}</dd>
+            <dt>Home</dt><dd>{g.v.planet.name}</dd>
+            <dt>Discoveries</dt><dd>{g.v.journal.length}/{g.v.totalDiscoveries}</dd>
           </dl>
-          <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>Reputation: 10 per first discovery, 2 per discovery, 5 per Relay fragment, 1 per first scan of a system.</p>
+          <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>Reputation: 10 per discovery, 5 extra per Relay fragment, 1 per system scanned.</p>
         </Panel>
-        <Panel title="Discovery history" meta={`${g.snap.journal.length} discoveries · ${firsts} first`} className="span2">
-          {g.snap.journal.length === 0 && <div className="empty">No discoveries yet.</div>}
+
+        <Panel title="Discovery history" meta={`${g.v.journal.length} discoveries`} className="span2">
+          {g.v.journal.length === 0 && <div className="empty">No discoveries yet.</div>}
           <div className="rows">
-            {g.snap.journal.map((j) => (
+            {g.v.journal.map((j) => (
               <div className="row" key={j.discoveryId}>
                 <span className="grow">
-                  <span style={{ color: j.isFirst ? "var(--gold)" : undefined, fontWeight: 500 }}>{j.title}</span>
+                  <span style={{ color: j.fragment ? "var(--gold)" : undefined, fontWeight: 500 }}>{j.title}</span>
                   <div className="muted" style={{ fontSize: 12 }}>{j.location} · {when(j.at, g.now)}</div>
                 </span>
-                {j.isFirst ? <span className="chip gold">first · +10</span> : <span className="chip">+2</span>}
+                {j.fragment && <span className="chip gold">fragment</span>}
               </div>
             ))}
           </div>
+        </Panel>
+
+        <Panel title="Save game" className="span2">
+          <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Your game saves automatically in this browser. To continue on another device, copy the save code here and load it there.</p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <button className="btn" onClick={copy}>Copy save code</button>
+          </div>
+          {code && <textarea className="field mono" readOnly rows={3} value={code} style={{ fontSize: 11, marginTop: 10 }} onFocus={(e) => e.currentTarget.select()} aria-label="Save code" />}
+          <form style={{ marginTop: 14 }} onSubmit={(e) => {
+            e.preventDefault();
+            const s = importCode(incoming);
+            if (!s) { g.setToast({ text: "That save code isn't valid.", tone: "error" }); return; }
+            g.replaceSave(s); setIncoming(""); g.setToast({ text: `Loaded ${s.alias}'s universe.`, tone: "ok" });
+          }}>
+            <label className="muted" style={{ fontSize: 12 }} htmlFor="incoming">Load a save code (replaces this game)</label>
+            <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+              <input id="incoming" className="field mono" value={incoming} onChange={(e) => setIncoming(e.target.value)} style={{ fontSize: 12 }} />
+              <button className="btn" disabled={!incoming.trim()}>Load</button>
+            </div>
+          </form>
+        </Panel>
+
+        <Panel title="Start over">
+          <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Deletes this universe from this browser. Copy your save code first if you might want it back.</p>
+          {!confirmReset ? (
+            <button className="btn" onClick={() => setConfirmReset(true)}>Start a new universe</button>
+          ) : (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button className="btn gold" onClick={() => { wipe(); location.hash = ""; location.reload(); }}>Yes, delete this universe</button>
+              <button className="btn" onClick={() => setConfirmReset(false)}>Cancel</button>
+            </div>
+          )}
         </Panel>
       </div>
     </>

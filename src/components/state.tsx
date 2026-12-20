@@ -1,38 +1,51 @@
 "use client";
 
-// Client game state. The server sends a Snapshot; between server round-trips the client
-// predicts production and timers with the same pure functions the server uses (src/game/economy).
-// The client never decides anything: every change goes through a server action.
+// Client game state for the singleplayer version. The save lives in the browser; every change
+// goes through the pure engine in src/game/local.ts, then is written to localStorage.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { hourlyRates, storageCap } from "@/game/config";
+import { hourlyRates, storageCap, type Stock } from "@/game/config";
 import { settle, type Job } from "@/game/economy";
-import type { Snapshot } from "@/game/snapshot";
-import * as A from "@/server/game/actions";
-import { supabaseBrowser } from "@/lib/supabase/client";
+import * as L from "@/game/local";
+import { gameTime, persist, setSpeed as clockSpeed, type Clock } from "@/game/storage";
 
-export type View = "command" | "planet" | "research" | "galaxy" | "explore" | "comms" | "archive" | "profile" | "org" | "more";
-export const VIEWS: View[] = ["command", "planet", "research", "galaxy", "explore", "comms", "archive", "profile", "org", "more"];
+export type View = "command" | "planet" | "research" | "galaxy" | "explore" | "archive" | "profile" | "more";
+export const VIEWS: View[] = ["command", "planet", "research", "galaxy", "explore", "archive", "profile", "more"];
 
-type Result = A.Result;
-
-function useGameState(initial: Snapshot) {
-  const [snap, setSnap] = useState(initial);
-  const [skew] = useState(() => initial.serverNow - Date.now());
-  const [now, setNow] = useState(() => Date.now() + skew);
+function useGameState(initialSave: L.Save, initialClock: Clock) {
+  const [save, setSave] = useState(initialSave);
+  const [clock, setClock] = useState(initialClock);
+  const [now, setNow] = useState(() => gameTime(initialClock));
   const [view, setViewState] = useState<View>("command");
-  const [channel, setChannelState] = useState(initial.channels[0]?.id ?? "");
   const [focusSystem, setFocusSystem] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone: "error" | "ok" } | null>(null);
-  const [online, setOnline] = useState<string[]>([]);
+  const saveRef = useRef(save);
+  const clockRef = useRef(clock);
+  useEffect(() => { saveRef.current = save; clockRef.current = clock; }, [save, clock]);
 
+  // Persist on every change, and remember when we were last here.
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now() + skew), 1000);
-    return () => clearInterval(id);
-  }, [skew]);
+    if (!persist(save, clock)) queueMicrotask(() => setToast({ text: "This browser won't let the game save. Copy your save code in Profile.", tone: "error" }));
+  }, [save, clock]);
+  useEffect(() => {
+    const leave = () => persist({ ...saveRef.current, lastVisit: gameTime(clockRef.current) }, clockRef.current);
+    const hidden = () => document.visibilityState === "hidden" && leave();
+    addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", hidden);
+    return () => { removeEventListener("pagehide", leave); document.removeEventListener("visibilitychange", hidden); };
+  }, []);
 
-  // Hash routing (#galaxy, #comms …): linkable views, working back button.
+  // One clock. When something is due, advance the save.
+  useEffect(() => {
+    const id = setInterval(() => {
+      const t = gameTime(clockRef.current);
+      setNow(t);
+      if (t >= L.nextEventAt(saveRef.current)) setSave((s) => L.advance(s, t));
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Hash routing (#galaxy …): linkable views, working back button.
   useEffect(() => {
     const read = () => {
       const h = location.hash.slice(1) as View;
@@ -48,114 +61,64 @@ function useGameState(initial: Snapshot) {
     window.scrollTo({ top: 0 });
   }, []);
 
-  const apply = useCallback((r: Result, okText?: string) => {
-    if (r.snapshot) setSnap(r.snapshot);
-    if (!r.ok) setToast({ text: r.error, tone: "error" });
-    else if (okText) setToast({ text: okText, tone: "ok" });
-    return r.ok;
-  }, []);
-
-  const run = useCallback(async (fn: () => Promise<Result>, okText?: string) => {
-    setPending(true);
-    try {
-      return apply(await fn(), okText);
-    } catch {
-      setToast({ text: "Connection lost. Try again.", tone: "error" });
-      return false;
-    } finally {
-      setPending(false);
-    }
-  }, [apply]);
-
   useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(id);
   }, [toast]);
 
-  // Refresh from the server when something we know about finishes, and every minute for the rest of the universe.
-  const nextDue = useMemo(() => {
-    const times = [...snap.queues.map((q) => q.finishesAt), ...snap.missions.map((m) => m.arrivesAt)];
-    return times.length ? Math.min(...times) : Infinity;
-  }, [snap]);
-  const refreshing = useRef(false);
-  const refresh = useCallback(async () => {
-    if (refreshing.current) return;
-    refreshing.current = true;
-    try { apply(await A.refresh()); } catch { /* offline: try again later */ } finally { refreshing.current = false; }
-  }, [apply]);
-  useEffect(() => {
-    if (now >= nextDue + 1000) {
-      const id = setTimeout(refresh, 0);
-      return () => clearTimeout(id);
+  /** Run a player action through the engine. Returns true on success. */
+  const run = useCallback((fn: (s: L.Save, now: number) => L.Save, okText?: string) => {
+    const t = gameTime(clockRef.current);
+    try {
+      const next = fn(saveRef.current, t);
+      saveRef.current = next;
+      setSave(next);
+      setNow(t);
+      if (okText) setToast({ text: okText, tone: "ok" });
+      return true;
+    } catch (e) {
+      setToast({ text: e instanceof L.GameError ? e.message : "Something went wrong. Nothing was spent.", tone: "error" });
+      if (!(e instanceof L.GameError)) console.error(e);
+      return false;
     }
-  }, [now, nextDue, refresh]);
-  useEffect(() => {
-    const id = setInterval(refresh, 60_000);
-    const onFocus = () => document.visibilityState === "visible" && refresh();
-    document.addEventListener("visibilitychange", onFocus);
-    return () => { clearInterval(id); document.removeEventListener("visibilitychange", onFocus); };
-  }, [refresh]);
-
-  // Realtime: new chat messages and archive entries; presence for "who's online".
-  useEffect(() => {
-    const sb = supabaseBrowser();
-    const ch = sb.channel("afternet-live", { config: { presence: { key: snap.me.alias } } })
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload: { new: unknown }) => {
-        const m = payload.new as { id: number; channel_id: string; author_alias: string | null; body: string; card: { title: string; location: string } | null; created_at: string };
-        setSnap((s) => {
-          const list = s.messages[m.channel_id];
-          if (!list || list.some((x) => x.id === m.id)) return s;
-          const line = { id: m.id, at: Date.parse(m.created_at), from: m.author_alias ?? undefined, text: m.body, card: m.card ?? undefined };
-          return {
-            ...s,
-            messages: { ...s.messages, [m.channel_id]: [...list, line] },
-            channels: s.channels.map((c) => (c.id === m.channel_id && m.author_alias !== s.me.alias ? { ...c, unread: c.unread + 1 } : c)),
-          };
-        });
-      })
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "archive" }, (payload: { new: unknown }) => {
-        const a = payload.new as { id: number; kind: string; text: string; at: string };
-        setSnap((s) => (s.archive.some((x) => x.id === a.id) ? s : { ...s, archive: [{ id: a.id, kind: a.kind, text: a.text, at: Date.parse(a.at) }, ...s.archive].slice(0, 60) }));
-      })
-      .on("presence", { event: "sync" }, () => setOnline(Object.keys(ch.presenceState())))
-      .subscribe((status: string) => {
-        if (status === "SUBSCRIBED") ch.track({ at: Date.now() });
-      });
-    return () => { sb.removeChannel(ch); };
-  }, [snap.me.alias]);
-
-  const setChannel = useCallback((id: string) => {
-    setChannelState(id);
-    setSnap((s) => ({ ...s, channels: s.channels.map((c) => (c.id === id ? { ...c, unread: 0 } : c)) }));
-    A.markRead(id).catch(() => {});
   }, []);
 
-  // Predicted live state (identical maths to the server).
-  const jobs: Job[] = snap.queues.map((q) => ({ id: q.id, kind: q.kind, target: q.target, targetLevel: q.targetLevel, finishesAt: q.finishesAt }));
-  const live = settle({ stock: snap.stock, at: snap.stockAt, levels: snap.levels, tech: snap.tech }, jobs, Math.max(now, snap.stockAt)).state;
+  const setSpeed = useCallback((speed: number) => {
+    const t = Date.now();
+    const s = L.advance(saveRef.current, gameTime(clockRef.current, t));
+    setSave(s);
+    setClock((c) => clockSpeed(c, speed, t));
+  }, []);
+
+  const replaceSave = useCallback((s: L.Save) => {
+    const t = gameTime(clockRef.current);
+    setSave(L.advance(s, Math.max(t, s.stockAt)));
+  }, []);
+
+  const v = useMemo(() => L.view(save, now), [save, now]);
+
+  // Live values between engine steps (same maths as the engine).
+  const jobs: Job[] = save.queues.map((q) => ({ id: q.id, kind: q.kind, target: q.target, targetLevel: q.targetLevel, finishesAt: q.finishesAt }));
+  const live = settle({ stock: save.stock, at: save.stockAt, levels: save.levels, tech: save.tech }, jobs, Math.max(now, save.stockAt)).state;
   const rates = hourlyRates(live.levels, live.tech);
   const cap = storageCap(live.levels.storage_depot ?? 0);
-  const canAfford = (c: Partial<Record<"metals" | "minerals" | "data", number>>) =>
-    (Object.keys(c) as ("metals" | "minerals" | "data")[]).every((k) => live.stock[k] >= (c[k] ?? 0));
-
-  const activeQueue = (kind: "building" | "research" | "probe") => snap.queues.find((q) => q.kind === kind && q.finishesAt > now) ?? null;
-  const missions = snap.missions.filter((m) => m.arrivesAt > now - 2000);
-  const probesDocked = snap.probes.filter((p) => p.status === "docked").length;
+  const canAfford = (c: Partial<Record<Stock, number>>) => (Object.keys(c) as Stock[]).every((k) => live.stock[k] >= (c[k] ?? 0));
+  const activeQueue = (kind: L.QueueItem["kind"]) => save.queues.find((q) => q.kind === kind && q.finishesAt > now) ?? null;
+  const probesDocked = v.probes.filter((p) => p.status === "docked").length;
 
   return {
-    snap, now, view, setView, channel, setChannel, focusSystem, setFocusSystem, pending, toast, setToast, online,
-    stock: live.stock, levels: live.levels, tech: live.tech, rates, cap, canAfford, activeQueue, missions, probesDocked,
-    run, refresh,
-    actions: A,
+    save, v, now, view, setView, focusSystem, setFocusSystem, toast, setToast,
+    stock: live.stock, levels: live.levels, tech: live.tech, rates, cap, canAfford, activeQueue, missions: v.missions, probesDocked,
+    run, speed: clock.speed, setSpeed, replaceSave,
   };
 }
 
 type Game = ReturnType<typeof useGameState>;
 const Ctx = createContext<Game | null>(null);
 
-export function GameProvider({ initial, children }: { initial: Snapshot; children: ReactNode }) {
-  const game = useGameState(initial);
+export function GameProvider({ save, clock, children }: { save: L.Save; clock: Clock; children: ReactNode }) {
+  const game = useGameState(save, clock);
   return <Ctx.Provider value={game}>{children}</Ctx.Provider>;
 }
 
