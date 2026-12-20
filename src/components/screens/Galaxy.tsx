@@ -11,6 +11,8 @@ import { PlanetArt } from "../art";
 
 type Sys = L.View["map"]["systems"][number];
 const STAR: Record<string, string> = { yellow: "#f1d79a", red: "#e08f72", blue: "#9cc0ff", white: "#eef3fa", binary: "#f6e2b0" };
+// Where known planets sit around their star on the map (degrees, 0 = right, 90 = down). Keeps clear of the label below and the signal marker top-right.
+const PLANET_ANGLES = [200, 160, 240, 125, 280];
 const BASE = { x: 80, y: 150, w: 880, h: 690 };
 
 export function GalaxyScreen() {
@@ -108,6 +110,13 @@ export function GalaxyScreen() {
                         <circle cx={s.x + 16} cy={s.y - 14} r="8" fill="none" stroke="var(--gold)" className="pulse" />
                       </g>
                     )}
+                    {m.planets.filter((p) => p.systemId === s.id && !p.home).map((p, i) => {
+                      const a = (PLANET_ANGLES[i % PLANET_ANGLES.length] * Math.PI) / 180;
+                      const px = s.x + Math.cos(a) * 26, py = s.y + Math.sin(a) * 26;
+                      return p.state === "surveyed"
+                        ? <circle key={p.id} cx={px} cy={py} r="4.5" fill="var(--gold)" />
+                        : <circle key={p.id} cx={px} cy={py} r="3.5" fill="none" stroke="#9aa7b8" strokeWidth="1.2" />;
+                    })}
                     {selected && <circle cx={s.x} cy={s.y} r="19" fill="none" stroke="var(--ink)" strokeOpacity=".7" strokeDasharray="3 4" />}
                     <text x={s.x} y={s.y + 34} textAnchor="middle" className={`sys-label ${s.state === "detected" ? "dim" : ""}`}>{s.name}</text>
                   </g>
@@ -125,6 +134,7 @@ export function GalaxyScreen() {
             <span><span className="dot" style={{ color: "transparent", border: "1px solid #9cc0ff" }} /> detected</span>
             <span><span className="dot muted" /> uncharted</span>
             <span><span className="dot gold" /> unknown signal</span>
+            <span><span className="dot" style={{ color: "var(--gold)", transform: "scale(.7)" }} /> discovered planet</span>
             <span className="teal">- - probe route</span>
           </div>
         </div>
