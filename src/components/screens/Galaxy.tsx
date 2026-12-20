@@ -6,6 +6,8 @@ import { jumpsOn, missionMinutes, routeOn, type MissionKind } from "@/game/map";
 import { PageHead, Panel } from "../ui";
 import { IconMinus, IconPlus } from "../icons";
 import * as L from "@/game/local";
+import { missionFactor, type ProbeType, type Risk } from "@/game/config";
+import { PlanetArt } from "../art";
 
 type Sys = L.View["map"]["systems"][number];
 const STAR: Record<string, string> = { yellow: "#f1d79a", red: "#e08f72", blue: "#9cc0ff", white: "#eef3fa", binary: "#f6e2b0" };
@@ -135,12 +137,13 @@ export function GalaxyScreen() {
 export function useLaunch() {
   const g = useGame();
   const s = g.v;
-  const minutesFor = (kind: MissionKind, systemId: string, strength = 1) => {
+  const minutesFor = (kind: MissionKind, systemId: string, strength = 1, type?: ProbeType, risk?: Risk) => {
     const sys = s.map.systems.find((x) => x.id === systemId);
-    return missionMinutes(kind, jumpsOn(s.map.lanes, s.homeSystem, systemId), { optics: g.tech.survey_optics ?? 0, strength, storm: sys?.storm });
+    const pt = type ?? L.defaultProbe(s.probes)?.type;
+    return missionMinutes(kind, jumpsOn(s.map.lanes, s.homeSystem, systemId), { optics: g.tech.survey_optics ?? 0, strength, storm: sys?.storm, factor: missionFactor(pt, risk ?? "normal", g.tech) });
   };
-  const launch = (kind: MissionKind, targetId: string, label: string) =>
-    g.run((sv, t) => L.launchMission(sv, kind, targetId, t), `Probe launched toward ${label}.`);
+  const launch = (kind: MissionKind, targetId: string, label: string, opts: { probeId?: string; risk?: Risk } = {}) =>
+    g.run((sv, t) => L.launchMission(sv, kind, targetId, t, undefined, opts), `Probe launched toward ${label}.`);
   return { minutesFor, launch };
 }
 
@@ -183,9 +186,10 @@ function SystemPanel({ id }: { id: string }) {
           {planets.length === 0 && <div className="empty">No bodies of interest.</div>}
           {planets.map((p) => (
             <div className="row" key={p.id}>
+              <PlanetArt kind={p.home ? g.v.me.origin?.planetKind ?? "ark" : p.kind} id={p.home ? `home-${p.name}` : p.id} size={40} />
               <span className="grow">
                 {p.name} <span className="muted" style={{ fontSize: 12 }}>· {p.kind}</span>
-                <div className="muted" style={{ fontSize: 12 }}>{p.home ? "your home world" : p.state === "surveyed" ? "surveyed" : "not surveyed"}</div>
+                <div className="muted" style={{ fontSize: 12 }}>{p.home ? "your home world" : p.state === "surveyed" ? (p.choice === "harvest" ? "harvested" : p.choice === "preserve" ? "left untouched" : "surveyed") : "not surveyed"}</div>
               </span>
               {!p.home && p.state === "scanned" && (
                 <button className="btn sm" disabled={noProbe || flyingTo(p.id)} onClick={() => launch("survey", p.id, p.name)}>
@@ -219,6 +223,7 @@ function SystemPanel({ id }: { id: string }) {
 
       {flying.length > 0 && <p className="teal" style={{ fontSize: 13, marginTop: 12 }}>{flying.length} of your probes en route here.</p>}
       {noProbe && s.state !== "unknown" && <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>No probe docked. Wait for one to return or build another in Exploration.</p>}
+      {!noProbe && s.state !== "unknown" && <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>Quick launch sends a Surveyor on a normal approach. Pick the probe and approach yourself in <button className="teal" style={{ background: "none", border: 0, padding: 0, textDecoration: "underline", fontSize: 12 }} onClick={() => g.setView("explore")}>Exploration</button>.</p>}
     </Panel>
   );
 }

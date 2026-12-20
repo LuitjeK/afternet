@@ -18,3 +18,4 @@ export const IconMinus = (p: P) => (<svg {...base} {...p}><path d="M5 12h14" /><
 export const IconSignal = (p: P) => (<svg {...base} {...p}><path d="M5 12a7 7 0 0 1 14 0M8 12a4 4 0 0 1 8 0" /><circle cx="12" cy="12" r="1" /><path d="M12 13v8" /></svg>);
 export const IconClose = (p: P) => (<svg {...base} {...p}><path d="M6 6l12 12M18 6 6 18" /></svg>);
 export const IconSend = (p: P) => (<svg {...base} {...p}><path d="M4 12 20 4l-6 16-3-7z" /></svg>);
+export const IconCodex = (p: P) => (<svg {...base} {...p}><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" /><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6" /></svg>);

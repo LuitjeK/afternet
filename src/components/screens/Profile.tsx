@@ -6,12 +6,13 @@ import * as L from "@/game/local";
 import { badCodeMessage, exportCode, importCode, readClipboard, wipe } from "@/game/storage";
 import { PageHead, Panel, when } from "../ui";
 
-const TIERS = [["Drifter", 0], ["Surveyor", 25], ["Cartographer", 75], ["Archivist", 150]] as const;
+const TIERS = [["Drifter", 0], ["Surveyor", 0.25], ["Cartographer", 0.5], ["Archivist", 0.8]] as const;
 
 export function ProfileScreen() {
   const g = useGame();
   const me = g.v.me;
-  const next = TIERS.find(([, at]) => at > me.reputation);
+  const share = g.v.codexShare;
+  const next = TIERS.find(([, at]) => at > share);
   const [editing, setEditing] = useState(false);
   const [bio, setBio] = useState(me.bio);
   const [code, setCode] = useState("");
@@ -54,21 +55,23 @@ export function ProfileScreen() {
       <div className="grid g3">
         <Panel title="Standing">
           <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
-            <span className="mono" style={{ fontSize: 40, lineHeight: 1 }}>{me.reputation}</span>
-            <span className="muted">reputation · {me.title}</span>
+            <span className="mono" style={{ fontSize: 40, lineHeight: 1 }}>{Math.round(share * 100)}%</span>
+            <span className="muted">of the Codex · {me.title}</span>
           </div>
           {next && (
             <>
-              <div className="bar gold" style={{ margin: "14px 0 6px" }}><i style={{ width: `${(me.reputation / next[1]) * 100}%` }} /></div>
-              <div className="muted" style={{ fontSize: 12 }}>{next[1] - me.reputation} to {next[0]}</div>
+              <div className="bar gold" style={{ margin: "14px 0 6px" }}><i style={{ width: `${(share / next[1]) * 100}%` }} /></div>
+              <div className="muted" style={{ fontSize: 12 }}>{next[0]} at {Math.round(next[1] * 100)}%</div>
             </>
           )}
           <dl className="kv" style={{ marginTop: 16 }}>
             <dt>Started</dt><dd>{when(me.joined, g.now)}</dd>
+            {me.origin && <><dt>Origin</dt><dd>{me.origin.name}</dd></>}
             <dt>Home</dt><dd>{g.v.planet.name}</dd>
             <dt>Discoveries</dt><dd>{g.v.journal.length}/{g.v.totalDiscoveries}</dd>
+            <dt>Objectives</dt><dd>{g.v.objectivesDone}/{g.v.objectivesTotal}</dd>
           </dl>
-          <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>Reputation: 10 per discovery, 5 extra per Relay fragment, 1 per system scanned.</p>
+          <button className="btn sm" style={{ marginTop: 12 }} onClick={() => g.setView("codex")}>Open the Codex</button>
         </Panel>
 
         <Panel title="Discovery history" meta={`${g.v.journal.length} discoveries`} className="span2">

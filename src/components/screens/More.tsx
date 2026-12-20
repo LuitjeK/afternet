@@ -8,8 +8,9 @@ export function MoreScreen() {
   const g = useGame();
   const items: { id: View; label: string; sub: string; icon: typeof I.IconCommand }[] = [
     { id: "research", label: "Research", sub: "Technology projects", icon: I.IconResearch },
-    { id: "archive", label: "Archive", sub: "Universe log and your journal", icon: I.IconArchive },
-    { id: "profile", label: "Profile", sub: "Reputation, discoveries, save code", icon: I.IconProfile },
+    { id: "codex", label: "Codex", sub: "Every discovery, found or not", icon: I.IconCodex },
+    { id: "archive", label: "Archive", sub: "Universe log and traces of others", icon: I.IconArchive },
+    { id: "profile", label: "Profile", sub: "Progress, save code", icon: I.IconProfile },
   ];
   return (
     <>
