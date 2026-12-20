@@ -1,9 +1,8 @@
-import { LANES } from "./mock";
+// Client-safe map helpers (no universe content imported here, so nothing leaks into the browser bundle).
 
-/** Shortest path through the jump-lane graph (BFS). Returns system ids including both ends. */
-export function route(from: string, to: string): string[] {
+export function routeOn(lanes: [string, string][], from: string, to: string): string[] {
   const adj = new Map<string, string[]>();
-  for (const [a, b] of LANES) {
+  for (const [a, b] of lanes) {
     adj.set(a, [...(adj.get(a) ?? []), b]);
     adj.set(b, [...(adj.get(b) ?? []), a]);
   }
@@ -20,10 +19,15 @@ export function route(from: string, to: string): string[] {
   return path;
 }
 
-export const jumps = (from: string, to: string) => Math.max(0, route(from, to).length - 1);
+export const jumpsOn = (lanes: [string, string][], from: string, to: string) => Math.max(0, routeOn(lanes, from, to).length - 1);
 
-/** Base mission minutes from GAME_DESIGN §6, with Survey Optics applied. */
-export function missionMinutes(kind: "Scan" | "Survey" | "Investigate", j: number, optics = 0, strength = 1) {
-  const base = kind === "Scan" ? 10 + 15 * j : kind === "Survey" ? 20 + 20 * j : (30 + 30 * j) * strength;
-  return Math.round(base * (1 - 0.1 * optics));
+export type MissionKind = "scan" | "survey" | "investigate";
+
+/** Mission duration in minutes (GAME_DESIGN §6). */
+export function missionMinutes(kind: MissionKind, j: number, opts: { optics?: number; strength?: number; storm?: boolean; charted?: boolean } = {}) {
+  const base = kind === "scan" ? 10 + 15 * j : kind === "survey" ? 20 + 20 * j : (30 + 30 * j) * (opts.strength ?? 1);
+  let m = base * (1 - 0.1 * (opts.optics ?? 0));
+  if (opts.charted) m *= 0.75;
+  if (opts.storm) m *= 1.5;
+  return Math.max(1, Math.round(m));
 }

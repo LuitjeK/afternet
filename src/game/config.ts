@@ -109,7 +109,7 @@ export function storageCap(depotLevel: number): number {
 export type Levels = Record<BuildingId, number>;
 
 /** Hourly rates after applying the energy balance (see GAME_DESIGN §2). */
-export function hourlyRates(levels: Levels) {
+export function hourlyRates(levels: Levels, tech: Record<string, number> = {}) {
   let produced = 0;
   let consumed = 0;
   const raw: Record<Stock, number> = { metals: BASE_TRICKLE.metals ?? 0, minerals: BASE_TRICKLE.minerals ?? 0, data: 0 };
@@ -117,13 +117,16 @@ export function hourlyRates(levels: Levels) {
     const lvl = levels[def.id] ?? 0;
     consumed += energyUse(def, lvl);
     if (!def.produces) continue;
-    if (def.produces.resource === "energy") produced += productionAt(def, lvl);
+    if (def.produces.resource === "energy") produced += productionAt(def, lvl) * (1 + 0.05 * (tech.energy_grid ?? 0));
     else raw[def.produces.resource] += productionAt(def, lvl);
   }
+  produced = Math.round(produced);
   const efficiency = consumed === 0 ? 1 : Math.min(1, produced / consumed);
+  const bonus = (r: Stock) =>
+    r === "data" ? 1 + 0.1 * (tech.data_compression ?? 0) : 1 + 0.05 * (tech.efficient_extraction ?? 0);
   const scaleStock = (r: Stock) => {
     const trickle = BASE_TRICKLE[r] ?? 0;
-    return Math.round(trickle + (raw[r] - trickle) * efficiency);
+    return Math.round(trickle + (raw[r] - trickle) * efficiency * bonus(r));
   };
   return {
     metals: scaleStock("metals"),
@@ -156,3 +159,12 @@ export const TECHS: TechDef[] = [
 export function techCost(def: TechDef, targetLevel: number): Cost {
   return scale(def.baseCost, 1.8 ** (targetLevel - 1));
 }
+
+export function techSeconds(def: TechDef, targetLevel: number): number {
+  return Math.round(def.baseSeconds * 1.8 ** (targetLevel - 1));
+}
+
+export const PROBE_COST: Cost = { metals: 100, minerals: 60, data: 10 };
+export const PROBE_SECONDS = 180;
+export const START_STOCK = { metals: 500, minerals: 300, data: 50 };
+export const ORG_COST: Cost = { metals: 500 };

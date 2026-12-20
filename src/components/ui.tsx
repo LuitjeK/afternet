@@ -84,3 +84,22 @@ export function PlanetGlyph({ size = 120, hue = "teal" }: { size?: number; hue?:
     </svg>
   );
 }
+
+export function when(ms: number, now: number) {
+  const d = new Date(ms);
+  const today = new Date(now);
+  const hm = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === today.toDateString()) return hm;
+  const y = new Date(now - 86_400_000);
+  if (d.toDateString() === y.toDateString()) return `Yesterday ${hm}`;
+  return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${hm}`;
+}
+
+export function RewardLine({ reward }: { reward: Partial<Record<Stock, number>> }) {
+  const parts = (Object.keys(reward) as Stock[]).filter((k) => (reward[k] ?? 0) > 0).map((k) => `+${fmt(reward[k] ?? 0)} ${k[0].toUpperCase()}${k.slice(1)}`);
+  return <span className="mono teal" style={{ fontSize: 12 }}>{parts.join(" · ") || "no resources"}</span>;
+}
+
+export function name(id: string) {
+  return id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}

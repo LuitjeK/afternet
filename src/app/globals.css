@@ -223,3 +223,12 @@ input.field:focus, select.field:focus, textarea.field:focus { outline: none; bor
 .brand { white-space: nowrap; }
 .brand b { letter-spacing: .24em; }
 @media (max-width: 700px) { .sys-label { font-size: 22px; } .sys-label.dim { font-size: 18px !important; } }
+.toast { position: fixed; z-index: 50; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom)); max-width: min(92vw, 460px);
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; padding: 10px 14px; font-size: 14px; box-shadow: 0 8px 30px #0008; cursor: pointer; }
+.toast.error { border-color: #d66b5c88; color: #f0b3a9; }
+.toast.ok { border-color: #55c7b088; color: var(--teal); }
+@media (min-width: 900px) { .toast { bottom: 24px; } }
+.auth { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+.auth-card { width: 100%; max-width: 420px; }
+.auth-card label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+.err { color: #f0b3a9; font-size: 14px; margin-top: 12px; }

@@ -1,39 +1,50 @@
 "use client";
 
 import { useGame } from "../state";
-import { Countdown, Panel, PageHead, Progress, PlanetGlyph, fmt } from "../ui";
+import { Countdown, Panel, PageHead, Progress, PlanetGlyph, RewardLine, fmt, when, duration } from "../ui";
 import { BUILDINGS, TECHS } from "@/game/config";
-import { ARCHIVE, PLAYER, REPORTS, SIGNALS, SYSTEMS } from "@/game/mock";
 
 export function CommandScreen() {
   const g = useGame();
-  const b = g.build && BUILDINGS.find((x) => x.id === g.build!.building);
-  const r = g.researchJob && TECHS.find((x) => x.id === g.researchJob!.tech);
-  const active = g.missions.filter((m) => m.endsAt > g.now);
-  const latest = REPORTS[0];
+  const s = g.snap;
+  const build = g.activeQueue("building");
+  const research = g.activeQueue("research");
+  const b = build && BUILDINGS.find((x) => x.id === build.target);
+  const r = research && TECHS.find((x) => x.id === research.target);
+  const since = s.archive.filter((a) => a.at > s.lastVisit);
+  const feed = (since.length ? since : s.archive).slice(0, 6);
+  const latest = s.reports.find((x) => x.kind !== "scan") ?? s.reports[0];
+  const away = s.serverNow - s.lastVisit;
+  const signals = s.map.signals.filter((x) => x.state === "detected");
+  const firstSession = s.reports.length === 0 && s.missions.length === 0;
 
   return (
     <>
       <PageHead
         path="command"
-        title={<>Welcome back, <span className="teal">{PLAYER.alias}</span></>}
-        sub="You were away for 9 hours. Kestrel kept working: +2,940 Metals, +1,510 Minerals, +180 Data. One probe returned, one new signal appeared."
+        title={<>{firstSession ? "Welcome to AFTERNET, " : "Welcome back, "}<span className="teal">{s.me.alias}</span></>}
+        sub={firstSession
+          ? `Your home is ${s.planet.name}, in the ${s.planet.systemName} system. You have one probe and a little stock. Start with a mine, then send your probe toward one of the systems at the edge of your charts.`
+          : away > 15 * 60_000
+            ? `You were away for ${duration(away)}. ${s.planet.name} kept working while you were gone.${since.length ? ` ${since.length} thing${since.length === 1 ? "" : "s"} happened in the universe.` : ""}`
+            : `Day ${s.universeDay} of First Contact. ${s.players.length} explorer${s.players.length === 1 ? "" : "s"} in the universe.`}
       />
 
       <div className="grid g3">
-        <Panel title="While you were away" meta="6 events" className="span2">
+        <Panel title={since.length ? "While you were away" : "Latest in the Archive"} meta={`${feed.length} entries`} className="span2">
+          {feed.length === 0 && <div className="empty">Nothing has happened yet. Be the first to change that.</div>}
           <div className="rows">
-            {ARCHIVE.slice(0, 5).map((a, i) => (
-              <div className="row" key={i}>
-                <span className="mono muted" style={{ fontSize: 12, width: 64, flex: "none" }}>{a.when.replace("Yesterday ", "yday ")}</span>
-                <span className="grow" style={{ color: a.kind === "event" ? "var(--gold)" : a.kind === "system" ? "var(--muted)" : undefined, fontStyle: a.kind === "system" ? "italic" : undefined }}>{a.text}</span>
+            {feed.map((a) => (
+              <div className="row" key={a.id}>
+                <span className="mono muted" style={{ fontSize: 12, width: 72, flex: "none" }}>{when(a.at, g.now)}</span>
+                <span className="grow" style={{ color: a.kind === "event" ? "var(--gold)" : a.kind === "system" ? "var(--muted)" : undefined }}>{a.text}</span>
               </div>
             ))}
           </div>
           <button className="btn sm" style={{ marginTop: 10 }} onClick={() => g.setView("archive")}>Open the Archive</button>
         </Panel>
 
-        <Panel title="Kestrel" meta="Halcyon · 3">
+        <Panel title={s.planet.name} meta={`${s.planet.systemName} · ${s.planet.slot}`}>
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <PlanetGlyph size={92} />
             <dl className="kv" style={{ flex: 1 }}>
@@ -47,13 +58,13 @@ export function CommandScreen() {
         </Panel>
 
         <Panel title="Construction" meta="1 slot">
-          {g.build && b ? (
+          {build && b ? (
             <>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
-                <span>{b.name} <span className="muted">→ {g.build.targetLevel}</span></span>
-                <Countdown endsAt={g.build.endsAt} now={g.now} />
+                <span>{b.name} <span className="muted">→ {build.targetLevel}</span></span>
+                <Countdown endsAt={build.finishesAt} now={g.now} />
               </div>
-              <Progress {...g.build} now={g.now} />
+              <Progress startedAt={build.startedAt} endsAt={build.finishesAt} now={g.now} />
             </>
           ) : (
             <div className="empty">Idle. <button className="btn sm" onClick={() => g.setView("planet")}>Queue a building</button></div>
@@ -61,50 +72,54 @@ export function CommandScreen() {
         </Panel>
 
         <Panel title="Research" meta="1 slot">
-          {g.researchJob && r ? (
+          {research && r ? (
             <>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
-                <span>{r.name} <span className="muted">→ {g.researchJob.targetLevel}</span></span>
-                <Countdown endsAt={g.researchJob.endsAt} now={g.now} />
+                <span>{r.name} <span className="muted">→ {research.targetLevel}</span></span>
+                <Countdown endsAt={research.finishesAt} now={g.now} />
               </div>
-              <Progress {...g.researchJob} now={g.now} tone="blue" />
+              <Progress startedAt={research.startedAt} endsAt={research.finishesAt} now={g.now} tone="blue" />
             </>
           ) : (
             <div className="empty">No active project. <button className="btn sm" onClick={() => g.setView("research")}>Start research</button></div>
           )}
         </Panel>
 
-        <Panel title="Probes in flight" meta={`${g.probesFree}/${g.probesTotal} docked`}>
-          {active.length === 0 && <div className="empty">All probes docked.</div>}
-          {active.map((m) => (
+        <Panel title="Probes in flight" meta={`${g.probesDocked}/${s.probes.length} docked`}>
+          {g.missions.length === 0 && <div className="empty">All probes docked.</div>}
+          {g.missions.map((m) => (
             <div key={m.id} style={{ marginBottom: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
-                <span>{m.kind} <span className="muted">· {m.target}</span></span>
-                <Countdown endsAt={m.endsAt} now={g.now} />
+                <span style={{ textTransform: "capitalize" }}>{m.kind} <span className="muted" style={{ textTransform: "none" }}>· {m.label}</span></span>
+                <Countdown endsAt={m.arrivesAt} now={g.now} />
               </div>
-              <Progress {...m} now={g.now} tone="gold" />
+              <Progress startedAt={m.launchedAt} endsAt={m.arrivesAt} now={g.now} tone="gold" />
             </div>
           ))}
-          <button className="btn sm" onClick={() => g.setView("explore")}>Launch a probe</button>
+          <button className="btn sm" onClick={() => g.setView("galaxy")}>Open the galaxy map</button>
         </Panel>
 
-        <Panel title="Latest discovery" meta="first discoverer" className="span2">
-          <div className="disc-card">
-            <div className="h">{latest.title}</div>
-            <div className="mono muted" style={{ fontSize: 12, margin: "2px 0 8px" }}>{latest.location} · {latest.when}</div>
-            <p className="lead" style={{ margin: 0 }}>{latest.body}</p>
-            <div className="mono teal" style={{ fontSize: 12, marginTop: 8 }}>{latest.reward} · +10 reputation</div>
-          </div>
-        </Panel>
+        {latest && (
+          <Panel title="Latest report" meta={latest.isFirst ? "first discoverer" : when(latest.at, g.now)} className="span2">
+            <div className={latest.kind === "scan" ? "" : "disc-card"}>
+              <div className={latest.kind === "scan" ? "" : "h"} style={{ fontWeight: 600 }}>{latest.title}</div>
+              <div className="mono muted" style={{ fontSize: 12, margin: "2px 0 8px" }}>{latest.location} · {when(latest.at, g.now)}</div>
+              <p className="lead" style={{ margin: 0 }}>{latest.body}</p>
+              {latest.decoded && <p className="gold mono" style={{ fontSize: 13, margin: "8px 0 0" }}>{latest.decoded}</p>}
+              <div style={{ marginTop: 8 }}><RewardLine reward={latest.reward} /></div>
+            </div>
+          </Panel>
+        )}
 
-        <Panel title="Unresolved signals" meta={`${SIGNALS.length} known`}>
+        <Panel title="Unresolved signals" meta={`${signals.length} known`}>
+          {signals.length === 0 && <div className="empty">No signals on your charts yet. Scanning systems may reveal some.</div>}
           <div className="rows">
-            {SIGNALS.map((s) => (
-              <button key={s.id} className="row" style={{ background: "none", border: 0, borderTop: "1px solid var(--line)", textAlign: "left", width: "100%", color: "inherit" }}
-                onClick={() => { g.setFocusSystem(s.systemId); g.setView("galaxy"); }}>
+            {signals.map((x) => (
+              <button key={x.id} className="row" style={{ background: "none", border: 0, borderTop: "1px solid var(--line)", textAlign: "left", width: "100%", color: "inherit" }}
+                onClick={() => { g.setFocusSystem(x.systemId); g.setView("galaxy"); }}>
                 <span className="dot gold" />
-                <span className="grow">{s.label}<div className="muted" style={{ fontSize: 12 }}>{SYSTEMS.find((x) => x.id === s.systemId)?.name} · strength {s.strength}</div></span>
-                {s.fading && <span className="chip gold">fading</span>}
+                <span className="grow">{x.label}<div className="muted" style={{ fontSize: 12 }}>{s.map.systems.find((y) => y.id === x.systemId)?.name} · strength {x.strength}</div></span>
+                {x.fading && <span className="chip gold">fading</span>}
               </button>
             ))}
           </div>

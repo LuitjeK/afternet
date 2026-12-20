@@ -1,10 +1,11 @@
 "use client";
 
 import { useSyncExternalStore, type ComponentType, type SVGProps } from "react";
+import type { Snapshot } from "@/game/snapshot";
+import { logout } from "@/server/authActions";
 import { GameProvider, useGame, type View } from "./state";
 import * as I from "./icons";
 import { fmt } from "./ui";
-import { PLAYER } from "@/game/mock";
 import { CommandScreen } from "./screens/Command";
 import { PlanetScreen } from "./screens/Planet";
 import { ResearchScreen } from "./screens/Research";
@@ -42,12 +43,12 @@ const SCREENS: Record<View, ComponentType> = {
   comms: CommsScreen, archive: ArchiveScreen, profile: ProfileScreen, org: OrgScreen, more: MoreScreen,
 };
 
-export function Shell() {
+export function Shell({ initial }: { initial: Snapshot }) {
   // Render after mount: all timers are relative to the viewer's clock.
   const ready = useSyncExternalStore(noop, () => true, () => false);
   if (!ready) return <Boot />;
   return (
-    <GameProvider>
+    <GameProvider initial={initial}>
       <Frame />
     </GameProvider>
   );
@@ -67,8 +68,9 @@ function Frame() {
   const g = useGame();
   const Screen = SCREENS[g.view];
   const dock = g.view !== "comms";
-  const unread = 2;
-  const missionsDue = g.missions.filter((m) => m.endsAt > g.now).length;
+  const unread = g.snap.channels.reduce((n, c) => n + c.unread, 0);
+  const missionsDue = g.missions.length;
+  const me = g.snap.me;
 
   return (
     <div className={`shell ${dock ? "with-dock" : ""}`}>
@@ -77,13 +79,14 @@ function Frame() {
         {NAV.map((n) => (
           <button key={n.id} className="nav-item" aria-current={g.view === n.id ? "page" : undefined} onClick={() => g.setView(n.id)}>
             <n.icon />{n.label}
-            {n.id === "comms" && <span className="badge">{unread}</span>}
+            {n.id === "comms" && unread > 0 && <span className="badge">{unread}</span>}
             {n.id === "explore" && missionsDue > 0 && <span className="chip teal" style={{ marginLeft: "auto", padding: "0 6px" }}>{missionsDue}</span>}
           </button>
         ))}
         <div className="rail-foot">
-          <div className="mono" style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="dot teal" />{PLAYER.alias}</div>
-          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>[{PLAYER.org.tag}] · {PLAYER.title} · rep {PLAYER.reputation}</div>
+          <div className="mono" style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="dot teal" />{me.alias}</div>
+          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{me.org ? `[${me.org.tag}] · ` : ""}{me.title} · rep {me.reputation}</div>
+          <form action={logout}><button className="btn sm" style={{ marginTop: 10, width: "100%" }}>Log out</button></form>
         </div>
       </nav>
 
@@ -98,13 +101,17 @@ function Frame() {
         </aside>
       )}
 
+      {g.toast && (
+        <div role="status" className={`toast ${g.toast.tone}`} onClick={() => g.setToast(null)}>{g.toast.text}</div>
+      )}
+
       <nav className="tabbar" aria-label="Main">
         {TABS.map((t) => {
           const active = t.id === "more" ? MORE.includes(g.view) : g.view === t.id;
           return (
             <button key={t.id} className="tab" aria-current={active ? "page" : undefined} onClick={() => g.setView(t.id)}>
               <t.icon />{t.label}
-              {t.id === "comms" && <span className="badge">{unread}</span>}
+              {t.id === "comms" && unread > 0 && <span className="badge">{unread}</span>}
             </button>
           );
         })}
@@ -136,7 +143,7 @@ function TopBar() {
         ))}
       </div>
       <div className="top-meta">
-        cap {fmt(g.cap)} · uct {t.toISOString().slice(11, 19)}
+        day {g.snap.universeDay} · cap {fmt(g.cap)} · uct {t.toISOString().slice(11, 19)}
       </div>
     </header>
   );

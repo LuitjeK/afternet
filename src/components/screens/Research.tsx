@@ -1,20 +1,21 @@
 "use client";
 
 import { useGame } from "../state";
-import { TECHS, techCost } from "@/game/config";
-import { CostLine, Countdown, PageHead, Panel, Progress } from "../ui";
+import { TECHS, techCost, techSeconds } from "@/game/config";
+import { CostLine, Countdown, PageHead, Panel, Progress, duration } from "../ui";
 
 export function ResearchScreen() {
   const g = useGame();
+  const job = g.activeQueue("research");
   return (
     <>
       <PageHead path="research" title="Research" sub="One project at a time. Research unlocks deeper scans, stronger signals and the Precursor fragments." />
       <div className="grid g2">
         {TECHS.map((t) => {
-          const lvl = g.research[t.id] ?? 0;
+          const lvl = g.tech[t.id] ?? 0;
           const target = lvl + 1;
           const cost = techCost(t, target);
-          const job = g.researchJob?.tech === t.id ? g.researchJob : null;
+          const mine = job?.target === t.id ? job : null;
           const maxed = lvl >= t.max;
           return (
             <Panel key={t.id} title={t.name} meta={`${lvl}/${t.max}`}>
@@ -24,19 +25,21 @@ export function ResearchScreen() {
                 ))}
               </div>
               <p className="muted" style={{ margin: "0 0 12px", fontSize: 13 }}>{t.effect}</p>
-              {job ? (
+              {mine ? (
                 <>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 6 }}>
-                    <span className="blue">Researching level {job.targetLevel}</span>
-                    <Countdown endsAt={job.endsAt} now={g.now} />
+                    <span className="blue">Researching level {mine.targetLevel}</span>
+                    <Countdown endsAt={mine.finishesAt} now={g.now} />
                   </div>
-                  <Progress {...job} now={g.now} tone="blue" />
+                  <Progress startedAt={mine.startedAt} endsAt={mine.finishesAt} now={g.now} tone="blue" />
                 </>
               ) : (
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                  {maxed ? <span className="muted" style={{ fontSize: 13 }}>Fully researched</span> : <CostLine cost={cost} have={g.stock} />}
-                  <button className="btn sm" disabled={maxed || !!g.researchJob || !g.canAfford(cost)} onClick={() => g.startResearch(t.id)}>
-                    {maxed ? "Done" : g.researchJob ? "Lab busy" : "Start"}
+                  {maxed ? <span className="muted" style={{ fontSize: 13 }}>Fully researched</span> : (
+                    <div><CostLine cost={cost} have={g.stock} /><div className="mono muted" style={{ fontSize: 12 }}>{duration(techSeconds(t, target) * 1000)}</div></div>
+                  )}
+                  <button className="btn sm" disabled={g.pending || maxed || !!job || !g.canAfford(cost)} onClick={() => g.run(() => g.actions.startResearch(t.id), `${t.name} research started.`)}>
+                    {maxed ? "Done" : job ? "Lab busy" : "Start"}
                   </button>
                 </div>
               )}
