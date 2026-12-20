@@ -1,8 +1,10 @@
 "use client";
 
 import { useGame } from "../state";
-import { Countdown, Panel, PageHead, Progress, PlanetGlyph, RewardLine, fmt, when, duration } from "../ui";
-import { BUILDINGS, TECHS } from "@/game/config";
+import { Countdown, Panel, PageHead, Progress, RewardLine, fmt, when, duration } from "../ui";
+import { ALL_TECHS as TECHS, BUILDINGS } from "@/game/config";
+import { ChoiceButtons, EventCard, Objectives } from "../story";
+import { PlanetArt } from "../art";
 
 export function CommandScreen() {
   const g = useGame();
@@ -13,7 +15,7 @@ export function CommandScreen() {
   const r = research && TECHS.find((x) => x.id === research.target);
   const since = s.log.filter((a) => a.at > s.lastVisit);
   const feed = (since.length ? since : s.log).slice(0, 6);
-  const latest = s.reports.find((x) => x.kind !== "scan") ?? s.reports[0];
+  const latest = s.reports.find((x) => x.kind !== "scan" && !x.pending) ?? s.reports.find((x) => !x.pending);
   const away = g.now - s.lastVisit;
   const signals = s.map.signals.filter((x) => x.state === "detected");
   const firstSession = s.reports.length === 0 && s.missions.length === 0;
@@ -24,15 +26,32 @@ export function CommandScreen() {
         path="command"
         title={<>{firstSession ? "Welcome to AFTERNET, " : "Welcome back, "}<span className="teal">{s.me.alias}</span></>}
         sub={firstSession
-          ? `Your home is ${s.planet.name}, in the ${s.planet.systemName} system. You have one probe and a little stock. Start with a mine, then send your probe toward one of the systems at the edge of your charts. In a hurry? The 10× and 60× buttons speed up time.`
+          ? `Your home is ${s.planet.name}, in the ${s.planet.systemName} system.${s.me.origin ? ` ${s.me.origin.intro}` : ""} Follow the objectives below to get started. In a hurry? The 10× and 60× buttons speed up time.`
           : away > 15 * 60_000
             ? `You were away for ${duration(away)}. ${s.planet.name} kept working while you were gone.${since.length ? ` ${since.length} thing${since.length === 1 ? "" : "s"} happened in the universe.` : ""}`
-            : `Day ${s.universeDay} of First Contact. ${s.journal.length} of ${s.totalDiscoveries} discoveries made.`}
+            : `Day ${s.universeDay} of First Contact. ${s.journal.length} of ${s.totalDiscoveries} discoveries in your Codex.`}
       />
 
       <div className="grid g3">
-        <Panel title={since.length ? "While you were away" : "Latest in the Archive"} meta={`${feed.length} entries`} className="span2">
-          {feed.length === 0 && <div className="empty">Nothing has happened yet. Be the first to change that.</div>}
+        <EventCard />
+
+        {s.pendingChoices.map((p) => (
+          <Panel key={p.id} title={<span className="gold">{p.title}</span>} meta="awaiting your decision" className="span2">
+            <div style={{ display: "flex", gap: 14, alignItems: "flex-start", marginBottom: 12 }}>
+              <PlanetArt kind={p.art} id={p.artId} size={64} />
+              <div>
+                <div className="mono muted" style={{ fontSize: 12 }}>{p.location}</div>
+                <p className="lead" style={{ margin: "4px 0 0" }}>{p.body}</p>
+              </div>
+            </div>
+            <ChoiceButtons discoveryId={p.id} kind={p.kind} reward={p.reward} />
+          </Panel>
+        ))}
+
+        <Objectives />
+
+        <Panel title={since.length ? "While you were away" : "Latest in the log"} meta={`${feed.length} entries`} className="span2">
+          {feed.length === 0 && <div className="empty">Nothing has happened yet.</div>}
           <div className="rows">
             {feed.map((a) => (
               <div className="row" key={a.id}>
@@ -46,12 +65,13 @@ export function CommandScreen() {
 
         <Panel title={s.planet.name} meta={`${s.planet.systemName} · ${s.planet.slot}`}>
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-            <PlanetGlyph size={92} />
+            <PlanetArt kind={s.me.origin?.planetKind ?? "ark"} id={`home-${s.planet.name}`} size={92} />
             <dl className="kv" style={{ flex: 1 }}>
               <dt>Metals</dt><dd>+{fmt(g.rates.metals)}/h</dd>
               <dt>Minerals</dt><dd>+{fmt(g.rates.minerals)}/h</dd>
               <dt>Data</dt><dd>+{fmt(g.rates.data)}/h</dd>
               <dt>Storage</dt><dd>{fmt(g.cap)}</dd>
+              {s.spec && <><dt>Focus</dt><dd>{s.spec.name}</dd></>}
             </dl>
           </div>
           <button className="btn sm" style={{ marginTop: 12, width: "100%" }} onClick={() => g.setView("planet")}>Manage planet</button>
@@ -111,6 +131,18 @@ export function CommandScreen() {
           </Panel>
         )}
 
+        {s.preserved.length > 0 && (
+          <Panel title="Sites left untouched" meta={`${s.preserved.length}`}>
+            <div className="rows">
+              {s.preserved.map((p) => (
+                <div className="row" key={p.discoveryId}>
+                  <span className="grow">{p.title}<div className="muted" style={{ fontSize: 12 }}>may answer in <Countdown endsAt={p.returnsAt} now={g.now} /></div></span>
+                </div>
+              ))}
+            </div>
+          </Panel>
+        )}
+
         <Panel title="Unresolved signals" meta={`${signals.length} known`}>
           {signals.length === 0 && <div className="empty">No signals on your charts yet. Scanning systems may reveal some.</div>}
           <div className="rows">
@@ -119,7 +151,7 @@ export function CommandScreen() {
                 onClick={() => { g.setFocusSystem(x.systemId); g.setView("galaxy"); }}>
                 <span className="dot gold" />
                 <span className="grow">{x.label}<div className="muted" style={{ fontSize: 12 }}>{s.map.systems.find((y) => y.id === x.systemId)?.name} · strength {x.strength}</div></span>
-                {x.fading && <span className="chip gold">fading</span>}
+                {x.endsAt && <span className={`chip ${x.fading ? "gold" : ""}`}>{x.fading ? "fading · " : "closes in "}<Countdown endsAt={x.endsAt} now={g.now} /></span>}
               </button>
             ))}
           </div>

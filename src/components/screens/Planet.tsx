@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { useGame } from "../state";
 import * as L from "@/game/local";
-import { BUILDINGS, MAX_BUILDING_LEVEL, buildingCost, buildingSeconds, energyUse, productionAt } from "@/game/config";
-import { CostLine, Countdown, PageHead, Panel, PlanetGlyph, Progress, duration, fmt } from "../ui";
+import { BUILDINGS, MAX_BUILDING_LEVEL, SPECS, SPEC_UNLOCK_LEVELS, buildingCost, buildingSeconds, energyUse, productionAt, totalLevels } from "@/game/config";
+import { PlanetArt } from "../art";
+import { CostLine, Countdown, PageHead, Panel, Progress, duration, fmt } from "../ui";
 
 export function PlanetScreen() {
   const g = useGame();
@@ -32,10 +33,11 @@ export function PlanetScreen() {
       <div className="grid g3" style={{ marginBottom: 16 }}>
         <Panel className="span2">
           <div style={{ display: "flex", flexWrap: "wrap", gap: 20, alignItems: "center" }}>
-            <PlanetGlyph size={140} />
+            <PlanetArt kind={g.v.me.origin?.planetKind ?? "ark"} id={`home-${p.name}`} size={140} />
             <dl className="kv" style={{ flex: "1 1 220px" }}>
               <dt>Storage cap</dt><dd>{fmt(g.cap)} each</dd>
-              <dt>Probe slots</dt><dd>{g.levels.probe_bay}</dd>
+              <dt>Probe slots</dt><dd>{g.slots}</dd>
+              {g.v.spec && <><dt>Specialisation</dt><dd>{g.v.spec.name}</dd></>}
               <dt>Energy</dt><dd style={{ color: e.efficiency < 1 ? "var(--gold)" : "var(--teal)" }}>{e.produced} / {e.consumed} {e.efficiency < 1 ? `(${Math.round(e.efficiency * 100)}% output)` : ""}</dd>
             </dl>
           </div>
@@ -50,6 +52,8 @@ export function PlanetScreen() {
           <p className="muted" style={{ fontSize: 12, margin: "12px 0 0" }}>Production continues while you are offline, up to the storage cap.</p>
         </Panel>
       </div>
+
+      <Specialisation />
 
       <div className="grid g2">
         {BUILDINGS.map((def) => {
@@ -90,5 +94,27 @@ export function PlanetScreen() {
         })}
       </div>
     </>
+  );
+}
+
+function Specialisation() {
+  const g = useGame();
+  if (g.v.spec) return null;
+  const total = totalLevels(g.levels);
+  const open = total >= SPEC_UNLOCK_LEVELS;
+  return (
+    <Panel title="Specialisation" meta={open ? "choose one" : `${total}/${SPEC_UNLOCK_LEVELS} building levels`} className="spec-panel">
+      <p className="muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
+        {open ? "Your planet is ready to grow in one direction. This choice is permanent." : `At ${SPEC_UNLOCK_LEVELS} building levels in total, your planet can specialise. You can only pick one.`}
+      </p>
+      <div className="choices">
+        {SPECS.map((x) => (
+          <button key={x.id} className="choice" disabled={!open} onClick={() => g.run((s, t) => L.chooseSpec(s, x.id, t), `${x.name} chosen.`)}>
+            <b>{x.name}</b>
+            <span className="muted">{x.effect}</span>
+          </button>
+        ))}
+      </div>
+    </Panel>
   );
 }

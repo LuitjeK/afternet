@@ -24,9 +24,9 @@ export const jumpsOn = (lanes: [string, string][], from: string, to: string) => 
 export type MissionKind = "scan" | "survey" | "investigate";
 
 /** Mission duration in minutes (GAME_DESIGN §6). */
-export function missionMinutes(kind: MissionKind, j: number, opts: { optics?: number; strength?: number; storm?: boolean; charted?: boolean } = {}) {
+export function missionMinutes(kind: MissionKind, j: number, opts: { optics?: number; strength?: number; storm?: boolean; charted?: boolean; factor?: number } = {}) {
   const base = kind === "scan" ? 10 + 15 * j : kind === "survey" ? 20 + 20 * j : (30 + 30 * j) * (opts.strength ?? 1);
-  let m = base * (1 - 0.1 * (opts.optics ?? 0));
+  let m = base * (1 - 0.1 * (opts.optics ?? 0)) * (opts.factor ?? 1);
   if (opts.charted) m *= 0.75;
   if (opts.storm) m *= 1.5;
   return Math.max(1, Math.round(m));

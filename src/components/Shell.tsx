@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore, type ComponentType, type SVGProps } fro
 import { GameProvider, useGame, type View } from "./state";
 import * as I from "./icons";
 import { fmt } from "./ui";
+import { PlanetArt } from "./art";
 import * as L from "@/game/local";
 import { badCodeMessage, clockFor, importCode, loadAll, readClipboard, type Clock, type Transfer } from "@/game/storage";
 import { CommandScreen } from "./screens/Command";
@@ -14,6 +15,9 @@ import { ExploreScreen } from "./screens/Explore";
 import { ArchiveScreen } from "./screens/Archive";
 import { ProfileScreen } from "./screens/Profile";
 import { MoreScreen } from "./screens/More";
+import { CodexScreen } from "./screens/Codex";
+import { DiscoveryMoment } from "./story";
+import { ORIGINS, type OriginId } from "@/game/config";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 const NAV: { id: View; label: string; icon: Icon }[] = [
@@ -22,6 +26,7 @@ const NAV: { id: View; label: string; icon: Icon }[] = [
   { id: "research", label: "Research", icon: I.IconResearch },
   { id: "galaxy", label: "Galaxy", icon: I.IconGalaxy },
   { id: "explore", label: "Exploration", icon: I.IconExplore },
+  { id: "codex", label: "Codex", icon: I.IconCodex },
   { id: "archive", label: "Archive", icon: I.IconArchive },
   { id: "profile", label: "Profile", icon: I.IconProfile },
 ];
@@ -32,10 +37,10 @@ const TABS: { id: View; label: string; icon: Icon }[] = [
   { id: "explore", label: "Explore", icon: I.IconExplore },
   { id: "more", label: "More", icon: I.IconMore },
 ];
-const MORE: View[] = ["more", "research", "archive", "profile"];
+const MORE: View[] = ["more", "research", "codex", "archive", "profile"];
 
 const SCREENS: Record<View, ComponentType> = {
-  command: CommandScreen, planet: PlanetScreen, research: ResearchScreen, galaxy: GalaxyScreen, explore: ExploreScreen,
+  command: CommandScreen, planet: PlanetScreen, research: ResearchScreen, galaxy: GalaxyScreen, explore: ExploreScreen, codex: CodexScreen,
   archive: ArchiveScreen, profile: ProfileScreen, more: MoreScreen,
 };
 
@@ -74,6 +79,7 @@ function NewGame({ onStart, onImport, clock }: { onStart: (s: L.Save) => void; o
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [importing, setImporting] = useState(false);
+  const [origin, setOrigin] = useState<OriginId>("colony");
   const valid = /^[A-Za-z0-9_-]{3,16}$/.test(alias);
 
   return (
@@ -82,13 +88,23 @@ function NewGame({ onStart, onImport, clock }: { onStart: (s: L.Save) => void; o
         <div className="brand" style={{ padding: "0 0 22px" }}><b>AFTERNET</b><span>first contact</span></div>
         <section className="panel" style={{ padding: 22 }}>
           {!importing ? (
-            <form onSubmit={(e) => { e.preventDefault(); if (valid) onStart(L.newGame(alias, planet.trim(), gameNow(clock))); }}>
+            <form onSubmit={(e) => { e.preventDefault(); if (valid) onStart(L.newGame(alias, planet.trim(), gameNow(clock), origin)); }}>
               <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Choose your alias</h1>
               <p className="muted" style={{ margin: "6px 0 6px" }}>A quiet universe of thirteen stars. One planet is yours. The rest is waiting to be found.</p>
               <label htmlFor="alias">Alias</label>
               <input id="alias" className="field mono" value={alias} onChange={(e) => setAlias(e.target.value)} maxLength={16} autoComplete="nickname" placeholder="3–16 letters or digits" />
               <label htmlFor="planet">Name your home planet <span style={{ fontSize: 12 }}>(optional)</span></label>
               <input id="planet" className="field" value={planet} onChange={(e) => setPlanet(e.target.value)} maxLength={24} placeholder="Halcyon 3" />
+              <fieldset className="origins">
+                <legend>Where do you start?</legend>
+                {ORIGINS.map((o) => (
+                  <label key={o.id} className={`origin ${origin === o.id ? "on" : ""}`}>
+                    <input type="radio" name="origin" value={o.id} checked={origin === o.id} onChange={() => setOrigin(o.id)} />
+                    <PlanetArt kind={o.planetKind} id={o.id} size={44} />
+                    <span><b>{o.name}</b><span className="muted">{o.blurb}</span></span>
+                  </label>
+                ))}
+              </fieldset>
               <button className="btn primary" style={{ width: "100%", marginTop: 18 }} disabled={!valid}>Enter the universe</button>
               <p className="muted" style={{ fontSize: 13, marginTop: 14 }}>Your game is saved in this browser. <button type="button" className="teal" style={{ background: "none", border: 0, padding: 0, textDecoration: "underline" }} onClick={() => setImporting(true)}>Load a save code</button></p>
             </form>
@@ -124,11 +140,12 @@ function Frame() {
           <button key={n.id} className="nav-item" aria-current={g.view === n.id ? "page" : undefined} onClick={() => g.setView(n.id)}>
             <n.icon />{n.label}
             {n.id === "explore" && inFlight > 0 && <span className="chip teal" style={{ marginLeft: "auto", padding: "0 6px" }}>{inFlight}</span>}
+            {n.id === "command" && (g.v.pendingChoices.length > 0 || g.v.pendingEvent) && <span className="badge" style={{ marginLeft: "auto" }}>{g.v.pendingChoices.length + (g.v.pendingEvent ? 1 : 0)}</span>}
           </button>
         ))}
         <div className="rail-foot">
           <div className="mono" style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="dot teal" />{me.alias}</div>
-          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{me.title} · rep {me.reputation}</div>
+          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{me.title} · codex {Math.round(g.v.codexShare * 100)}%</div>
         </div>
       </nav>
 
@@ -137,6 +154,7 @@ function Frame() {
         <main className="content"><Screen /></main>
       </div>
 
+      <DiscoveryMoment />
       {g.toast && <div role="status" className={`toast ${g.toast.tone}`} onClick={() => g.setToast(null)}>{g.toast.text}</div>}
 
       <nav className="tabbar" aria-label="Main">
@@ -145,6 +163,7 @@ function Frame() {
           return (
             <button key={t.id} className="tab" aria-current={active ? "page" : undefined} onClick={() => g.setView(t.id)}>
               <t.icon />{t.label}
+              {t.id === "command" && (g.v.pendingChoices.length > 0 || !!g.v.pendingEvent) && <span className="badge tab-badge">{g.v.pendingChoices.length + (g.v.pendingEvent ? 1 : 0)}</span>}
             </button>
           );
         })}

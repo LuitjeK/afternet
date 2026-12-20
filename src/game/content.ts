@@ -116,6 +116,10 @@ export const SIGNALS: SignalDef[] = [
   { id: "s-silence", systemId: "mirren", label: "A hole in the noise", strength: 1, discovery: "d-silence" },
   { id: "s-corva", systemId: "corva", label: "Unclassified", strength: 3, discovery: "d-unclassified", fromDay: 1 },
   { id: "s-distress", systemId: "sorrow", label: "Distress call", strength: 3, discovery: "d-distress" },
+  // Short windows (4.4): announced when they open and a day before they close.
+  { id: "s-comet", systemId: "anwar", label: "A comet that hums", strength: 1, discovery: "d-comet", fromDay: 3, untilDay: 6 },
+  { id: "s-flicker", systemId: "ostra", label: "Flickering beacon", strength: 2, discovery: "d-flicker", fromDay: 5, untilDay: 9 },
+  { id: "s-wake", systemId: "kessel", label: "A wake in the dust", strength: 1, discovery: "d-wake", fromDay: 10, untilDay: 13 },
 ];
 
 const D = (d: DiscoveryDef) => d;
@@ -153,6 +157,9 @@ export const DISCOVERIES: DiscoveryDef[] = [
   D({ id: "d-count", kind: "signal", title: "Counting", body: "Eskar is counting prime numbers, one per hour. It is currently at 7,919. It started before we arrived.", reward: { data: 130 }, fragment: 4, decoded: "Fragment 4 of the Relay: “Beyond the burning one, where the lanes end.”" }),
   D({ id: "d-silence", kind: "signal", title: "A Hole in the Noise", body: "Near Mirren, background radiation drops to zero in a sphere 2 light-minutes wide. Inside, perfect silence. The probe's own hum was the loudest thing there.", reward: { data: 100 }, fragment: 5, decoded: "Fragment 5 of the Relay: “Listen with all of you at once.”" }),
   D({ id: "d-unclassified", kind: "signal", title: "Unclassified", body: "Corva's signal is a map. It shows the lanes you know, and one more, leading out from Corva into the dark.", reward: { data: 200 }, fragment: 6, decoded: "Fragment 6 of the Relay: “Null Meridian.”" }),
+  D({ id: "d-comet", kind: "signal", title: "The Humming Comet", body: "A comet is crossing Anwar's Reach, and its tail is singing. The ice crystals ring at one note as they boil off. When the probe matched the note, the comet changed course by four metres.", reward: { minerals: 250, data: 120 } }),
+  D({ id: "d-flicker", kind: "signal", title: "The Flickering Beacon", body: "A beacon in Ostra flickers in patterns of three. It is an old navigation light, and it is warning ships away from a lane that no longer exists.", reward: { metals: 300, data: 140 } }),
+  D({ id: "d-wake", kind: "signal", title: "A Wake in the Dust", body: "Something large passed through Kessel's dust cloud eleven days ago and left a wake that has not closed. It is still moving. It is moving toward Halcyon.", reward: { data: 200 } }),
   D({ id: "d-distress", kind: "signal", title: "Distress Call", body: "A call for help in no language we know, repeating from the Sorrow. The source is a probe. Its design is ours. Its serial number has not been issued yet.", reward: { data: 220 } }),
 ];
 
@@ -176,7 +183,32 @@ export const WORLD_EVENTS: WorldEventDef[] = [
   { id: "e-choir-fading", day: 6, text: "The Choir in Vey is fading. Estimated silence in 2 days." },
   { id: "e-anomaly", day: 8, text: "Archive record 0x00F1 was edited. No author. No timestamp." },
   { id: "e-choir-gone", day: 8, text: "The Choir has gone silent." },
+  { id: "e-comet", day: 3, text: "A comet is crossing Anwar's Reach. It hums. It will be in range for 3 days.", revealsSignal: "s-comet" },
+  { id: "e-comet-fading", day: 5, text: "The humming comet leaves Anwar's Reach tomorrow." },
+  { id: "e-flicker", day: 5, text: "An old beacon in Ostra has started to flicker. Its power cell will last about 4 days.", revealsSignal: "s-flicker" },
+  { id: "e-flicker-fading", day: 8, text: "The Ostra beacon is almost out of power. One day left." },
+  { id: "e-wake", day: 10, text: "Something has disturbed the dust in Kessel Drift. The wake will settle in 3 days.", revealsSignal: "s-wake" },
+  { id: "e-wake-fading", day: 12, text: "The wake in Kessel's dust is closing. One day left." },
 ];
+
+/** Traces of earlier explorers (6.3): found when you first scan a system. */
+export interface TraceDef { id: string; systemId: string; author: string; ago: string; text: string }
+export const TRACES: TraceDef[] = [
+  { id: "t-halcyon", systemId: "halcyon", author: "Surveyor Imre Vass", ago: "211 years ago", text: "Halcyon is quiet. Too quiet for a yellow star with this many planets. I am leaving a buoy here so the next one knows they are not the first." },
+  { id: "t-ostra", systemId: "ostra", author: "Unit TALLIS-4", ago: "unknown", text: "LOG 0091: OSTRA V RESONANCE NOTED. CREW REQUESTED I STOP RECORDING IT. CREW NO LONGER ABOARD. CONTINUING TO RECORD." },
+  { id: "t-pell", systemId: "pell", author: "M. Okonkwo", ago: "140 years ago", text: "We named the bright one Lantern because it kept us company at night. The grid of lights came later. Or maybe we only noticed later." },
+  { id: "t-vey", systemId: "vey", author: "Surveyor Imre Vass", ago: "209 years ago", text: "Glass on Vey-3. I walked one hexagon from edge to edge. 212 metres. The next one too. I stopped counting at forty." },
+  { id: "t-anwar", systemId: "anwar", author: "Pilot Sunniva Brand", ago: "96 years ago", text: "Do not trust the calm inside the storm on Anwar I. The road leads somewhere. I did not have the fuel to find out where." },
+  { id: "t-kessel", systemId: "kessel", author: "Unit TALLIS-4", ago: "unknown", text: "LOG 0244: PULSE AT 41.7 SECONDS. DEVIATION ZERO. I HAVE ADJUSTED MY OWN CLOCK TO MATCH IT. IT FEELS CORRECT." },
+  { id: "t-tamsin", systemId: "tamsin", author: "M. Okonkwo", ago: "138 years ago", text: "My daughter swears the ocean on Tamsin II sings at night. I told her it was the hull settling. It was not the hull." },
+  { id: "t-corva", systemId: "corva", author: "Pilot Sunniva Brand", ago: "95 years ago", text: "The tower on Corva III points at Vey. I checked at noon, at dusk, at midnight. Whoever built it wanted us to look there." },
+  { id: "t-lir", systemId: "lir", author: "Anonymous", ago: "date corrupted", text: "If you are reading this, I sent it three days from now. Do not land on Lir IV without shielding. You did not listen last time." },
+  { id: "t-eskar", systemId: "eskar", author: "Surveyor Imre Vass", ago: "205 years ago", text: "Eskar counts. One prime an hour. I asked it what it is counting toward. It skipped a number. I am choosing to believe that was an answer." },
+  { id: "t-sorrow", systemId: "sorrow", author: "M. Okonkwo", ago: "131 years ago", text: "The craters on Sorrow II make a spiral. At its centre the ground is warm. We buried our probe there. It seemed right." },
+  { id: "t-mirren", systemId: "mirren", author: "Pilot Sunniva Brand", ago: "90 years ago", text: "In the mirror moon I saw a star I could not find in any catalogue. Then I saw a ship beside it. Then I saw it was mine." },
+  { id: "t-meridian", systemId: "meridian", author: "All of them", ago: "now", text: "Vass, TALLIS, Okonkwo, Brand. Every trace you found was copied here, in order, in the Relay's memory. Your own log is the last entry. It is still being written." },
+];
+export const traceForSystem = (systemId: string) => TRACES.find((t) => t.systemId === systemId);
 
 export const systemById = (id: string) => SYSTEMS.find((s) => s.id === id);
 export const planetById = (id: string) => PLANETS.find((p) => p.id === id);

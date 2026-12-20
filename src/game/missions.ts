@@ -1,7 +1,7 @@
 // Exploration rules: mission durations, launch validity and deterministic outcomes. Pure, no I/O.
 
 import { LANES, PLANETS, SIGNALS, WORLD_EVENTS, discoveryById, planetById, signalById, systemById, type SignalDef } from "./content";
-import type { Cost } from "./config";
+import { failChance, probeType, type Cost, type ProbeType, type Risk } from "./config";
 import { missionMinutes, routeOn, type MissionKind } from "./map";
 
 export type { MissionKind };
@@ -69,6 +69,8 @@ export interface Outcome {
   discoveryId?: string;
   reward: Cost;
   probeLost: boolean;
+  /** The probe was lost on a risky run and found nothing; the target can be tried again. */
+  failed?: boolean;
   report: { title: string; body: string; decoded?: string; reward: Cost; probeLost: boolean };
 }
 
@@ -80,15 +82,25 @@ export function rand(seed: number) {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-const vary = (c: Cost, seed: number): Cost => {
-  const f = 0.85 + rand(seed) * 0.3;
+const vary = (c: Cost, seed: number, mult = 1): Cost => {
+  const f = (0.85 + rand(seed) * 0.3) * mult;
   return Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round((v ?? 0) * f)])) as Cost;
 };
 
 export function resolve(
   m: { kind: MissionKind; targetId: string; systemId: string; seed: number; arrivesAt: number },
-  ctx: { tech: Record<string, number>; knowledge: KnowledgeMap; universeStart: number; meridianRevealed: boolean },
+  ctx: { tech: Record<string, number>; knowledge: KnowledgeMap; universeStart: number; meridianRevealed: boolean; probeType?: ProbeType; risk?: Risk; rewardMult?: number },
 ): Outcome {
+  const pt = probeType(ctx.probeType);
+  const mult = pt.reward * (ctx.rewardMult ?? 1);
+  if (rand(m.seed ^ 0x5bd1e995) < failChance(ctx.probeType, ctx.risk, ctx.tech)) {
+    const where = m.kind === "scan" ? systemById(m.targetId)?.name : m.kind === "survey" ? planetById(m.targetId)?.name : signalById(m.targetId)?.label;
+    const reward = { data: 10 };
+    return {
+      knowledge: [], reward, probeLost: true, failed: true,
+      report: { title: "Probe lost", body: `The bold approach to ${where ?? "the target"} did not work out. The probe went silent halfway there. Its last packet held a little telemetry, nothing more. You can try again.`, reward, probeLost: true },
+    };
+  }
   if (m.kind === "scan") {
     const sys = systemById(m.targetId)!;
     const kn: Outcome["knowledge"] = [{ type: "system", id: sys.id, state: "scanned" }];
@@ -100,7 +112,7 @@ export function resolve(
       if (systemById(n)?.region === "hidden" && !ctx.meridianRevealed) continue;
       if (!ctx.knowledge[kkey("system", n)]) kn.push({ type: "system", id: n, state: "detected" });
     }
-    const reward = vary({ data: 25 + 5 * planets.length }, m.seed);
+    const reward = vary({ data: 25 + 5 * planets.length }, m.seed, mult);
     const parts = [`${planets.length} bod${planets.length === 1 ? "y" : "ies"} of interest`];
     if (signals.length) parts.push(`${signals.length} unknown signal${signals.length === 1 ? "" : "s"}`);
     return {
@@ -112,15 +124,15 @@ export function resolve(
   const isSurvey = m.kind === "survey";
   const discoveryId = isSurvey ? planetById(m.targetId)!.discovery : signalById(m.targetId)!.discovery;
   const d = discoveryById(discoveryId)!;
-  const lost = !!d.hazard && (ctx.tech.probe_shielding ?? 0) < 1;
-  const reward = vary(d.reward, m.seed);
+  const lost = !!d.hazard && (ctx.tech.probe_shielding ?? 0) < 1 && !pt.hazardProof;
+  const reward = vary(d.reward, m.seed, mult);
   const decoded = d.decoded && (ctx.tech.xenolinguistics ?? 0) >= 1 ? d.decoded : d.fragment ? "A fragment of something larger. Xenolinguistics could decode it." : undefined;
   return {
     knowledge: [{ type: isSurvey ? "planet" : "signal", id: m.targetId, state: "surveyed" }],
     discoveryId, reward, probeLost: lost,
     report: {
       title: d.title,
-      body: lost ? `${d.body} The probe did not survive. Probe Shielding would have protected it.` : d.body,
+      body: lost ? `${d.body} The probe did not survive. Probe Shielding or a Lander would have protected it.` : d.body,
       decoded, reward, probeLost: lost,
     },
   };

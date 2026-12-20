@@ -4,13 +4,13 @@
 // goes through the pure engine in src/game/local.ts, then is written to localStorage.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { hourlyRates, storageCap, type Stock } from "@/game/config";
+import { hourlyRates, probeSlots, storageCap, type Stock } from "@/game/config";
 import { settle, type Job } from "@/game/economy";
 import * as L from "@/game/local";
 import { clockFor, gameTime, persist, setSpeed as clockSpeed, type Clock, type Transfer } from "@/game/storage";
 
-export type View = "command" | "planet" | "research" | "galaxy" | "explore" | "archive" | "profile" | "more";
-export const VIEWS: View[] = ["command", "planet", "research", "galaxy", "explore", "archive", "profile", "more"];
+export type View = "command" | "planet" | "research" | "galaxy" | "explore" | "codex" | "archive" | "profile" | "more";
+export const VIEWS: View[] = ["command", "planet", "research", "galaxy", "explore", "codex", "archive", "profile", "more"];
 
 function useGameState(initialSave: L.Save, initialClock: Clock) {
   const [save, setSave] = useState(initialSave);
@@ -110,11 +110,12 @@ function useGameState(initialSave: L.Save, initialClock: Clock) {
   const canAfford = (c: Partial<Record<Stock, number>>) => (Object.keys(c) as Stock[]).every((k) => live.stock[k] >= (c[k] ?? 0));
   const activeQueue = (kind: L.QueueItem["kind"]) => save.queues.find((q) => q.kind === kind && q.finishesAt > now) ?? null;
   const probesDocked = v.probes.filter((p) => p.status === "docked").length;
+  const slots = probeSlots(live.levels, live.tech);
 
   return {
     save, v, now, view, setView, focusSystem, setFocusSystem, toast, setToast,
     stock: live.stock, levels: live.levels, tech: live.tech, rates, cap, canAfford, activeQueue, missions: v.missions, probesDocked,
-    run, speed: clock.speed, setSpeed, replaceSave,
+    slots, run, speed: clock.speed, setSpeed, replaceSave,
   };
 }
 
