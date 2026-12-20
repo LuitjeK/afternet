@@ -7,7 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { hourlyRates, storageCap, type Stock } from "@/game/config";
 import { settle, type Job } from "@/game/economy";
 import * as L from "@/game/local";
-import { gameTime, persist, setSpeed as clockSpeed, type Clock } from "@/game/storage";
+import { clockFor, gameTime, persist, setSpeed as clockSpeed, type Clock, type Transfer } from "@/game/storage";
 
 export type View = "command" | "planet" | "research" | "galaxy" | "explore" | "archive" | "profile" | "more";
 export const VIEWS: View[] = ["command", "planet", "research", "galaxy", "explore", "archive", "profile", "more"];
@@ -91,9 +91,13 @@ function useGameState(initialSave: L.Save, initialClock: Clock) {
     setClock((c) => clockSpeed(c, speed, t));
   }, []);
 
-  const replaceSave = useCallback((s: L.Save) => {
-    const t = gameTime(clockRef.current);
-    setSave(L.advance(s, Math.max(t, s.stockAt)));
+  const replaceSave = useCallback((t: Transfer) => {
+    const c = clockFor(t);
+    clockRef.current = c;
+    setClock(c);
+    const next = L.advance(t.save, gameTime(c));
+    saveRef.current = next;
+    setSave(next);
   }, []);
 
   const v = useMemo(() => L.view(save, now), [save, now]);

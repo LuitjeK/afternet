@@ -5,7 +5,7 @@ import { GameProvider, useGame, type View } from "./state";
 import * as I from "./icons";
 import { fmt } from "./ui";
 import * as L from "@/game/local";
-import { importCode, loadAll, type Clock } from "@/game/storage";
+import { clockFor, importCode, loadAll, readClipboard, type Clock, type Transfer } from "@/game/storage";
 import { CommandScreen } from "./screens/Command";
 import { PlanetScreen } from "./screens/Planet";
 import { ResearchScreen } from "./screens/Research";
@@ -50,7 +50,7 @@ export function Shell() {
 
 function Loader() {
   const [state, setState] = useState(() => loadAll());
-  if (!state.save) return <NewGame onStart={(save) => setState({ save, clock: state.clock })} clock={state.clock} />;
+  if (!state.save) return <NewGame onStart={(save) => setState({ save, clock: state.clock })} onImport={(t) => setState({ save: t.save, clock: clockFor(t) })} clock={state.clock} />;
   return (
     <GameProvider save={L.advance(state.save, Math.max(state.save.stockAt, gameNow(state.clock)))} clock={state.clock}>
       <Frame />
@@ -68,7 +68,7 @@ function Boot() {
   );
 }
 
-function NewGame({ onStart, clock }: { onStart: (s: L.Save) => void; clock: Clock }) {
+function NewGame({ onStart, onImport, clock }: { onStart: (s: L.Save) => void; onImport: (t: Transfer) => void; clock: Clock }) {
   const [alias, setAlias] = useState("");
   const [planet, setPlanet] = useState("");
   const [code, setCode] = useState("");
@@ -93,11 +93,12 @@ function NewGame({ onStart, clock }: { onStart: (s: L.Save) => void; clock: Cloc
               <p className="muted" style={{ fontSize: 13, marginTop: 14 }}>Your game is saved in this browser. <button type="button" className="teal" style={{ background: "none", border: 0, padding: 0, textDecoration: "underline" }} onClick={() => setImporting(true)}>Load a save code</button></p>
             </form>
           ) : (
-            <form onSubmit={(e) => { e.preventDefault(); const s = importCode(code); if (s) onStart(s); else setError("That save code isn't valid."); }}>
+            <form onSubmit={async (e) => { e.preventDefault(); const t = await importCode(code); if (t) onImport(t); else setError("That doesn't look like a complete save code. Copy it again from Profile on the other device."); }}>
               <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Load a save</h1>
               <p className="muted" style={{ margin: "6px 0 6px" }}>Paste the save code you copied from Profile on another device.</p>
               <label htmlFor="code">Save code</label>
-              <textarea id="code" className="field mono" rows={5} value={code} onChange={(e) => setCode(e.target.value)} style={{ fontSize: 12 }} />
+              <textarea id="code" className="field mono" rows={5} value={code} onChange={(e) => { setCode(e.target.value); setError(""); }} style={{ fontSize: 12 }} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+              <button type="button" className="btn" style={{ width: "100%", marginTop: 8 }} onClick={async () => { const c = await readClipboard(); if (c) { setCode(c); setError(""); } else setError("Couldn't read the clipboard. Long-press the box and choose Paste."); }}>Paste from clipboard</button>
               {error && <p className="err" role="alert">{error}</p>}
               <button className="btn primary" style={{ width: "100%", marginTop: 14 }} disabled={!code.trim()}>Load game</button>
               <button type="button" className="btn" style={{ width: "100%", marginTop: 8 }} onClick={() => setImporting(false)}>Back</button>

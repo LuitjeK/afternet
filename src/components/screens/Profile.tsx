@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useGame } from "../state";
 import * as L from "@/game/local";
-import { exportCode, importCode, wipe } from "@/game/storage";
+import { exportCode, importCode, readClipboard, wipe } from "@/game/storage";
 import { PageHead, Panel, when } from "../ui";
 
 const TIERS = [["Drifter", 0], ["Surveyor", 25], ["Cartographer", 75], ["Archivist", 150]] as const;
@@ -19,9 +19,25 @@ export function ProfileScreen() {
   const [confirmReset, setConfirmReset] = useState(false);
 
   const copy = async () => {
-    const c = exportCode(g.save);
-    setCode(c);
-    try { await navigator.clipboard.writeText(c); g.setToast({ text: "Save code copied.", tone: "ok" }); } catch { g.setToast({ text: "Select the code below and copy it.", tone: "ok" }); }
+    // iOS only allows clipboard writes that start synchronously in the tap, so hand it a promise.
+    const pending = exportCode(g.save, g.now);
+    let copied = false;
+    try {
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": pending.then((c) => new Blob([c], { type: "text/plain" })) })]);
+        copied = true;
+      } else {
+        await navigator.clipboard.writeText(await pending);
+        copied = true;
+      }
+    } catch { /* fall back to manual copy below */ }
+    setCode(await pending);
+    g.setToast({ text: copied ? "Save code copied. Paste it on the other device." : "Select the code below and copy it.", tone: "ok" });
+  };
+  const load = async (text: string) => {
+    const t = await importCode(text);
+    if (!t) { g.setToast({ text: "That doesn't look like a complete save code. Copy it again on the other device.", tone: "error" }); return; }
+    g.replaceSave(t); setIncoming(""); g.setToast({ text: `Loaded ${t.save.alias}'s universe.`, tone: "ok" });
   };
 
   return (
@@ -76,17 +92,13 @@ export function ProfileScreen() {
             <button className="btn" onClick={copy}>Copy save code</button>
           </div>
           {code && <textarea className="field mono" readOnly rows={3} value={code} style={{ fontSize: 11, marginTop: 10 }} onFocus={(e) => e.currentTarget.select()} aria-label="Save code" />}
-          <form style={{ marginTop: 14 }} onSubmit={(e) => {
-            e.preventDefault();
-            const s = importCode(incoming);
-            if (!s) { g.setToast({ text: "That save code isn't valid.", tone: "error" }); return; }
-            g.replaceSave(s); setIncoming(""); g.setToast({ text: `Loaded ${s.alias}'s universe.`, tone: "ok" });
-          }}>
+          <form style={{ marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); load(incoming); }}>
             <label className="muted" style={{ fontSize: 12 }} htmlFor="incoming">Load a save code (replaces this game)</label>
             <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-              <input id="incoming" className="field mono" value={incoming} onChange={(e) => setIncoming(e.target.value)} style={{ fontSize: 12 }} />
+              <input id="incoming" className="field mono" value={incoming} onChange={(e) => setIncoming(e.target.value)} style={{ fontSize: 12 }} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
               <button className="btn" disabled={!incoming.trim()}>Load</button>
             </div>
+            <button type="button" className="btn" style={{ marginTop: 8 }} onClick={async () => { const c = await readClipboard(); if (c) load(c); else g.setToast({ text: "Couldn't read the clipboard. Long-press the box and choose Paste.", tone: "error" }); }}>Paste from clipboard and load</button>
           </form>
         </Panel>
 

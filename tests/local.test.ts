@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as L from "@/game/local";
-import { exportCode, importCode, gameTime, setSpeed } from "@/game/storage";
+import { clockFor, exportCode, importCode, gameTime, setSpeed } from "@/game/storage";
 import { kkey } from "@/game/missions";
 import { hourlyRates } from "@/game/config";
 
@@ -71,10 +71,23 @@ describe("singleplayer engine", () => {
     expect(s.knowledge[kkey("system", "meridian")]).toBe("detected");
   });
 
-  it("save codes round-trip", () => {
-    const s = L.newGame("Ëvelyn_9", "Ŧest", T0);
-    expect(importCode(exportCode(s))).toEqual(s);
-    expect(importCode("garbage")).toBeNull();
+  it("save codes round-trip, even with line breaks and surrounding text", async () => {
+    let s = L.newGame("Ëvelyn_9", "Ŧest", T0);
+    s = L.launchMission(s, "scan", "kessel", T0, 4);
+    const code = await exportCode(s, T0 + 5 * H);
+    expect(code.length).toBeLessThan(2000);
+    expect(await importCode(code)).toEqual({ save: s, gameNow: T0 + 5 * H });
+    const mangled = `Here is my save:\n${code.slice(0, 40)}\n ${code.slice(40, 90)}  ${code.slice(90)}\n`;
+    expect((await importCode(mangled))?.save).toEqual(s);
+    expect(await importCode("garbage")).toBeNull();
+    expect(await importCode(code.slice(0, code.length - 30))).toBeNull();
+  });
+
+  it("an imported fast-forwarded game continues from its own time", async () => {
+    const s = L.newGame("a", "", T0 + 10 * H);
+    const t = (await importCode(await exportCode(s, T0 + 10 * H)))!;
+    const c = clockFor(t, T0);
+    expect(gameTime(c, T0)).toBe(T0 + 10 * H);
   });
 
   it("speed changes keep game time continuous", () => {
