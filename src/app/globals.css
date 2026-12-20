@@ -281,7 +281,8 @@ input.field:focus, select.field:focus, textarea.field:focus { outline: none; bor
 .objectives li.done { color: var(--muted); }
 .objectives li.done .tick { background: var(--teal); border-color: var(--teal); }
 .objectives li.next .tick { border-color: var(--gold); box-shadow: 0 0 0 3px #d6a75c22; }
-.objectives .grow { flex: 1; }
+.objectives .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.objectives .reward { margin-top: 2px; }
 
 .origins { border: 0; padding: 0; margin: 14px 0 0; display: flex; flex-direction: column; gap: 6px; }
 .origins legend { font-size: 13px; color: var(--muted); margin-bottom: 6px; padding: 0; }
