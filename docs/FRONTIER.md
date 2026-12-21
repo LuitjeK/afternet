@@ -9,13 +9,13 @@ Goal: the tension of scanning a target, sending ships you might lose, and seeing
    - Surface scan: owner, loot, defences as a rough range (the range is skewed, so the middle is not the truth).
    - Defence scan: exact drones and turrets *at that moment*. Intel shows its age.
    - Activity scan: alert level and the chance they call for help.
-   - Every scan can be noticed (10 / 30 / 20%, less with Quiet Scanners): alert +1, which means +15% defenders and +15% reinforcement chance. Alert drops 1 per 12 h.
+   - Every scan can be noticed (10 / 30 / 20%, less with earlier Quiet Scanners research): alert +1, which means +15% defenders and +15% reinforcement chance. Alert drops 1 per 12 h.
 2. **Send a fleet**: escorts (beat drones), strikers (beat turrets), landers (carry 250 each). Fleet speed = slowest ship. Fuel in Minerals.
 3. **Reinforcements**: at launch a hidden roll decides if the planet calls for help. Halfway, you see it coming and choose: press on, turn back, or send more ships on afterburners (double fuel).
 4. **Battle** in 3 rounds. Win only if every defender is gone; otherwise the survivors fly home.
 5. **Landing orders** after a win: plunder (needs landers), salvage (needs a defence scan), copy archives (needs a surface scan), sabotage (needs an activity scan; heat −2), leave. Unavailable orders show why. No answer in 12 h = plunder if possible.
 6. **Heat**: fights +1, plunder +2, salvage/archives +1, sabotage −2, cools 1 per day. At 4 the Remnant sends a raid (heat −3).
-7. **Raids**: visible from launch with ETA. ETA starts at 12 h and drops 0.5 h per research level, never below 8 h. Defenders: ships at home + 2 turrets per Gun Platform level, Shield Generator blocks 10% per level. Surviving raiders take up to 30% of each stockpile. Buildings and the base are never lost (always recoverable).
+7. **Raids**: visible from launch with ETA. ETA starts at 12 h and drops 0.5 h per breakthrough (and per level of earlier research), never below 8 h. Defenders: ships at home + 2 turrets per Gun Platform level, Shield Generator blocks 10% per level. Surviving raiders take up to 30% of each stockpile. Buildings and the base are never lost (always recoverable).
 
 Planets regrow loot over 48 h and rebuild losses over 24 h; each win makes that planet 10% stronger (max +50%).
 
@@ -32,6 +32,15 @@ Planets regrow loot over 48 h and rebuild losses over 24 h; each win makes that 
 
 Simulated with a bot at 1× and 4 visits a day (3 seeds, 28 days): 2 colonies on day 1, 8 around day 8–11, The Bastion beaten around day 15. Late in the run stock still piles up; step 2 has to give it a use.
 
+## Breakthroughs (Plan 4, step 2a)
+
+- A **study** costs Metals, Minerals and Data and takes 6 h at first, ×1.35 each time. It ends in three breakthroughs from three areas. The choice waits for the player.
+- You keep one. **The Remnant takes the one it wants most** of the other two; the screen shows which before you confirm. The third goes back in the pool.
+- **8 of 24** per run. Each has its own effect for the player and for the Remnant (`breakthroughs.ts`); rules check `mine(s, id)` and `theirs(s, id)` at the place they apply.
+- The old percentage research is gone. Levels already researched keep working. Shipyard levels now add 3% attack and hull and 2% speed to ships.
+
+Simulated at 1× (6 seeds, 4 visits a day, rotating choices): 3–5 breakthroughs by day 11–15, all 8 by day 28, no slower growth than without them. Data no longer piles up as fast, but Metals still do after week three.
+
 ## Code
 
 - `src/game/frontier/` — pure engine (`engine.ts`), units and numbers (`config.ts`), colonies and supply (`colonies.ts`), sector generation (`sector.ts`), battles (`combat.ts`).
@@ -40,4 +49,4 @@ Simulated with a bot at 1× and 4 visits a day (3 seeds, 28 days): 2 colonies on
 
 ## Next (Plan 4)
 
-Step 2: breakthroughs, commander path, research without percentages, standing orders. Step 3: AI factions and an alliance. Then visuals, in a plan of their own. A final boss in The Bastion (Plan 3, 5.2) is "later".
+Step 2b: commander path. Step 2c: standing orders. Step 3: AI factions and an alliance. Then visuals, in a plan of their own. A final boss in The Bastion (Plan 3, 5.2) is "later".

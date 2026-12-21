@@ -5,6 +5,7 @@ import type { Extra } from "../economy";
 import {
   LANES, LISTEN_CAP_H, ROLES, YARD_COST, YARD_COST_CAP, YARD_TIME, YARD_TIME_CAP, type ColonyWork, type RoleId,
 } from "./config";
+import { mine } from "./breakthroughs";
 import type { Force } from "./combat";
 import type { FSave, Ships } from "./engine";
 import { planetAt, sector, systemName } from "./sector";
@@ -22,6 +23,7 @@ export interface Colony {
   queue: ColonyJob[];
   /** Set while the Remnant holds it: the force you must beat to free it. */
   occupier: Force | null;
+  fellAt?: number;
 }
 
 export const systemOf = (coord: string) => Number(coord.split(":")[1]);
@@ -31,6 +33,7 @@ export const near = (a: number, b: number) => a === b || LANES.some(([x, y]) => 
 /** Systems that supply can reach: from home along lanes, through systems where you hold a colony. */
 export function suppliedSystems(s: FSave): Set<number> {
   const held = new Set(activeColonies(s).map((c) => systemOf(c.coord)));
+  if (mine(s, "ghost_convoys")) return new Set([1, ...held]);
   const seen = new Set([1]);
   const todo = [1];
   while (todo.length) {
@@ -62,7 +65,7 @@ export function economyExtra(s: FSave): Extra {
   for (const c of activeColonies(s)) {
     if (!supplied.has(systemOf(c.coord))) continue;
     const i = roleIncome(s, c.coord, c.role, c.level);
-    flat.metals += i.metals; flat.minerals += i.minerals; flat.data += i.data;
+    flat.metals += i.metals; flat.minerals += i.minerals; flat.data += i.data + (mine(s, "open_archives") ? 3 * c.level : 0);
   }
   return { flat, mult: ownsSystem(s, 1) ? 1.15 : 1, cap: ownsSystem(s, 7) ? 1.5 : 1 };
 }

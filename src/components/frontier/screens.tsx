@@ -4,9 +4,9 @@
 // Fleet, Reports, Profile. They read the save directly and act through the pure engine.
 
 import { Fragment, useEffect, useState } from "react";
-import { maxLevel, productionAt, techCost, techSeconds } from "@/game/config";
+import { maxLevel, productionAt } from "@/game/config";
 import * as F from "@/game/frontier/engine";
-import { ECON_BUILDINGS, FRONTIER_BUILDINGS, FRONTIER_TECHS, HEAT_ATTACK_AT, MAX_ALERT, MAX_HEAT, MAX_SHIP_BATCH, QUEUE_LENGTH, SCANS, SHIP_IDS, SYSTEM_COUNT, UNITS, baseCost, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
+import { ECON_BUILDINGS, FRONTIER_BUILDINGS, FRONTIER_TECHS, MAX_ALERT, MAX_HEAT, MAX_SHIP_BATCH, SCANS, SHIP_IDS, SYSTEM_COUNT, UNITS, baseCost, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
 import { nameOfSystem, turretsAt } from "@/game/frontier/colonies";
 import { HOME_COORD, planetAt, systemName } from "@/game/frontier/sector";
 import { exportCode, importFrontierCode, badCodeMessage, readClipboard, wipeFrontier } from "@/game/storage";
@@ -14,6 +14,7 @@ import { PlanetArt } from "../art";
 import { CostLine, Countdown, PageHead, Panel, Progress, RewardLine, duration, fmt, when } from "../ui";
 import { useFrontier, type FView } from "./state";
 import { switchRun } from "./FShell";
+import { ExchangePanel, OfferCard } from "./lab";
 import { ForceLine } from "./parts";
 import { RolePicker } from "./realm";
 import * as I from "../icons";
@@ -32,11 +33,11 @@ function HeatMeter() {
     <Panel title="Remnant heat" meta={`${heat.toFixed(1)} / ${MAX_HEAT}`}>
       <div className="heat">
         <i style={{ width: `${(heat / MAX_HEAT) * 100}%` }} />
-        <b style={{ left: `${(HEAT_ATTACK_AT / MAX_HEAT) * 100}%` }} title="They attack from here" />
+        <b style={{ left: `${(F.heatLimit(g.save) / MAX_HEAT) * 100}%` }} title="They attack from here" />
       </div>
       <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>
-        Every fight and every plunder makes the Remnant angrier. At {HEAT_ATTACK_AT} they raid your base or a colony. Heat cools by 1 a day; sabotage cools it faster.
-        {" "}Their raids take {F.raidEtaHours(g.tech)} h to arrive and get faster as your research grows.
+        Every fight and every plunder makes the Remnant angrier. At {F.heatLimit(g.save)} they raid your base or a colony. Heat cools by {g.save.lab.theirs.includes("open_archives") ? "half a point" : "1"} a day; sabotage cools it faster.
+        {" "}Their raids take {F.raidEtaHours(g.save)} h to arrive and get faster with every breakthrough you make.
       </p>
     </Panel>
   );
@@ -61,7 +62,7 @@ function Incoming() {
         <dt>Arrives</dt><dd>{when(r.arrivesAt, g.now)}</dd>
       </dl>
       <p className="muted" style={{ fontSize: 13, margin: "10px 0 0" }}>
-        {r.target ? "If they break through, they occupy the planet until you free it. Send ships to stand guard, or raise its Bulwark in time." : <>Surviving raiders take up to 30% of each stockpile. Buildings are never harmed. {away.length > 0 ? `${away.length} fleet${away.length === 1 ? " is" : "s are"} away: recall them on the Fleet screen to help defend.` : "Build escorts, Gun Platforms or a Shield Generator before they arrive."}</>}
+        {r.target ? "If they break through, they occupy the planet until you free it. Send ships to stand guard, or raise its Bulwark in time." : <>Surviving raiders take up to {Math.round(F.raidShare(g.save) * 100)}% of each stockpile. Buildings are never harmed. {away.length > 0 ? `${away.length} fleet${away.length === 1 ? " is" : "s are"} away: recall them on the Fleet screen to help defend.` : "Build escorts, Gun Platforms or a Shield Generator before they arrive."}</>}
       </p>
       {r.target && <button className="btn primary" style={{ marginTop: 10 }} onClick={() => { g.setTarget(r.target!); g.setView("sector"); }}>Send guards to {place}</button>}
     </Panel>
@@ -130,6 +131,7 @@ function Decisions() {
   const g = useFrontier();
   return (
     <>
+      <OfferCard />
       {g.save.fleets.filter((f) => f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer).map((f) => <ReinforceCard key={f.id} f={f} />)}
       {g.save.fleets.filter((f) => f.phase === "landed").map((f) => <LandingCard key={f.id} f={f} />)}
     </>
@@ -170,6 +172,7 @@ function Running() {
   const items = [
     ...g.save.queues.filter((q) => q.finishesAt > g.now).map((q) => ({ id: q.id, label: q.kind === "ship" ? `${q.count} × ${UNITS[q.target as ShipId].name}` : q.kind === "building" ? `${nameOfBuilding(q.target)} → ${q.targetLevel}` : `${FRONTIER_TECHS.find((t) => t.id === q.target)?.name} ${q.targetLevel}`, start: q.startedAt, end: q.finishesAt })),
     ...Object.values(g.save.colonies).flatMap((c) => c.queue.slice(0, 1).map((j) => ({ id: j.id, label: `${planetAt(g.save.seed, c.coord)?.name}: ${j.work === "role" ? roleDef(c.role).name : "Bulwark"} → ${j.targetLevel}`, start: j.startedAt, end: j.finishesAt }))),
+    ...(g.save.lab.study ? [{ id: "study", label: `Study ${g.save.lab.mine.length + 1}`, start: g.save.lab.study.startedAt, end: g.save.lab.study.finishesAt }] : []),
     ...g.save.scans.map((j) => ({ id: j.id, label: `${SCANS.find((x) => x.id === j.kind)!.name} of ${j.coord}`, start: j.startedAt, end: j.finishesAt })),
   ];
   if (!items.length) return <div className="empty">Nothing is being built, researched or scanned.</div>;
@@ -283,7 +286,7 @@ function Shipyard() {
   return (
     <Panel title="Shipyard" meta={`level ${g.levels.shipyard ?? 0}`} className="span2">
       <QueueLines jobs={queue.map((q) => ({ id: q.id, label: `${q.count} × ${UNITS[q.target as UnitId].name}`, start: q.startedAt, end: q.finishesAt }))} />
-      {queue.length < QUEUE_LENGTH && (
+      {queue.length < F.queueLength(g.save) && (
         <>
           <div className="seg" role="group" aria-label="Ship type" style={{ width: "100%", marginBottom: 8 }}>
             {SHIP_IDS.map((k) => <button key={k} style={{ flex: 1 }} aria-pressed={type === k} onClick={() => setType(k)}>{UNITS[k].name}</button>)}
@@ -291,7 +294,7 @@ function Shipyard() {
           <p className="muted" style={{ fontSize: 12, margin: "0 0 8px" }}>{UNITS[type].blurb}</p>
           <dl className="kv" style={{ marginBottom: 10 }}>
             <dt>Attack / hull</dt><dd>{UNITS[type].attack} / {UNITS[type].hull}</dd>
-            {UNITS[type].cargo && <><dt>Cargo</dt><dd>{F.cargoPerLander(g.tech)}</dd></>}
+            {UNITS[type].cargo && <><dt>Cargo</dt><dd>{F.cargoPerLander(g.save)}</dd></>}
             <dt>Speed</dt><dd>{d.speed === 1 ? "fast" : d.speed < 1.2 ? "medium" : "slow"}</dd>
             <dt>Build time</dt><dd>{duration(F.shipsSeconds(g.save, type, count, g.levels) * 1000)}</dd>
           </dl>
@@ -330,8 +333,9 @@ export function BaseScreen() {
           </dl>
         </Panel>
       </div>
-      <Panel title="Construction" meta={`${queue.length}/${QUEUE_LENGTH} orders`} className="build-queue">
-        {queue.length === 0 ? <div className="empty">Nothing is being built. Line up {QUEUE_LENGTH} orders and they run one after the other.</div> : <>
+      <ExchangePanel />
+      <Panel title="Construction" meta={`${queue.length}/${F.queueLength(s)} orders`} className="build-queue">
+        {queue.length === 0 ? <div className="empty">Nothing is being built. Line up {F.queueLength(s)} orders and they run one after the other.</div> : <>
           <QueueLines jobs={queue.map((q) => ({ id: q.id, label: `${nameOfBuilding(q.target)} to ${q.targetLevel}`, start: q.startedAt, end: q.finishesAt }))} />
           <button className="linkish muted" onClick={() => g.run((sv, t) => F.cancelBuilding(sv, t), "Last order cancelled and refunded.")}>Cancel last order</button>
         </>}
@@ -353,40 +357,7 @@ export function BaseScreen() {
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <CostLine cost={cost} have={g.stock} />
                   <span className="muted mono" style={{ fontSize: 12 }}>{duration(baseSeconds(def, target) * 1000)}</span>
-                  <button className="btn sm primary" style={{ marginLeft: "auto" }} disabled={queue.length >= QUEUE_LENGTH || !g.canAfford(cost)} onClick={() => g.run((sv, t) => F.upgrade(sv, def.id, t), `${def.name} ordered.`)}>{queue.length >= QUEUE_LENGTH ? "Queue full" : `To ${target}`}</button>
-                </div>
-              )}
-            </Panel>
-          );
-        })}
-      </div>
-    </>
-  );
-}
-
-// ---------- Research ----------
-
-export function ResearchScreen() {
-  const g = useFrontier();
-  const job = g.activeQueue("research");
-  return (
-    <>
-      <PageHead path="research" title="Research" sub={`Every level you research makes Remnant raids faster: now ${F.raidEtaHours(g.tech)} h, never below 8 h.`} />
-      <div className="grid g2">
-        {FRONTIER_TECHS.map((t) => {
-          const lvl = g.tech[t.id] ?? 0;
-          const cost = techCost(t, lvl + 1);
-          const mine = job?.target === t.id ? job : null;
-          return (
-            <Panel key={t.id} title={t.name} meta={`${lvl}/${t.max}`}>
-              <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>{t.effect}</p>
-              {mine ? (
-                <><div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 6 }}><span className="teal">Researching level {mine.targetLevel}</span><Countdown endsAt={mine.finishesAt} now={g.now} /></div><Progress startedAt={mine.startedAt} endsAt={mine.finishesAt} now={g.now} tone="blue" /></>
-              ) : lvl >= t.max ? <div className="muted mono" style={{ fontSize: 12 }}>complete</div> : (
-                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <CostLine cost={cost} have={g.stock} />
-                  <span className="muted mono" style={{ fontSize: 12 }}>{duration(techSeconds(t, lvl + 1) * 1000)}</span>
-                  <button className="btn sm primary" style={{ marginLeft: "auto" }} disabled={!!job || !g.canAfford(cost)} onClick={() => g.run((s, n) => F.research(s, t.id, n), `${t.name} started.`)}>{job ? "Busy" : "Research"}</button>
+                  <button className="btn sm primary" style={{ marginLeft: "auto" }} disabled={queue.length >= F.queueLength(s) || !g.canAfford(cost)} onClick={() => g.run((sv, t) => F.upgrade(sv, def.id, t), `${def.name} ordered.`)}>{queue.length >= F.queueLength(s) ? "Queue full" : `To ${target}`}</button>
                 </div>
               )}
             </Panel>
@@ -455,7 +426,7 @@ function PlanetDetail({ coord }: { coord: string }) {
             <dt>Fuel</dt><dd>{fuel.minerals} Minerals</dd>
             <dt>Your power</dt><dd className="teal">{mine}</dd>
             {(!c || c.occupier) && <><dt>Their power</dt><dd>{theirLo === null ? (owner === "wild" ? "0" : "unknown") : theirLo === theirHi ? theirLo : `${theirLo}–${theirHi}`}{p.defence && !p.defence.exact ? " (estimate)" : ""}</dd></>}
-            {!c && <><dt>Cargo</dt><dd>{send.lander * F.cargoPerLander(g.tech)}</dd></>}
+            {!c && <><dt>Cargo</dt><dd>{send.lander * F.cargoPerLander(g.save)}</dd></>}
           </dl>
           {!c && send.lander === 0 && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>No landers: you can win the fight, but not claim or plunder the planet.</p>}
           <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t), `Fleet launched to ${coord}.`)) setSend({ escort: 0, striker: 0, lander: 0 }); }}>Launch to {coord}</button>

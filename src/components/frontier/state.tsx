@@ -129,10 +129,9 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
   const rates = { metals: total("metals"), minerals: total("minerals"), data: total("data"), energy: home.energy };
   const cap = storageCap(levels.storage_depot ?? 0) * extra.cap;
   const canAfford = (c: Cost) => (Object.keys(c) as Stock[]).every((k) => live.stock[k] >= (c[k] ?? 0));
-  const activeQueue = (kind: F.FQueue["kind"]) => save.queues.find((q) => q.kind === kind && q.finishesAt > now) ?? null;
   const queue = (kind: F.FQueue["kind"]) => save.queues.filter((q) => q.kind === kind && q.finishesAt > now);
 
-  return { save, now, view, setView, target, setTarget, toast, setToast, stock: live.stock, levels, tech: live.tech, rates, cap, canAfford, activeQueue, queue, briefing, setBriefing, run, speed: clock.speed, setSpeed, replaceSave };
+  return { save, now, view, setView, target, setTarget, toast, setToast, stock: live.stock, levels, tech: live.tech, rates, cap, canAfford, queue, briefing, setBriefing, run, speed: clock.speed, setSpeed, replaceSave };
 }
 
 type Frontier = ReturnType<typeof useFrontierState>;

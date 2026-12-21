@@ -1,0 +1,126 @@
+"use client";
+
+// Research: studies, the choice of three, and who holds which breakthrough (Plan 4, 2.1 and 2.3).
+
+import { useState } from "react";
+import type { Stock } from "@/game/config";
+import * as F from "@/game/frontier/engine";
+import { AREAS, BREAKTHROUGHS, MAX_BREAKTHROUGHS, breakDef, mine, remnantTakes, studyCost, studySeconds, type BreakId } from "@/game/frontier/breakthroughs";
+import { FRONTIER_TECHS } from "@/game/frontier/config";
+import { CostLine, Countdown, PageHead, Panel, Progress, duration, fmt } from "../ui";
+import { useFrontier } from "./state";
+
+/** The choice itself: what you gain, and what the Remnant walks away with. */
+export function OfferCard() {
+  const g = useFrontier();
+  const [pick, setPick] = useState<BreakId | null>(null);
+  const offer = g.save.lab.offer;
+  if (!offer) return null;
+  const wanted = offer[0];
+  const shown = [...offer].sort((a, b) => BREAKTHROUGHS.findIndex((x) => x.id === a) - BREAKTHROUGHS.findIndex((x) => x.id === b));
+  const chosen = pick && offer.includes(pick) ? pick : null;
+  return (
+    <Panel title={<span className="teal">Choose a breakthrough</span>} meta={`${g.save.lab.mine.length + 1} of ${MAX_BREAKTHROUGHS}`} className="span2 event-card">
+      <p style={{ margin: "0 0 12px", fontSize: 13 }}>You keep one. The Remnant takes the one it wants most of what you leave. The last one may come back later.</p>
+      <div className="offer-grid" role="radiogroup" aria-label="Breakthrough">
+        {shown.map((id) => {
+          const b = breakDef(id);
+          const theirs = chosen && remnantTakes(offer, chosen) === id;
+          return (
+            <button key={id} type="button" role="radio" aria-checked={chosen === id} className={`role-opt ${chosen === id ? "on" : ""} ${theirs ? "taken" : ""}`} onClick={() => setPick(id)}>
+              <span className="offer-h"><span className="muted">{AREAS[b.area]}</span>{id === wanted && <span className="chip gold">They want this most</span>}</span>
+              <b>{b.name}</b>
+              <span><span className="teal">You: </span>{b.mine}</span>
+              <span><span className="danger-text">Remnant: </span><span className="muted">{b.theirs}</span></span>
+            </button>
+          );
+        })}
+      </div>
+      <p style={{ fontSize: 13, margin: "12px 0", minHeight: "1.4em" }}>
+        {chosen ? <>You get <b>{breakDef(chosen).name}</b>. The Remnant takes <b className="danger-text">{breakDef(remnantTakes(offer, chosen)).name}</b>.</> : <span className="muted">Tap one to see what the Remnant would take.</span>}
+      </p>
+      <button className="btn primary" style={{ width: "100%" }} disabled={!chosen} onClick={() => { if (chosen && g.run((s, t) => F.chooseBreakthrough(s, chosen, t), `${breakDef(chosen).name} is yours.`)) setPick(null); }}>{chosen ? `Choose ${breakDef(chosen).name}` : "Pick one"}</button>
+    </Panel>
+  );
+}
+
+function StudyPanel() {
+  const g = useFrontier();
+  const { study, offer, mine: got } = g.save.lab;
+  const n = got.length;
+  if (offer) return null;
+  if (n >= MAX_BREAKTHROUGHS) return <Panel title="The lab" className="span2"><p className="muted" style={{ margin: 0, fontSize: 13 }}>All {MAX_BREAKTHROUGHS} breakthroughs are made. What you chose is who you are now.</p></Panel>;
+  const cost = studyCost(n);
+  return (
+    <Panel title={study ? `Study ${n + 1} is running` : `Study ${n + 1}`} meta={`${n}/${MAX_BREAKTHROUGHS} breakthroughs`} className="span2">
+      <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>A study brings three breakthroughs within reach. You choose one, and the choice waits for you. You make {MAX_BREAKTHROUGHS} in a run, out of {BREAKTHROUGHS.length}.</p>
+      {study ? <>
+        <div className="queue-line"><span className="teal">Studying</span><Countdown endsAt={study.finishesAt} now={g.now} /></div>
+        <Progress startedAt={study.startedAt} endsAt={study.finishesAt} now={g.now} tone="blue" />
+      </> : (
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <CostLine cost={cost} have={g.stock} />
+          <span className="muted mono" style={{ fontSize: 12 }}>{duration(studySeconds(n) * 1000)}</span>
+          <button className="btn primary" style={{ marginLeft: "auto" }} disabled={!g.canAfford(cost)} onClick={() => g.run((s, t) => F.startStudy(s, t), "Study started.")}>Start study</button>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function Held({ title, ids, side, empty }: { title: string; ids: BreakId[]; side: "mine" | "theirs"; empty: string }) {
+  return (
+    <Panel title={<span className={side === "mine" ? "teal" : "danger-text"}>{title}</span>} meta={String(ids.length)}>
+      {ids.length === 0 && <div className="empty">{empty}</div>}
+      <div className="rows">{ids.map((id) => <div key={id} className="row" style={{ fontSize: 13 }}><span className="grow"><b style={{ fontWeight: 600 }}>{breakDef(id).name}</b><div className="muted">{breakDef(id)[side]}</div></span></div>)}</div>
+    </Panel>
+  );
+}
+
+export function ResearchScreen() {
+  const g = useFrontier();
+  const s = g.save;
+  const old = FRONTIER_TECHS.filter((t) => (g.tech[t.id] ?? 0) > 0);
+  return (
+    <>
+      <PageHead path="research" title="Research" sub="Buildings make you bigger. Breakthroughs decide what you can do, and what your enemy can." />
+      <div className="grid g2">
+        <OfferCard />
+        <StudyPanel />
+        <Held title="Your breakthroughs" ids={s.lab.mine} side="mine" empty="None yet. Your first study takes 6 hours." />
+        <Held title="In Remnant hands" ids={s.lab.theirs} side="theirs" empty="Nothing yet. They take one every time you choose." />
+        {old.length > 0 && (
+          <Panel title="Earlier research" className="span2">
+            <p className="muted" style={{ margin: "0 0 6px", fontSize: 13 }}>From before breakthroughs. It keeps working, but can&apos;t grow further.</p>
+            <div className="rows">{old.map((t) => <div key={t.id} className="row" style={{ fontSize: 13 }}><span className="grow">{t.name} <span className="muted">· {t.effect}</span></span><span className="mono">{g.tech[t.id]}</span></div>)}</div>
+          </Panel>
+        )}
+      </div>
+      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Every breakthrough also brings raids half an hour closer: they now take {F.raidEtaHours(s)} h, never less than 8 h.</p>
+    </>
+  );
+}
+
+const STOCKS: Stock[] = ["metals", "minerals", "data"];
+const label = (k: Stock) => `${k[0].toUpperCase()}${k.slice(1)}`;
+
+/** Matter Exchange, on the Base screen once you hold that breakthrough. */
+export function ExchangePanel() {
+  const g = useFrontier();
+  const [from, setFrom] = useState<Stock>("metals");
+  const [to, setTo] = useState<Stock>("data");
+  const [amount, setAmount] = useState(300);
+  if (!mine(g.save, "matter_exchange")) return null;
+  const get = Math.floor((amount || 0) / F.EXCHANGE_RATE);
+  const give = get * F.EXCHANGE_RATE;
+  return (
+    <Panel title="Matter Exchange" meta="3 for 1" className="build-queue">
+      <div className="exchange">
+        <label>Give<input className="field mono" type="number" inputMode="numeric" min={3} value={amount || ""} onChange={(e) => setAmount(Math.max(0, Math.floor(Number(e.target.value))))} /></label>
+        <label>of<select className="field" value={from} onChange={(e) => setFrom(e.target.value as Stock)}>{STOCKS.map((k) => <option key={k} value={k}>{label(k)}</option>)}</select></label>
+        <label>for<select className="field" value={to} onChange={(e) => setTo(e.target.value as Stock)}>{STOCKS.map((k) => <option key={k} value={k}>{label(k)}</option>)}</select></label>
+        <button className="btn primary" disabled={from === to || get < 1 || g.stock[from] < give} onClick={() => g.run((s, t) => F.exchange(s, from, to, amount, t), `${fmt(get)} ${label(to)} added.`)}>Swap for {fmt(get)}</button>
+      </div>
+    </Panel>
+  );
+}

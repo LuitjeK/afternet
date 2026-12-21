@@ -3,9 +3,10 @@
 // Your realm: the supply map, your colonies and what each one is for, and the report when you return.
 
 import { useState } from "react";
+import { MAX_BREAKTHROUGHS } from "@/game/frontier/breakthroughs";
 import * as C from "@/game/frontier/colonies";
 import * as F from "@/game/frontier/engine";
-import { LANES, MAX_COLONIES, QUEUE_LENGTH, ROLES, SYSTEM_BONUS, SYSTEM_COUNT, roleDef, workCost, workSeconds, type ColonyWork, type RoleId } from "@/game/frontier/config";
+import { LANES, MAX_COLONIES, ROLES, SYSTEM_BONUS, SYSTEM_COUNT, roleDef, workCost, workSeconds, type ColonyWork, type RoleId } from "@/game/frontier/config";
 import { planetAt, sector } from "@/game/frontier/sector";
 import type { Stock } from "@/game/config";
 import { PlanetArt } from "../art";
@@ -96,7 +97,7 @@ function WorkRow({ c, work }: { c: C.Colony; work: ColonyWork }) {
         {!done && <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}><CostLine cost={cost} have={g.stock} /><span className="muted mono" style={{ fontSize: 12 }}>{duration(workSeconds(work, target) * 1000)}</span></div>}
       </div>
       {done ? <span className="muted mono" style={{ fontSize: 12 }}>{now >= max ? "max" : "queued"}</span> : (
-        <button className="btn sm" disabled={c.queue.length >= QUEUE_LENGTH || !g.canAfford(cost)} aria-label={`${work === "role" ? roleDef(c.role).name : "Bulwark"} to level ${target}`} onClick={() => g.run((s, t) => F.developColony(s, c.coord, work, t))}>{c.queue.length >= QUEUE_LENGTH ? "Full" : `To ${target}`}</button>
+        <button className="btn sm" disabled={c.queue.length >= F.queueLength(g.save) || !g.canAfford(cost)} aria-label={`${work === "role" ? roleDef(c.role).name : "Bulwark"} to level ${target}`} onClick={() => g.run((s, t) => F.developColony(s, c.coord, work, t))}>{c.queue.length >= F.queueLength(g.save) ? "Full" : `To ${target}`}</button>
       )}
     </div>
   );
@@ -239,7 +240,8 @@ export function Briefing() {
     if (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer) todo.push({ text: `Reinforcements are heading for ${f.coord}`, view: "command", urgent: true });
   }
   if (!s.queues.some((q) => q.kind === "building")) todo.push({ text: "Nothing is being built at your base", view: "base" });
-  if (!s.queues.some((q) => q.kind === "research")) todo.push({ text: "The lab is idle", view: "research" });
+  if (s.lab.offer) todo.push({ text: "A breakthrough waits for your choice", view: "research" });
+  else if (!s.lab.study && s.lab.mine.length < MAX_BREAKTHROUGHS) todo.push({ text: "The lab is idle", view: "research" });
   const idle = Object.values(s.colonies).filter((c) => !c.occupier && !c.queue.length && (c.level < F.workMax("role") || c.bulwark < F.workMax("bulwark"))).length;
   if (idle) todo.push({ text: `${idle} ${idle === 1 ? "colony has" : "colonies have"} nothing to build`, view: "realm" });
   if (F.shipCount(s.ships) > 0 && !s.fleets.length) todo.push({ text: `${F.shipCount(s.ships)} ships are waiting at home`, view: "sector" });
