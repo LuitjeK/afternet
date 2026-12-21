@@ -6,7 +6,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { maxLevel, productionAt } from "@/game/config";
 import * as F from "@/game/frontier/engine";
-import { ECON_BUILDINGS, FRONTIER_BUILDINGS, FRONTIER_TECHS, MAX_ALERT, MAX_HEAT, MAX_SHIP_BATCH, SCANS, COMMON_SHIPS, SHIP_IDS, SYSTEM_COUNT, UNITS, baseCost, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
+import { ECON_BUILDINGS, FRONTIER_BUILDINGS, FRONTIER_TECHS, MAX_ALERT, MAX_HEAT, MAX_SHIP_BATCH, ROLES, SCANS, COMMON_SHIPS, SHIP_IDS, SYSTEM_COUNT, UNITS, baseCost, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
 import { nameOfSystem, turretsAt } from "@/game/frontier/colonies";
 import { HOME_COORD, planetAt, systemName } from "@/game/frontier/sector";
 import { exportCode, importFrontierCode, badCodeMessage, readClipboard, wipeFrontier } from "@/game/storage";
@@ -139,6 +139,51 @@ function Decisions() {
   );
 }
 
+const ORDER_LABEL: Record<F.LandingOption, string> = { claim: "Claim it", plunder: "Plunder", ransack: "Ransack", salvage: "Salvage the wrecks", archives: "Copy their archives", sabotage: "Sabotage their relay", leave: "Leave quietly" };
+const orderText = (o: F.LandingOrder) => (o.choice === "claim" && o.role ? `claim as ${roleDef(o.role).name.toLowerCase()}` : ORDER_LABEL[o.choice].toLowerCase());
+
+/** The order a fleet takes along at launch (4.3). */
+function OrderPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const g = useFrontier();
+  const plain = (["plunder", "ransack", "salvage", "archives", "sabotage", "leave"] as F.LandingOption[]).filter((c) => c !== "ransack" || g.save.path?.id === "privateer");
+  return (
+    <label className="order-pick">On landing
+      <select className="field" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Wait for my orders</option>
+        {plain.map((c) => <option key={c} value={c}>{ORDER_LABEL[c]}</option>)}
+        {ROLES.map((r) => <option key={r.id} value={`claim:${r.id}`}>Claim as {r.name.toLowerCase()}</option>)}
+      </select>
+    </label>
+  );
+}
+const parseOrder = (v: string): F.LandingOrder | undefined => {
+  if (!v) return undefined;
+  const [choice, role] = v.split(":");
+  return { choice: choice as F.LandingOption, role: role as RoleId | undefined };
+};
+
+function StandingOrders() {
+  const g = useFrontier();
+  const o = g.save.orders;
+  const set = (x: Partial<F.Orders>) => g.run((s, t) => F.setOrders(s, x, t), "Standing orders changed.");
+  return (
+    <Panel title="Standing orders" meta="while you are away" className="span2">
+      <div className="orders">
+        <label>When reinforcements head for a fleet&apos;s target
+          <select className="field" value={o.reinforce} onChange={(e) => set({ reinforce: e.target.value as F.Orders["reinforce"] })}>
+            <option value="press">Fly on, unless I say otherwise</option>
+            <option value="careful">Turn back if they are strong</option>
+            <option value="retreat">Always turn back</option>
+          </select>
+        </label>
+        <label className="check"><input type="checkbox" checked={o.defend} onChange={(e) => set({ defend: e.target.checked })} /><span>Send half my warships at home to a colony that will be raided<span className="muted"> They fly home after the fight. Your base has fewer defenders meanwhile.</span></span></label>
+        {g.save.path?.id === "warden" && <label className="check"><input type="checkbox" checked={o.arms} onChange={(e) => set({ arms: e.target.checked })} /><span>Use Call to Arms as soon as a raid is seen</span></label>}
+      </div>
+      <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Strong means more than a third of the fleet&apos;s power. You give each fleet its landing order at launch, on the Sector screen.</p>
+    </Panel>
+  );
+}
+
 function FleetRows() {
   const g = useFrontier();
   const fleets = g.save.fleets.filter((f) => f.phase !== "home");
@@ -152,7 +197,7 @@ function FleetRows() {
         return (
           <div className="row" key={f.id} style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
-              <span><b style={{ fontWeight: 500 }}>{label}</b>{f.reinforce?.seen && f.phase === "out" && <span className="chip gold" style={{ marginLeft: 6 }}>+{f.reinforce.drones} drones</span>}<div><ForceLine force={f.ships} /></div></span>
+              <span><b style={{ fontWeight: 500 }}>{label}</b>{f.reinforce?.seen && f.phase === "out" && <span className="chip gold" style={{ marginLeft: 6 }}>+{f.reinforce.drones} drones</span>}<div><ForceLine force={f.ships} /></div>{f.phase === "out" && f.order && <div className="muted" style={{ fontSize: 12 }}>On landing: {orderText(f.order)}</div>}</span>
               <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <Countdown endsAt={end} now={g.now} />
                 {f.phase === "out" && <button className="btn sm" onClick={() => g.run((s, t) => F.recall(s, f.id, t), "Fleet turned back.")}>Recall</button>}
@@ -378,6 +423,7 @@ function PlanetDetail({ coord }: { coord: string }) {
   const s = g.save;
   const p = F.planets(s).find((x) => x.coord === coord)!;
   const [send, setSend] = useState<Record<ShipId, number>>(F.fleetSet({}));
+  const [order, setOrder] = useState("");
   const owner = p.intel.surface?.owner ?? (p.system === 1 ? "wild" : null);
   const mins = F.fleetMinutes(s, coord, send, g.tech);
   const fuel = F.fleetFuel(s, coord, send);
@@ -434,7 +480,8 @@ function PlanetDetail({ coord }: { coord: string }) {
             {!c && <><dt>Cargo</dt><dd>{F.cargoRoom(s, send)}</dd></>}
           </dl>
           {!c && send.lander === 0 && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.cargoRoom(s, send) > 0 ? "No landers: you can win and plunder, but not claim the planet." : "No landers: you can win the fight, but not claim or plunder the planet."}</p>}
-          <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t), `Fleet launched to ${coord}.`)) setSend(F.fleetSet({})); }}>Launch to {coord}</button>
+          {!c && <OrderPicker value={order} onChange={setOrder} />}
+          <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : parseOrder(order)), `Fleet launched to ${coord}.`)) setSend(F.fleetSet({})); }}>Launch to {coord}</button>
         </>
       )}
     </Panel>
@@ -495,6 +542,7 @@ export function FleetScreen() {
           </dl>
           <button className="btn" style={{ width: "100%", marginTop: 12 }} onClick={() => g.setView("base")}>Build ships</button>
         </Panel>
+        <StandingOrders />
         <Panel title="Who beats whom" className="span2">
           <div className="rows">
             {([...F.yardShips(s), "drone", "turret", "raider"] as UnitId[]).map((k) => (
