@@ -5,12 +5,20 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { hourlyRates, storageCap, type Cost, type Stock } from "@/game/config";
-import { settle, type Job } from "@/game/economy";
+import { settle, type Amounts, type Job } from "@/game/economy";
 import * as F from "@/game/frontier/engine";
+import { economyExtra } from "@/game/frontier/colonies";
 import { fclockFor, gameTime, persistFrontier, setSpeed as clockSpeed, type Clock, type FTransfer } from "@/game/storage";
 
-export type FView = "command" | "base" | "research" | "sector" | "fleet" | "reports" | "profile" | "more";
-export const FVIEWS: FView[] = ["command", "base", "research", "sector", "fleet", "reports", "profile", "more"];
+export type FView = "command" | "base" | "realm" | "research" | "sector" | "fleet" | "reports" | "profile" | "more";
+export const FVIEWS: FView[] = ["command", "base", "realm", "research", "sector", "fleet", "reports", "profile", "more"];
+
+/** Long enough away (game time) to deserve a report on return. */
+const AWAY_MS = 30 * 60_000;
+export interface Brief { at: number; until: number; stock: Amounts; now: Amounts }
+function briefingFor(s: F.FSave, visit: F.FSave["visit"], now: number): Brief | null {
+  return visit && now - visit.at > AWAY_MS ? { at: visit.at, until: now, stock: visit.stock, now: s.stock } : null;
+}
 
 function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
   const [save, setSave] = useState(initialSave);
@@ -19,6 +27,7 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
   const [view, setViewState] = useState<FView>("command");
   const [target, setTarget] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: "error" | "ok" } | null>(null);
+  const [briefing, setBriefing] = useState(() => briefingFor(initialSave, initialSave.visit, gameTime(initialClock)));
   const saveRef = useRef(save);
   const clockRef = useRef(clock);
   useEffect(() => { saveRef.current = save; clockRef.current = clock; }, [save, clock]);
@@ -27,8 +36,23 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
     if (!persistFrontier(save, clock)) queueMicrotask(() => setToast({ text: "This browser won't let the game save. Copy your save code in Profile.", tone: "error" }));
   }, [save, clock]);
   useEffect(() => {
-    const leave = () => persistFrontier({ ...saveRef.current, lastVisit: gameTime(clockRef.current) }, clockRef.current);
-    const hidden = () => document.visibilityState === "hidden" && leave();
+    let left: F.FSave["visit"] = null;
+    const leave = () => {
+      const t = gameTime(clockRef.current);
+      left = { at: t, stock: F.advance(saveRef.current, t).stock };
+      persistFrontier({ ...saveRef.current, lastVisit: t, visit: left }, clockRef.current);
+    };
+    // A phone often keeps the page in memory, so coming back doesn't always reload it.
+    const hidden = () => {
+      if (document.visibilityState === "hidden") return leave();
+      const t = gameTime(clockRef.current);
+      const s = F.advance(saveRef.current, t);
+      saveRef.current = s;
+      setSave(s);
+      setNow(t);
+      const b = briefingFor(s, left, t);
+      if (b) setBriefing(b);
+    };
     addEventListener("pagehide", leave);
     document.addEventListener("visibilitychange", hidden);
     return () => { removeEventListener("pagehide", leave); document.removeEventListener("visibilitychange", hidden); };
@@ -97,14 +121,18 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
 
   // Live values between engine steps.
   const jobs: Job[] = save.queues.filter((q) => q.kind !== "ship").map((q) => ({ id: q.id, kind: q.kind as Job["kind"], target: q.target, targetLevel: q.targetLevel, finishesAt: q.finishesAt }));
-  const live = settle({ stock: save.stock, at: save.stockAt, levels: save.levels as never, tech: save.tech }, jobs, Math.max(now, save.stockAt)).state;
+  const extra = economyExtra(save);
+  const live = settle({ stock: save.stock, at: save.stockAt, levels: save.levels as never, tech: save.tech }, jobs, Math.max(now, save.stockAt), extra).state;
   const levels = live.levels as unknown as Record<string, number>;
-  const rates = hourlyRates(live.levels, live.tech);
-  const cap = storageCap(levels.storage_depot ?? 0);
+  const home = hourlyRates(live.levels, live.tech);
+  const total = (k: Stock) => Math.round(home[k] * extra.mult + extra.flat[k]);
+  const rates = { metals: total("metals"), minerals: total("minerals"), data: total("data"), energy: home.energy };
+  const cap = storageCap(levels.storage_depot ?? 0) * extra.cap;
   const canAfford = (c: Cost) => (Object.keys(c) as Stock[]).every((k) => live.stock[k] >= (c[k] ?? 0));
   const activeQueue = (kind: F.FQueue["kind"]) => save.queues.find((q) => q.kind === kind && q.finishesAt > now) ?? null;
+  const queue = (kind: F.FQueue["kind"]) => save.queues.filter((q) => q.kind === kind && q.finishesAt > now);
 
-  return { save, now, view, setView, target, setTarget, toast, setToast, stock: live.stock, levels, tech: live.tech, rates, cap, canAfford, activeQueue, run, speed: clock.speed, setSpeed, replaceSave };
+  return { save, now, view, setView, target, setTarget, toast, setToast, stock: live.stock, levels, tech: live.tech, rates, cap, canAfford, activeQueue, queue, briefing, setBriefing, run, speed: clock.speed, setSpeed, replaceSave };
 }
 
 type Frontier = ReturnType<typeof useFrontierState>;

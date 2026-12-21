@@ -1,7 +1,7 @@
 // Frontier balance: ships, enemy units, scans, frontier buildings and research. Pure data + formulas.
 // Every number is a first guess to tune while playing (see docs/FRONTIER.md).
 
-import { BUILDINGS, TECHS, type BuildingDef, type Cost, type TechDef } from "../config";
+import { BUILDINGS, TECHS, buildingCost, buildingSeconds, type BuildingDef, type Cost, type TechDef } from "../config";
 
 // ---------- units ----------
 
@@ -81,11 +81,73 @@ export const REBUILD_H = 24;
 export const REGROW_H = 48;
 /** Enemy ETA: long at first, shorter as your research grows (Kevin's answer 3). */
 export const RAID_ETA_START_H = 12;
-export const RAID_ETA_MIN_H = 6;
+export const RAID_ETA_MIN_H = 8;
 export const RAID_ETA_PER_TECH_H = 0.5;
 /** Raiders never take more than this share of a stockpile. */
 export const RAID_MAX_SHARE = 0.3;
 export const SALVAGE_PER_DRONE = 40;
+
+// ---------- colonies (Plan 4, step 1) ----------
+// Balanced for 1× with a few visits a day. The 10× and 60× buttons are test tools.
+
+export const MAX_COLONIES = 8;
+export const QUEUE_LENGTH = 3;
+
+export type RoleId = "mine" | "yard" | "fortress" | "listening" | "archive";
+export interface RoleDef { id: RoleId; name: string; blurb: string; perLevel: string }
+export const ROLES: RoleDef[] = [
+  { id: "mine", name: "Mining world", blurb: "Sends Metals and Minerals home. Rich planets give much more.", perLevel: "More Metals and Minerals every hour" },
+  { id: "yard", name: "Shipyard world", blurb: "Builds parts for your fleet, so ships cost less and finish sooner.", perLevel: "Ships 8% faster and 4% cheaper" },
+  { id: "fortress", name: "Fortress", blurb: "Heavy guns that also cover your colonies in this system and one lane away.", perLevel: "+3 turrets here, +1 on every colony it covers" },
+  { id: "listening", name: "Listening post", blurb: "Hears raids leave earlier. Scans in this system and one lane away are never noticed.", perLevel: "Raids seen 1 h earlier" },
+  { id: "archive", name: "Archive world", blurb: "Studies what the first explorers left behind and sends Data home.", perLevel: "More Data every hour" },
+];
+export const roleDef = (id: RoleId) => ROLES.find((r) => r.id === id)!;
+export const MAX_ROLE_LEVEL = 5;
+export const MAX_BULWARK = 5;
+export const YARD_TIME = 0.08;
+export const YARD_COST = 0.04;
+export const YARD_TIME_CAP = 0.5;
+export const YARD_COST_CAP = 0.3;
+export const LISTEN_CAP_H = 6;
+
+export type ColonyWork = "role" | "bulwark";
+const grow = (c: Cost, f: number): Cost => ({ metals: Math.round((c.metals ?? 0) * f), minerals: Math.round((c.minerals ?? 0) * f) });
+/** Cost and time to reach a level of the planet's role, or of its Bulwark (turrets). */
+export function workCost(work: ColonyWork, target: number): Cost {
+  return work === "role" ? grow({ metals: 500, minerals: 300 }, 2.4 ** (target - 2)) : grow({ metals: 250, minerals: 120 }, 2 ** (target - 1));
+}
+export function workSeconds(work: ColonyWork, target: number) {
+  return Math.round(work === "role" ? 7200 * 2.3 ** (target - 2) : 2700 * 2.1 ** (target - 1));
+}
+/** Every colony makes the next one more expensive. */
+export const claimCost = (colonies: number): Cost => grow({ metals: 400, minerals: 250 }, 1.5 ** colonies);
+/** Hours your fleet must hold a planet before the outpost stands. */
+export const HOLD_WILD_H = 2;
+export const HOLD_REMNANT_H = 8;
+/** Extra chance (on top of the planet's call for help) that the Remnant strikes back while you hold it. */
+export const STRIKE_BASE = 0.25;
+/** A new colony is left alone this long. */
+export const COLONY_GRACE_H = 24;
+/** Share of raids aimed at a colony instead of your base, and how big those raids are. */
+export const COLONY_RAID_SHARE = 0.65;
+export const COLONY_RAID_SIZE = 0.6;
+
+/** Lanes between systems: a northern and a southern arm with cross links. Supply runs along these. */
+export const LANES: [number, number][] = [[1, 2], [1, 3], [2, 4], [3, 5], [4, 5], [4, 6], [5, 7], [6, 7], [6, 8], [7, 9], [8, 9]];
+
+/** Own every planet in a system and you earn its bonus and the right to name it. */
+export const SYSTEM_BONUS: Record<number, string> = {
+  1: "Your base produces 15% more Metals, Minerals and Data",
+  2: "Ships build 25% faster",
+  3: "Fleets use half the fuel",
+  4: "Your scans are never noticed",
+  5: "Heat cools twice as fast",
+  6: "+2 turrets on every colony",
+  7: "50% more storage",
+  8: "Your fleets fly 15% faster",
+  9: "Remnant raids are 25% smaller",
+};
 
 // ---------- buildings ----------
 
@@ -100,6 +162,17 @@ export const FRONTIER_BUILDINGS: (Omit<BuildingDef, "id"> & { id: FBuildingId })
 export const ECON_IDS = ["metal_extractor", "mineral_refinery", "solar_array", "data_uplink", "storage_depot"] as const;
 export const ECON_BUILDINGS = BUILDINGS.filter((b) => (ECON_IDS as readonly string[]).includes(b.id));
 export const ALL_FBUILDINGS = [...ECON_BUILDINGS, ...FRONTIER_BUILDINGS] as (Omit<BuildingDef, "id"> & { id: string })[];
+
+/**
+ * Base buildings grow slower here than in First Contact: at 1× a run should last weeks, and new
+ * planets should matter more than one more level at home.
+ */
+type AnyBuilding = Omit<BuildingDef, "id"> & { id: string };
+export const baseCost = (def: AnyBuilding, target: number): Cost => {
+  const c = buildingCost(def as BuildingDef, target), f = 1.18 ** (target - 1);
+  return Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round((v ?? 0) * f)])) as Cost;
+};
+export const baseSeconds = (def: AnyBuilding, target: number) => Math.round(buildingSeconds(def as BuildingDef, target) * 1.15 ** (target - 1));
 
 // ---------- research ----------
 

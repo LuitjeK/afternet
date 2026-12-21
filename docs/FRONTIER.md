@@ -15,16 +15,29 @@ Goal: the tension of scanning a target, sending ships you might lose, and seeing
 4. **Battle** in 3 rounds. Win only if every defender is gone; otherwise the survivors fly home.
 5. **Landing orders** after a win: plunder (needs landers), salvage (needs a defence scan), copy archives (needs a surface scan), sabotage (needs an activity scan; heat −2), leave. Unavailable orders show why. No answer in 12 h = plunder if possible.
 6. **Heat**: fights +1, plunder +2, salvage/archives +1, sabotage −2, cools 1 per day. At 4 the Remnant sends a raid (heat −3).
-7. **Raids**: visible from launch with ETA. ETA starts at 12 h and drops 0.5 h per research level, never below 6 h. Defenders: ships at home + 2 turrets per Gun Platform level, Shield Generator blocks 10% per level. Surviving raiders take up to 30% of each stockpile. Buildings and the base are never lost (always recoverable).
+7. **Raids**: visible from launch with ETA. ETA starts at 12 h and drops 0.5 h per research level, never below 8 h. Defenders: ships at home + 2 turrets per Gun Platform level, Shield Generator blocks 10% per level. Surviving raiders take up to 30% of each stockpile. Buildings and the base are never lost (always recoverable).
 
 Planets regrow loot over 48 h and rebuild losses over 24 h; each win makes that planet 10% stronger (max +50%).
 
+## Your realm (Plan 4, step 1)
+
+- **Claim** (landing order): needs a lander, a free slot (8 colonies) and 400 Metals / 250 Minerals, ×1.5 per colony. Your fleet holds the planet for 2 h (unclaimed) or 8 h (Remnant). A Remnant planet may strike back at 60% of that time; without a surviving lander the claim is lost. One lander stays behind.
+- **Role** per planet: mining world, shipyard world, fortress, listening post or archive world, five levels. Changing role resets it to level 1; the Bulwark (+2 turrets per level) stays.
+- **Supply**: a colony only works if a chain of systems with a colony of yours connects it to home. A fortress works without supply.
+- **Whole system**: owning every planet gives a bonus (`SYSTEM_BONUS`) and the right to name it.
+- **Raids** pick a colony 65% of the time, once it is a day old. The stronger side after three rounds keeps the planet. An occupied colony loses one role and one Bulwark level and stops working; send a fleet to free it. Any fleet sent to your own colony stays as its guard. The base can be robbed, never taken.
+- **Queues** of three for buildings, ships and each colony. The last building or colony order can be cancelled for a full refund.
+- **Report on return** after 30 minutes or more away: what came in, what happened, what needs you.
+- **Pace**: balanced for 1× with a few visits a day. 10× and 60× are test speeds.
+
+Simulated with a bot at 1× and 4 visits a day (3 seeds, 28 days): 2 colonies on day 1, 8 around day 8–11, The Bastion beaten around day 15. Late in the run stock still piles up; step 2 has to give it a use.
+
 ## Code
 
-- `src/game/frontier/` — pure engine (`engine.ts`), units and numbers (`config.ts`), sector generation (`sector.ts`), battles (`combat.ts`).
+- `src/game/frontier/` — pure engine (`engine.ts`), units and numbers (`config.ts`), colonies and supply (`colonies.ts`), sector generation (`sector.ts`), battles (`combat.ts`).
 - `src/components/frontier/` — its own shell and screens. Storage keys `afternet.frontier.v1`, `afternet.frontier.clock.v1`, `afternet.mode.v1`.
 - Production buildings and the economy (`economy.ts`, `hourlyRates`) are shared with First Contact.
 
-## Later (Kevin's picks)
+## Next (Plan 4)
 
-5.1 colonies and outposts, 5.2 a final boss in The Bastion.
+Step 2: breakthroughs, commander path, research without percentages, standing orders. Step 3: AI factions and an alliance. Then visuals, in a plan of their own. A final boss in The Bastion (Plan 3, 5.2) is "later".
