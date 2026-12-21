@@ -444,3 +444,38 @@ details.fold[open] > summary::after { content: "▴"; }
 .report-h { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
 .rounds { display: grid; gap: 4px; margin-top: 8px; font-size: 12px; }
 .dim { opacity: .75; }
+
+/* Realm: roles, supply map, report on return */
+.frontier .tabbar { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.speed-label { font-size: 10px; align-self: center; margin-right: 4px; }
+.queue-line { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; margin-bottom: 4px; }
+.build-queue { margin-bottom: 16px; }
+.role-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.role-opt { display: flex; flex-direction: column; gap: 4px; text-align: left; font: inherit; font-size: 13px; color: inherit; background: none; padding: 10px; border: 1px solid var(--line-2); border-radius: 8px; cursor: pointer; }
+.role-opt .mono { font-size: 11px; margin-top: auto; }
+.role-opt.on { border-color: var(--teal); background: #55c7b012; }
+.work-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.work-row .grow { flex: 1; min-width: 0; }
+.supply { display: block; width: 100%; height: auto; }
+.supply .lane-off { stroke: var(--line-2); stroke-width: 1.5; stroke-dasharray: 3 5; }
+.supply .lane-on { stroke: var(--teal); stroke-width: 2.5; }
+.supply .node { cursor: pointer; }
+.supply .node circle { fill: var(--panel); stroke: var(--line-2); stroke-width: 1.5; }
+.supply .node circle.touch { fill: transparent; stroke: none; }
+.supply .node.home circle:not(.touch) { stroke: var(--ink); fill: #1c2a38; }
+.supply .node.mine circle:not(.touch) { stroke: var(--teal); fill: #16382f; }
+.supply .node.cut circle:not(.touch) { stroke: var(--gold); fill: #33291a; }
+.supply .node.lost circle:not(.touch) { stroke: var(--danger); fill: #351c19; }
+.supply .node.hit circle:not(.touch) { stroke: var(--danger); stroke-width: 3; }
+.supply .node:focus-visible { outline: none; }
+.supply .node:focus-visible circle:not(.touch) { stroke: var(--ink); stroke-width: 3; }
+.supply text { fill: var(--ink); text-anchor: middle; font-family: var(--font-jet); }
+.supply .n { font-size: 12px; }
+.supply .l { font-size: 11px; fill: var(--muted); }
+.map-key { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.map-key i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.k-mine { background: var(--teal); } .k-cut { background: var(--gold); } .k-lost { background: var(--danger); }
+.briefing { margin-bottom: 20px; border-color: #55c7b066; }
+.brief-stock { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
+.brief-cols { display: grid; gap: 0 28px; }
+@media (min-width: 900px) { .brief-cols { grid-template-columns: 1.3fr 1fr; } }

@@ -5,6 +5,7 @@ import * as I from "../icons";
 import { fmt } from "../ui";
 import * as F from "@/game/frontier/engine";
 import { setMode, type Clock, type FTransfer, badCodeMessage, fclockFor, importFrontierCode, loadFrontier, readClipboard } from "@/game/storage";
+import { Briefing, RealmScreen } from "./realm";
 import { FrontierProvider, useFrontier, type FView } from "./state";
 import { BaseScreen, CommandScreen, FleetScreen, MoreScreen, ProfileScreen, ReportsScreen, ResearchScreen, SectorScreen } from "./screens";
 
@@ -12,6 +13,7 @@ type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 const NAV: { id: FView; label: string; icon: Icon }[] = [
   { id: "command", label: "Command", icon: I.IconCommand },
   { id: "base", label: "Base", icon: I.IconPlanet },
+  { id: "realm", label: "Realm", icon: I.IconOrg },
   { id: "sector", label: "Sector", icon: I.IconGalaxy },
   { id: "fleet", label: "Fleet", icon: I.IconExplore },
   { id: "reports", label: "Reports", icon: I.IconComms },
@@ -21,13 +23,14 @@ const NAV: { id: FView; label: string; icon: Icon }[] = [
 const TABS: { id: FView; label: string; icon: Icon }[] = [
   { id: "command", label: "Command", icon: I.IconCommand },
   { id: "base", label: "Base", icon: I.IconPlanet },
+  { id: "realm", label: "Realm", icon: I.IconOrg },
   { id: "sector", label: "Sector", icon: I.IconGalaxy },
   { id: "fleet", label: "Fleet", icon: I.IconExplore },
   { id: "more", label: "More", icon: I.IconMore },
 ];
 const MORE: FView[] = ["more", "reports", "research", "profile"];
 const SCREENS: Record<FView, ComponentType> = {
-  command: CommandScreen, base: BaseScreen, research: ResearchScreen, sector: SectorScreen, fleet: FleetScreen, reports: ReportsScreen, profile: ProfileScreen, more: MoreScreen,
+  command: CommandScreen, base: BaseScreen, realm: RealmScreen, research: ResearchScreen, sector: SectorScreen, fleet: FleetScreen, reports: ReportsScreen, profile: ProfileScreen, more: MoreScreen,
 };
 
 const gameNow = (c: Clock) => c.gameAnchor + (Date.now() - c.realAnchor) * c.speed;
@@ -116,7 +119,7 @@ function Frame() {
       </nav>
       <div className="main">
         <TopBar />
-        <main className="content"><Screen /></main>
+        <main className="content"><Briefing /><Screen /></main>
       </div>
       {g.toast && <div role="status" className={`toast ${g.toast.tone}`} onClick={() => g.setToast(null)}>{g.toast.text}</div>}
       <nav className="tabbar" aria-label="Main">
@@ -156,7 +159,8 @@ function TopBar() {
           </div>
         ))}
       </div>
-      <div className="speed" role="group" aria-label="Game speed">
+      <div className="speed" role="group" aria-label="Test speed. The game is balanced for 1×." title="1× is the real pace. 10× and 60× are for testing.">
+        <span className="muted mono speed-label">{g.speed === 1 ? "speed" : "test speed"}</span>
         {SPEEDS.map((sp) => (
           <button key={sp} className={`btn sm ${g.speed === sp ? "primary" : ""}`} aria-pressed={g.speed === sp} onClick={() => g.setSpeed(sp)}>{sp}×</button>
         ))}

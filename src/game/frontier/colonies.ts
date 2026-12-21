@@ -1,0 +1,91 @@
+// Your realm: what colonies produce, how supply reaches them, and which systems you own completely.
+// Read-only rules over the save; the actions live in engine.ts.
+
+import type { Extra } from "../economy";
+import {
+  LANES, LISTEN_CAP_H, ROLES, YARD_COST, YARD_COST_CAP, YARD_TIME, YARD_TIME_CAP, type ColonyWork, type RoleId,
+} from "./config";
+import type { Force } from "./combat";
+import type { FSave, Ships } from "./engine";
+import { planetAt, sector, systemName } from "./sector";
+
+export interface ColonyJob { id: string; work: ColonyWork; targetLevel: number; startedAt: number; finishesAt: number }
+export interface Colony {
+  coord: string;
+  role: RoleId;
+  level: number;
+  /** Bulwark level: two turrets each. */
+  bulwark: number;
+  since: number;
+  /** Ships stationed here to defend it. */
+  guard: Ships;
+  queue: ColonyJob[];
+  /** Set while the Remnant holds it: the force you must beat to free it. */
+  occupier: Force | null;
+}
+
+export const systemOf = (coord: string) => Number(coord.split(":")[1]);
+export const activeColonies = (s: FSave) => Object.values(s.colonies).filter((c) => !c.occupier);
+export const near = (a: number, b: number) => a === b || LANES.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+
+/** Systems that supply can reach: from home along lanes, through systems where you hold a colony. */
+export function suppliedSystems(s: FSave): Set<number> {
+  const held = new Set(activeColonies(s).map((c) => systemOf(c.coord)));
+  const seen = new Set([1]);
+  const todo = [1];
+  while (todo.length) {
+    const at = todo.pop()!;
+    for (const n of held) if (!seen.has(n) && near(at, n)) { seen.add(n); todo.push(n); }
+  }
+  return seen;
+}
+export const isSupplied = (s: FSave, coord: string) => suppliedSystems(s).has(systemOf(coord));
+
+/** You hold every planet in this system (your base counts as yours). */
+export function ownsSystem(s: FSave, system: number) {
+  return sector(s.seed).filter((p) => p.system === system && p.owner !== "home").every((p) => s.colonies[p.coord] && !s.colonies[p.coord].occupier);
+}
+export const nameOfSystem = (s: FSave, system: number) => s.systemNames[system] ?? systemName(system);
+
+/** What a colony of this role and level sends home per hour. */
+export function roleIncome(s: FSave, coord: string, role: RoleId, level: number) {
+  const loot = planetAt(s.seed, coord)?.loot ?? { metals: 0, minerals: 0, data: 0 };
+  if (role === "mine") return { metals: Math.round(level * (30 + loot.metals / 25)), minerals: Math.round(level * (18 + loot.minerals / 25)), data: 0 };
+  if (role === "archive") return { metals: 0, minerals: 0, data: Math.round(level * (5 + loot.data / 30)) };
+  return { metals: 0, minerals: 0, data: 0 };
+}
+
+/** Colony income and system bonuses, for the shared economy. */
+export function economyExtra(s: FSave): Extra {
+  const flat = { metals: 0, minerals: 0, data: 0 };
+  const supplied = suppliedSystems(s);
+  for (const c of activeColonies(s)) {
+    if (!supplied.has(systemOf(c.coord))) continue;
+    const i = roleIncome(s, c.coord, c.role, c.level);
+    flat.metals += i.metals; flat.minerals += i.minerals; flat.data += i.data;
+  }
+  return { flat, mult: ownsSystem(s, 1) ? 1.15 : 1, cap: ownsSystem(s, 7) ? 1.5 : 1 };
+}
+
+const working = (s: FSave, role: RoleId) => {
+  const supplied = suppliedSystems(s);
+  return activeColonies(s).filter((c) => c.role === role && supplied.has(systemOf(c.coord)));
+};
+const levels = (cs: Colony[]) => cs.reduce((a, c) => a + c.level, 0);
+
+export function yardFactor(s: FSave) {
+  const n = levels(working(s, "yard"));
+  return { time: (1 - Math.min(YARD_TIME_CAP, YARD_TIME * n)) * (ownsSystem(s, 2) ? 0.75 : 1), cost: 1 - Math.min(YARD_COST_CAP, YARD_COST * n) };
+}
+export const listenHours = (s: FSave) => Math.min(LISTEN_CAP_H, levels(working(s, "listening")));
+export const quietScans = (s: FSave, coord: string) => ownsSystem(s, 4) || working(s, "listening").some((c) => near(systemOf(c.coord), systemOf(coord)));
+
+/** Turrets that defend a colony: its own, its Bulwark, and fortresses that cover it. A fortress works without supply. */
+export function turretsAt(s: FSave, coord: string) {
+  const c = s.colonies[coord];
+  if (!c) return 0;
+  const cover = activeColonies(s).filter((f) => f.role === "fortress" && f.coord !== coord && near(systemOf(f.coord), systemOf(coord)));
+  return 1 + 2 * c.bulwark + (c.role === "fortress" ? 3 * c.level : 0) + levels(cover) + (ownsSystem(s, 6) ? 2 : 0);
+}
+
+export const isRole = (x: unknown): x is RoleId => ROLES.some((r) => r.id === x);

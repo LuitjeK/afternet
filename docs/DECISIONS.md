@@ -25,3 +25,7 @@
 | 2026-12-21 | Frontier losses are always recoverable: raids take stock and ships, never buildings. Raid ETA starts at 12 h and shortens 0.5 h per research level, minimum 6 h. Raids also land while the app is closed | Kevin's answers to the open questions in Plan 3 |
 | 2026-12-21 | The enemy is the Remnant: the explorers who came before (the traces in First Contact) | Kevin's answer; connects the two runs |
 | 2026-12-21 | Frontier buildings (Shipyard, Scanner Array, Gun Platform, Shield Generator) use no energy for now | Keeps the shared energy formula in config.ts untouched; revisit when balancing |
+| 2026-12-21 | **Frontier is balanced for 1×** with a few visits a day; 10×/60× stay as test speeds | Kevin. Base buildings cost and take more per level than in First Contact (`baseCost`, `baseSeconds`) |
+| 2026-12-21 | Minimum raid ETA is 8 h instead of 6 h | At 1× a raid must not start and land between two visits |
+| 2026-12-21 | **Realm** (Plan 4, step 1): claim planets (max 8 colonies), one role each, supply lines, system bonuses and names, colonies can fall and be freed, queues of three, report on return | Kevin missed specialisation and wanted his own galaxy. Details in docs/FRONTIER.md |
+| 2026-12-21 | Frontier save v2; v1 saves gain empty colony fields and keep everything else | Kevin's running game must carry over |

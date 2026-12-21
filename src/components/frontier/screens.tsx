@@ -4,24 +4,21 @@
 // Fleet, Reports, Profile. They read the save directly and act through the pure engine.
 
 import { Fragment, useEffect, useState } from "react";
-import { buildingCost, buildingSeconds, maxLevel, productionAt, techCost, techSeconds } from "@/game/config";
+import { maxLevel, productionAt, techCost, techSeconds } from "@/game/config";
 import * as F from "@/game/frontier/engine";
-import { ECON_BUILDINGS, FRONTIER_BUILDINGS, FRONTIER_TECHS, HEAT_ATTACK_AT, MAX_ALERT, MAX_HEAT, MAX_SHIP_BATCH, SCANS, SHIP_IDS, SYSTEM_COUNT, UNITS, shipDef, type ShipId, type UnitId } from "@/game/frontier/config";
-import type { Force } from "@/game/frontier/combat";
-import { HOME_COORD, systemName } from "@/game/frontier/sector";
+import { ECON_BUILDINGS, FRONTIER_BUILDINGS, FRONTIER_TECHS, HEAT_ATTACK_AT, MAX_ALERT, MAX_HEAT, MAX_SHIP_BATCH, QUEUE_LENGTH, SCANS, SHIP_IDS, SYSTEM_COUNT, UNITS, baseCost, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
+import { nameOfSystem, turretsAt } from "@/game/frontier/colonies";
+import { HOME_COORD, planetAt, systemName } from "@/game/frontier/sector";
 import { exportCode, importFrontierCode, badCodeMessage, readClipboard, wipeFrontier } from "@/game/storage";
 import { PlanetArt } from "../art";
 import { CostLine, Countdown, PageHead, Panel, Progress, RewardLine, duration, fmt, when } from "../ui";
 import { useFrontier, type FView } from "./state";
 import { switchRun } from "./FShell";
+import { ForceLine } from "./parts";
+import { RolePicker } from "./realm";
 import * as I from "../icons";
 
 const H = 3_600_000;
-
-export function ForceLine({ force, empty = "none" }: { force: Force; empty?: string }) {
-  const parts = (Object.keys(force) as UnitId[]).filter((k) => (force[k] ?? 0) > 0).map((k) => `${force[k]} ${UNITS[k].name}${force[k] === 1 ? "" : "s"}`);
-  return <span className="mono" style={{ fontSize: 12 }}>{parts.join(" · ") || empty}</span>;
-}
 
 const ago = (ms: number) => (ms < 60_000 ? "just now" : `${duration(ms)} ago`);
 const range = ([lo, hi]: [number, number]) => (lo === hi ? `${lo}` : `${lo}–${hi}`);
@@ -38,7 +35,7 @@ function HeatMeter() {
         <b style={{ left: `${(HEAT_ATTACK_AT / MAX_HEAT) * 100}%` }} title="They attack from here" />
       </div>
       <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>
-        Every fight and every plunder makes the Remnant angrier. At {HEAT_ATTACK_AT} they send a raid at your base. Heat cools by 1 a day; sabotage cools it faster.
+        Every fight and every plunder makes the Remnant angrier. At {HEAT_ATTACK_AT} they raid your base or a colony. Heat cools by 1 a day; sabotage cools it faster.
         {" "}Their raids take {F.raidEtaHours(g.tech)} h to arrive and get faster as your research grows.
       </p>
     </Panel>
@@ -49,21 +46,24 @@ function Incoming() {
   const g = useFrontier();
   const r = g.save.incoming;
   if (!r) return null;
-  const home = F.homeForce(g.save);
+  const colony = r.target ? g.save.colonies[r.target] : undefined;
+  const home = colony ? { ...colony.guard, turret: turretsAt(g.save, colony.coord) } : F.homeForce(g.save);
+  const place = r.target ? planetAt(g.save.seed, r.target)?.name : g.save.homeName;
   const away = g.save.fleets.filter((f) => f.phase !== "home");
   return (
-    <Panel title={<span className="danger-text">Incoming raid</span>} meta={<Countdown endsAt={r.arrivesAt} now={g.now} />} className="span2 danger-panel">
+    <Panel title={<span className="danger-text">Raid heading for {place}{r.target ? ` (${r.target})` : ""}</span>} meta={<Countdown endsAt={r.arrivesAt} now={g.now} />} className="span2 danger-panel">
       <Progress startedAt={r.launchedAt} endsAt={r.arrivesAt} now={g.now} tone="gold" />
       <dl className="kv" style={{ marginTop: 12 }}>
         <dt>Remnant force</dt><dd><ForceLine force={r.force} /></dd>
         <dt>Their power</dt><dd>{F.power(r.force)}</dd>
-        <dt>Defending your base</dt><dd><ForceLine force={home} /></dd>
-        <dt>Your power at home</dt><dd className={F.power(home) >= F.power(r.force) ? "teal" : "gold"}>{F.power(home)}{g.levels.shield_generator ? ` + shield ${g.levels.shield_generator * 10}%` : ""}</dd>
+        <dt>Defending {place}</dt><dd><ForceLine force={home} /></dd>
+        <dt>Your power there</dt><dd className={F.power(home) >= F.power(r.force) ? "teal" : "gold"}>{F.power(home)}{!r.target && g.levels.shield_generator ? ` + shield ${g.levels.shield_generator * 10}%` : ""}</dd>
         <dt>Arrives</dt><dd>{when(r.arrivesAt, g.now)}</dd>
       </dl>
       <p className="muted" style={{ fontSize: 13, margin: "10px 0 0" }}>
-        Surviving raiders take up to 30% of each stockpile. Buildings are never harmed. {away.length > 0 ? `${away.length} fleet${away.length === 1 ? " is" : "s are"} away: recall them on the Fleet screen to help defend.` : "Build escorts, Gun Platforms or a Shield Generator before they arrive."}
+        {r.target ? "If they break through, they occupy the planet until you free it. Send ships to stand guard, or raise its Bulwark in time." : <>Surviving raiders take up to 30% of each stockpile. Buildings are never harmed. {away.length > 0 ? `${away.length} fleet${away.length === 1 ? " is" : "s are"} away: recall them on the Fleet screen to help defend.` : "Build escorts, Gun Platforms or a Shield Generator before they arrive."}</>}
       </p>
+      {r.target && <button className="btn primary" style={{ marginTop: 10 }} onClick={() => { g.setTarget(r.target!); g.setView("sector"); }}>Send guards to {place}</button>}
     </Panel>
   );
 }
@@ -96,7 +96,10 @@ function ReinforceCard({ f }: { f: F.Fleet }) {
 
 function LandingCard({ f }: { f: F.Fleet }) {
   const g = useFrontier();
-  const opts = F.landingOptions(g.save, f, g.now);
+  const [claiming, setClaiming] = useState(false);
+  const [role, setRole] = useState<RoleId | null>(null);
+  const opts = F.landingOptions({ ...g.save, stock: g.stock }, f, g.now);
+  const price = F.nextClaimCost(g.save);
   const p = F.planets(g.save).find((x) => x.coord === f.coord)!;
   return (
     <Panel title={<span className="teal">Landed on {p.name}</span>} meta={f.coord} className="span2 event-card">
@@ -107,11 +110,18 @@ function LandingCard({ f }: { f: F.Fleet }) {
       <div className="rows">
         {opts.map((o) => (
           <div key={o.id} className="row" style={{ alignItems: "flex-start" }}>
-            <span className="grow" style={{ fontSize: 13 }}><b style={{ fontWeight: 600, opacity: o.ok ? 1 : 0.5 }}>{o.label}</b><div className={o.ok ? "muted" : "muted dim"}>{o.ok ? o.text : o.why}</div></span>
-            <button className={`btn sm ${o.id === "plunder" && o.ok ? "primary" : ""}`} disabled={!o.ok} onClick={() => g.run((s, t) => F.chooseLanding(s, f.id, o.id, t))}>{o.ok ? "Choose" : "Locked"}</button>
+            <span className="grow" style={{ fontSize: 13 }}><b style={{ fontWeight: 600, opacity: o.ok ? 1 : 0.5 }}>{o.label}</b><div className={o.ok ? "muted" : "muted dim"}>{o.ok ? o.text : o.why}</div>{o.id === "claim" && <CostLine cost={price} have={g.stock} />}</span>
+            <button className={`btn sm ${o.id === "claim" && o.ok ? "primary" : ""}`} disabled={!o.ok} onClick={() => o.id === "claim" ? setClaiming(!claiming) : g.run((s, t) => F.chooseLanding(s, f.id, o.id, t))}>{o.ok ? "Choose" : "Locked"}</button>
           </div>
         ))}
       </div>
+      {claiming && (
+        <div style={{ marginTop: 12 }}>
+          <h3 className="sub-h">What will {p.name} do for you?</h3>
+          <RolePicker coord={f.coord} value={role} onChange={setRole} />
+          <button className="btn primary" style={{ width: "100%", marginTop: 10 }} disabled={!role} onClick={() => role && g.run((s, t) => F.chooseLanding(s, f.id, "claim", t, role), `Your fleet holds ${p.name}.`)}>{role ? `Claim as ${roleDef(role).name.toLowerCase()}` : "Pick a role"}</button>
+        </div>
+      )}
     </Panel>
   );
 }
@@ -133,9 +143,9 @@ function FleetRows() {
   return (
     <div className="rows">
       {fleets.map((f) => {
-        const end = f.phase === "out" ? f.arrivesAt : f.phase === "back" ? f.returnsAt! : (f.landedAt ?? f.arrivesAt) + 12 * H;
+        const end = f.phase === "holding" ? f.claim!.until : f.phase === "out" ? f.arrivesAt : f.phase === "back" ? f.returnsAt! : (f.landedAt ?? f.arrivesAt) + 12 * H;
         const start = f.phase === "out" ? f.launchedAt : f.phase === "back" ? f.backAt ?? f.arrivesAt : f.landedAt ?? f.arrivesAt;
-        const label = f.phase === "out" ? `To ${f.coord}` : f.phase === "back" ? `Back from ${f.coord}` : `On ${f.coord}, waiting for orders`;
+        const label = f.phase === "out" ? `To ${f.coord}` : f.phase === "back" ? `Back from ${f.coord}` : f.phase === "holding" ? `Holding ${f.coord} for your outpost` : `On ${f.coord}, waiting for orders`;
         return (
           <div className="row" key={f.id} style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
@@ -143,6 +153,7 @@ function FleetRows() {
               <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <Countdown endsAt={end} now={g.now} />
                 {f.phase === "out" && <button className="btn sm" onClick={() => g.run((s, t) => F.recall(s, f.id, t), "Fleet turned back.")}>Recall</button>}
+                {f.phase === "holding" && <button className="btn sm" title="The outpost materials are lost." onClick={() => g.run((s, t) => F.recall(s, f.id, t), "Claim given up. The fleet is flying home.")}>Give up claim</button>}
               </span>
             </div>
             <Progress startedAt={start} endsAt={end} now={g.now} tone={f.phase === "back" ? "blue" : "gold"} />
@@ -158,6 +169,7 @@ function Running() {
   const g = useFrontier();
   const items = [
     ...g.save.queues.filter((q) => q.finishesAt > g.now).map((q) => ({ id: q.id, label: q.kind === "ship" ? `${q.count} × ${UNITS[q.target as ShipId].name}` : q.kind === "building" ? `${nameOfBuilding(q.target)} → ${q.targetLevel}` : `${FRONTIER_TECHS.find((t) => t.id === q.target)?.name} ${q.targetLevel}`, start: q.startedAt, end: q.finishesAt })),
+    ...Object.values(g.save.colonies).flatMap((c) => c.queue.slice(0, 1).map((j) => ({ id: j.id, label: `${planetAt(g.save.seed, c.coord)?.name}: ${j.work === "role" ? roleDef(c.role).name : "Bulwark"} → ${j.targetLevel}`, start: j.startedAt, end: j.finishesAt }))),
     ...g.save.scans.map((j) => ({ id: j.id, label: `${SCANS.find((x) => x.id === j.kind)!.name} of ${j.coord}`, start: j.startedAt, end: j.finishesAt })),
   ];
   if (!items.length) return <div className="empty">Nothing is being built, researched or scanned.</div>;
@@ -180,7 +192,7 @@ function Objectives() {
   const open = F.F_OBJECTIVES.filter((o) => !g.save.objectivesDone.includes(o.id));
   return (
     <Panel title="Objectives" meta={`${g.save.objectivesDone.length}/${F.F_OBJECTIVES.length}`}>
-      {open.length === 0 && <div className="empty">Sector 7 has nothing left to prove to you. Colonies and the heart of the Bastion come in a later update.</div>}
+      {open.length === 0 && <div className="empty">Sector 7 has nothing left to prove to you. The heart of the Bastion comes in a later update.</div>}
       <div className="rows">
         {open.slice(0, 4).map((o, i) => (
           <div key={o.id} className="row" style={{ alignItems: "flex-start" }}>
@@ -245,21 +257,33 @@ function ShipPicker({ value, onChange, max }: { value: Record<ShipId, number>; o
   );
 }
 
+/** Orders that run one after the other: the first with its progress, the rest waiting. */
+function QueueLines({ jobs }: { jobs: { id: string; label: string; start: number; end: number }[] }) {
+  const g = useFrontier();
+  if (!jobs.length) return null;
+  return (
+    <div style={{ marginBottom: 12 }}>
+      {jobs.map((j, i) => (
+        <div key={j.id} style={{ marginBottom: 6 }}>
+          <div className="queue-line"><span className={i === 0 ? "teal" : "muted"}>{j.label}</span><Countdown endsAt={j.end} now={g.now} /></div>
+          {i === 0 && <Progress startedAt={j.start} endsAt={j.end} now={g.now} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Shipyard() {
   const g = useFrontier();
   const [type, setType] = useState<ShipId>("escort");
   const [count, setCount] = useState(3);
-  const job = g.activeQueue("ship");
+  const queue = g.queue("ship");
   const d = shipDef(type);
-  const cost = { metals: (d.cost.metals ?? 0) * count, minerals: (d.cost.minerals ?? 0) * count, data: (d.cost.data ?? 0) * count };
+  const cost = F.shipsCost(g.save, type, count);
   return (
     <Panel title="Shipyard" meta={`level ${g.levels.shipyard ?? 0}`} className="span2">
-      {job ? (
-        <div>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 6 }}><span className="teal">Building {job.count} × {UNITS[job.target as UnitId].name}</span><Countdown endsAt={job.finishesAt} now={g.now} /></div>
-          <Progress startedAt={job.startedAt} endsAt={job.finishesAt} now={g.now} />
-        </div>
-      ) : (
+      <QueueLines jobs={queue.map((q) => ({ id: q.id, label: `${q.count} × ${UNITS[q.target as UnitId].name}`, start: q.startedAt, end: q.finishesAt }))} />
+      {queue.length < QUEUE_LENGTH && (
         <>
           <div className="seg" role="group" aria-label="Ship type" style={{ width: "100%", marginBottom: 8 }}>
             {SHIP_IDS.map((k) => <button key={k} style={{ flex: 1 }} aria-pressed={type === k} onClick={() => setType(k)}>{UNITS[k].name}</button>)}
@@ -269,7 +293,7 @@ function Shipyard() {
             <dt>Attack / hull</dt><dd>{UNITS[type].attack} / {UNITS[type].hull}</dd>
             {UNITS[type].cargo && <><dt>Cargo</dt><dd>{F.cargoPerLander(g.tech)}</dd></>}
             <dt>Speed</dt><dd>{d.speed === 1 ? "fast" : d.speed < 1.2 ? "medium" : "slow"}</dd>
-            <dt>Build time</dt><dd>{duration(F.shipSeconds(type, g.levels) * count * 1000)}</dd>
+            <dt>Build time</dt><dd>{duration(F.shipsSeconds(g.save, type, count, g.levels) * 1000)}</dd>
           </dl>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <span className="stepper">
@@ -289,11 +313,11 @@ function Shipyard() {
 export function BaseScreen() {
   const g = useFrontier();
   const s = g.save;
-  const build = g.activeQueue("building");
+  const queue = g.queue("building");
   const home = F.homeForce(s);
   return (
     <>
-      <PageHead path={`base/${HOME_COORD}`} title={s.homeName} sub="Your only planet. Mines feed the shipyard; guns and shields keep raiders away from your stock." />
+      <PageHead path={`base/${HOME_COORD}`} title={s.homeName} sub="The heart of your realm. The Remnant can rob it, but never take it." />
       <div className="grid g3" style={{ marginBottom: 16 }}>
         <Shipyard />
         <Panel title="Home defence">
@@ -306,25 +330,30 @@ export function BaseScreen() {
           </dl>
         </Panel>
       </div>
+      <Panel title="Construction" meta={`${queue.length}/${QUEUE_LENGTH} orders`} className="build-queue">
+        {queue.length === 0 ? <div className="empty">Nothing is being built. Line up {QUEUE_LENGTH} orders and they run one after the other.</div> : <>
+          <QueueLines jobs={queue.map((q) => ({ id: q.id, label: `${nameOfBuilding(q.target)} to ${q.targetLevel}`, start: q.startedAt, end: q.finishesAt }))} />
+          <button className="linkish muted" onClick={() => g.run((sv, t) => F.cancelBuilding(sv, t), "Last order cancelled and refunded.")}>Cancel last order</button>
+        </>}
+      </Panel>
       <div className="grid g2">
         {[...FRONTIER_BUILDINGS, ...ECON_BUILDINGS].map((def) => {
           const lvl = g.levels[def.id] ?? 0;
-          const target = lvl + 1;
-          const cost = buildingCost(def as never, target);
-          const mine = build?.target === def.id ? build : null;
-          const maxed = lvl >= maxLevel(def as never);
+          const waiting = queue.filter((q) => q.target === def.id).length;
+          const target = lvl + waiting + 1;
+          const cost = baseCost(def, target);
+          const maxed = target > maxLevel(def as never);
           const effect = def.produces ? `${productionAt(def as never, lvl)} → ${productionAt(def as never, target)} ${def.produces.resource}/h` : def.effect;
           return (
             <Panel key={def.id} title={def.name} meta={`level ${lvl}`}>
               <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>{def.blurb}</p>
               {effect && <div className="mono" style={{ fontSize: 12, marginBottom: 8 }}>{effect}</div>}
-              {mine ? (
-                <><div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 6 }}><span className="teal">Upgrading to {mine.targetLevel}</span><Countdown endsAt={mine.finishesAt} now={g.now} /></div><Progress startedAt={mine.startedAt} endsAt={mine.finishesAt} now={g.now} /></>
-              ) : maxed ? <div className="muted mono" style={{ fontSize: 12 }}>maximum level</div> : (
+              {waiting > 0 && <div className="teal" style={{ fontSize: 13, marginBottom: 6 }}>{waiting} level{waiting === 1 ? "" : "s"} queued</div>}
+              {maxed ? <div className="muted mono" style={{ fontSize: 12 }}>maximum level</div> : (
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <CostLine cost={cost} have={g.stock} />
-                  <span className="muted mono" style={{ fontSize: 12 }}>{duration(buildingSeconds(def as never, target) * 1000)}</span>
-                  <button className="btn sm primary" style={{ marginLeft: "auto" }} disabled={!!build || !g.canAfford(cost)} onClick={() => g.run((sv, t) => F.upgrade(sv, def.id, t), `${def.name} upgrade started.`)}>{build ? "Busy" : `To ${target}`}</button>
+                  <span className="muted mono" style={{ fontSize: 12 }}>{duration(baseSeconds(def, target) * 1000)}</span>
+                  <button className="btn sm primary" style={{ marginLeft: "auto" }} disabled={queue.length >= QUEUE_LENGTH || !g.canAfford(cost)} onClick={() => g.run((sv, t) => F.upgrade(sv, def.id, t), `${def.name} ordered.`)}>{queue.length >= QUEUE_LENGTH ? "Queue full" : `To ${target}`}</button>
                 </div>
               )}
             </Panel>
@@ -342,7 +371,7 @@ export function ResearchScreen() {
   const job = g.activeQueue("research");
   return (
     <>
-      <PageHead path="research" title="Research" sub={`Every level you research makes Remnant raids faster: now ${F.raidEtaHours(g.tech)} h, never below 6 h.`} />
+      <PageHead path="research" title="Research" sub={`Every level you research makes Remnant raids faster: now ${F.raidEtaHours(g.tech)} h, never below 8 h.`} />
       <div className="grid g2">
         {FRONTIER_TECHS.map((t) => {
           const lvl = g.tech[t.id] ?? 0;
@@ -376,28 +405,32 @@ function PlanetDetail({ coord }: { coord: string }) {
   const p = F.planets(s).find((x) => x.coord === coord)!;
   const [send, setSend] = useState<Record<ShipId, number>>({ escort: 0, striker: 0, lander: 0 });
   const owner = p.intel.surface?.owner ?? (p.system === 1 ? "wild" : null);
-  const mins = F.travelMinutes(coord, F.shipCount(send) ? send : { escort: 1 }, g.tech);
-  const fuel = F.fuelCost(coord, send);
-  const busy = p.fleet && (p.fleet.phase === "out" || p.fleet.phase === "landed");
-  const theirLo = p.defence ? F.power({ drone: p.defence.drones[0], turret: p.defence.turrets[0] }) : null;
-  const theirHi = p.defence ? F.power({ drone: p.defence.drones[1], turret: p.defence.turrets[1] }) : null;
+  const mins = F.fleetMinutes(s, coord, F.shipCount(send) ? send : { escort: 1 }, g.tech);
+  const fuel = F.fleetFuel(s, coord, send);
+  const c = p.colony;
+  const busy = p.fleet && p.fleet.phase !== "back";
+  const theirLo = c?.occupier ? F.power(c.occupier) : p.defence ? F.power({ drone: p.defence.drones[0], turret: p.defence.turrets[0] }) : null;
+  const theirHi = c?.occupier ? theirLo : p.defence ? F.power({ drone: p.defence.drones[1], turret: p.defence.turrets[1] }) : null;
   const mine = F.power(send);
   return (
-    <Panel title={<>{p.name} <span className="muted mono" style={{ fontSize: 12 }}>{p.coord}</span></>} meta={owner ?? "unknown"} className="span2 planet-detail">
+    <Panel title={<>{p.name} <span className="muted mono" style={{ fontSize: 12 }}>{p.coord}</span></>} meta={c ? (c.occupier ? "occupied" : "yours") : owner ?? "unknown"} className="span2 planet-detail">
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <PlanetArt kind={p.kind} id={p.coord} size={84} hidden={!p.intel.surface && p.system !== 1} />
-        <dl className="kv" style={{ flex: "1 1 240px" }}>
+        <PlanetArt kind={p.kind} id={p.coord} size={84} hidden={!p.intel.surface && !p.colony && p.system !== 1} />
+        {c ? <dl className="kv" style={{ flex: "1 1 240px" }}>
+          <dt>Role</dt><dd>{roleDef(c.role).name} {c.level}</dd>
+          {c.occupier ? <><dt>Occupiers</dt><dd className="gold"><ForceLine force={c.occupier} /></dd></> : <><dt>Turrets</dt><dd>{turretsAt(s, coord)}</dd><dt>Guard</dt><dd><ForceLine force={c.guard} /></dd></>}
+        </dl> : <dl className="kv" style={{ flex: "1 1 240px" }}>
           <dt>Kind</dt><dd>{p.kind}</dd>
-          <dt>Distance</dt><dd>{p.system - 1} jump{p.system === 2 ? "" : "s"}</dd>
+          <dt>Distance</dt><dd>{p.system - 1}</dd>
           <dt>Owner</dt><dd>{owner === "remnant" ? <span className="gold">Remnant</span> : owner === "wild" ? "unclaimed" : "? (surface scan)"}</dd>
           <dt>Defences</dt><dd>{p.defence ? <>{range(p.defence.drones)} drones · {range(p.defence.turrets)} turrets{!p.defence.exact && <span className="muted"> (estimate)</span>}</> : owner === "wild" ? "none" : "?"}</dd>
           {p.defence && <><dt>Seen</dt><dd className="muted">{ago(g.now - p.defence.at)}</dd></>}
           <dt>Loot</dt><dd>{p.intel.surface ? <RewardLine reward={p.intel.surface.loot} /> : "?"}</dd>
           <dt>Alert</dt><dd>{p.intel.activity ? <>{p.intel.activity.alert}/{MAX_ALERT} · {Math.round(p.intel.activity.reinforce * 100)}% calls for help <span className="muted">({ago(g.now - p.intel.activity.at)})</span></> : "?"}</dd>
-        </dl>
+        </dl>}
       </div>
 
-      <h3 className="sub-h">Scan</h3>
+      {!c && <><h3 className="sub-h">Scan</h3>
       <div className="scan-grid">
         {SCANS.map((k) => {
           const cost = F.scanCost(k.id, coord);
@@ -406,14 +439,14 @@ function PlanetDetail({ coord }: { coord: string }) {
             <div key={k.id} className="scan-opt">
               <b>{k.name}</b>
               <span className="muted">{k.blurb}</span>
-              <span className="mono" style={{ fontSize: 11 }}>{F.scanMinutes(k.id, coord, g.levels)} min · {cost.data} Data · {Math.round(F.alarmChance(k.id, g.tech) * 100)}% they notice</span>
+              <span className="mono" style={{ fontSize: 11 }}>{F.scanMinutes(k.id, coord, g.levels)} min · {cost.data} Data · {Math.round(F.noticeChance(s, k.id, coord) * 100)}% they notice</span>
               <button className="btn sm" disabled={running || !g.canAfford(cost)} onClick={() => g.run((sv, t) => F.scan(sv, k.id, coord, t), `${k.name} started.`)}>{running ? "Scanning…" : "Scan"}</button>
             </div>
           );
         })}
-      </div>
+      </div></>}
 
-      <h3 className="sub-h">Send a fleet</h3>
+      <h3 className="sub-h">{c ? (c.occupier ? "Free this planet" : "Send ships to stand guard") : "Send a fleet"}</h3>
       {busy ? <p className="muted" style={{ fontSize: 13 }}>A fleet is already there or on its way.</p> : F.shipCount(s.ships) === 0 ? <p className="muted" style={{ fontSize: 13 }}>No ships at home. Build some at the Shipyard.</p> : (
         <>
           <ShipPicker value={send} onChange={setSend} max={s.ships} />
@@ -421,10 +454,10 @@ function PlanetDetail({ coord }: { coord: string }) {
             <dt>Travel</dt><dd>{duration(mins * 60_000)} each way</dd>
             <dt>Fuel</dt><dd>{fuel.minerals} Minerals</dd>
             <dt>Your power</dt><dd className="teal">{mine}</dd>
-            <dt>Their power</dt><dd>{theirLo === null ? (owner === "wild" ? "0" : "unknown") : theirLo === theirHi ? theirLo : `${theirLo}–${theirHi}`}{p.defence && !p.defence.exact ? " (estimate)" : ""}</dd>
-            <dt>Cargo</dt><dd>{send.lander * F.cargoPerLander(g.tech)}</dd>
+            {(!c || c.occupier) && <><dt>Their power</dt><dd>{theirLo === null ? (owner === "wild" ? "0" : "unknown") : theirLo === theirHi ? theirLo : `${theirLo}–${theirHi}`}{p.defence && !p.defence.exact ? " (estimate)" : ""}</dd></>}
+            {!c && <><dt>Cargo</dt><dd>{send.lander * F.cargoPerLander(g.tech)}</dd></>}
           </dl>
-          {send.lander === 0 && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>No landers: you can win the fight but bring no plunder home.</p>}
+          {!c && send.lander === 0 && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>No landers: you can win the fight, but not claim or plunder the planet.</p>}
           <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t), `Fleet launched to ${coord}.`)) setSend({ escort: 0, striker: 0, lander: 0 }); }}>Launch to {coord}</button>
         </>
       )}
@@ -442,17 +475,17 @@ export function SectorScreen() {
       <div className="grid g3">
         {sel && <PlanetDetail key={sel} coord={sel} />}
         {Array.from({ length: SYSTEM_COUNT }, (_, i) => i + 1).map((sys) => (
-          <Panel key={sys} title={<>{systemName(sys)} <span className="muted mono" style={{ fontSize: 12 }}>7:{sys}</span></>} meta={sys === 1 ? "home" : `${sys - 1} jump${sys === 2 ? "" : "s"}`}>
+          <Panel key={sys} title={<>{nameOfSystem(g.save, sys)} <span className="muted mono" style={{ fontSize: 12 }}>7:{sys}</span></>} meta={sys === 1 ? "home" : `distance ${sys - 1}`}>
             <div className="rows">
               {all.filter((p) => p.system === sys).map((p) => {
-                const owner = p.owner === "home" ? "home" : p.intel.surface?.owner ?? (sys === 1 ? "wild" : null);
+                const owner = p.owner === "home" ? "home" : p.colony ? "yours" : p.intel.surface?.owner ?? (sys === 1 ? "wild" : null);
                 return (
                   <button key={p.coord} className={`row planet-row ${sel === p.coord ? "on" : ""}`} disabled={p.owner === "home"} onClick={() => { g.setTarget(p.coord); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-                    <PlanetArt kind={p.kind} id={p.coord} size={30} hidden={!p.intel.surface && sys !== 1} />
+                    <PlanetArt kind={p.kind} id={p.coord} size={30} hidden={!p.intel.surface && !p.colony && sys !== 1} />
                     <span className="grow" style={{ textAlign: "left" }}>
                       <span className="mono" style={{ fontSize: 12 }}>{p.coord}</span> {p.owner === "home" ? g.save.homeName : p.name}
                       <div className="muted" style={{ fontSize: 11 }}>
-                        {owner === "home" ? "your base" : owner === "remnant" ? `Remnant${p.defence ? ` · ${range(p.defence.drones)}D ${range(p.defence.turrets)}T` : ""}` : owner === "wild" ? "unclaimed" : "unknown"}
+                        {owner === "home" ? "your base" : p.colony ? <span className={p.colony.occupier ? "danger-text" : "teal"}>{p.colony.occupier ? "occupied by the Remnant" : `yours · ${roleDef(p.colony.role).name} ${p.colony.level}`}</span> : owner === "remnant" ? `Remnant${p.defence ? ` · ${range(p.defence.drones)}D ${range(p.defence.turrets)}T` : ""}` : owner === "wild" ? "unclaimed" : "unknown"}
                       </div>
                     </span>
                     {p.scanning.length > 0 && <span className="chip blue">scan</span>}
@@ -475,7 +508,7 @@ export function FleetScreen() {
   const s = g.save;
   return (
     <>
-      <PageHead path="fleet" title="Fleet" sub="Escorts beat drones, strikers beat turrets, landers carry the plunder. A fleet flies at the speed of its slowest ship." />
+      <PageHead path="fleet" title="Fleet" sub="Escorts beat drones, strikers beat turrets, landers carry plunder and found colonies. A fleet flies at the speed of its slowest ship." />
       <div className="grid g3">
         <Decisions />
         <Panel title="Out in the sector" className="span2"><FleetRows /></Panel>
@@ -582,6 +615,7 @@ export function ProfileScreen() {
             <dt>Landings won</dt><dd>{s.stats.wins}</dd>
             <dt>Landings lost</dt><dd>{s.stats.losses}</dd>
             <dt>Brought home</dt><dd>{fmt(s.stats.plundered)}</dd>
+            <dt>Planets claimed</dt><dd>{s.stats.claimed ?? 0}</dd>
             <dt>Raids survived</dt><dd>{s.stats.raidsSurvived}</dd>
             <dt>Raids repelled</dt><dd>{s.stats.raidsRepelled}</dd>
             <dt>Ships lost</dt><dd>{s.stats.shipsLost}</dd>
