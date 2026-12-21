@@ -495,3 +495,15 @@ details.fold[open] > summary::after { content: "▴"; }
 .order-pick .field, .orders .field { margin: 0; }
 .orders label.check { grid-template-columns: 20px 1fr; align-items: start; gap: 10px; cursor: pointer; }
 .orders label.check input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--teal); }
+
+/* Factions */
+.blue-text { color: var(--blue); }
+.trust { position: relative; height: 8px; border-radius: 4px; background: var(--line); }
+.trust > i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--muted); }
+.trust > i.good { background: var(--teal); }
+.trust > i.bad { background: var(--danger); }
+.trust > b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--teal); }
+.kv dd.say { font-family: inherit; font-size: 13px; }
+.deal { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.supply .node.friend circle:not(.touch) { stroke: var(--blue); }
+.k-friend { background: var(--blue); }

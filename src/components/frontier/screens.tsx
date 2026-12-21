@@ -15,6 +15,7 @@ import { CostLine, Countdown, PageHead, Panel, Progress, RewardLine, duration, f
 import { useFrontier, type FView } from "./state";
 import { switchRun } from "./FShell";
 import { ExchangePanel, OfferCard } from "./lab";
+import { factionDef, isFriendly } from "@/game/frontier/factions";
 import { CallToArms, PathCard, TurnWorld } from "./path";
 import { ForceLine } from "./parts";
 import { RolePicker } from "./realm";
@@ -432,10 +433,24 @@ function PlanetDetail({ coord }: { coord: string }) {
   const theirLo = c?.occupier ? F.power(c.occupier) : p.defence ? F.power({ drone: p.defence.drones[0], turret: p.defence.turrets[0] }) : null;
   const theirHi = c?.occupier ? theirLo : p.defence ? F.power({ drone: p.defence.drones[1], turret: p.defence.turrets[1] }) : null;
   const mine = F.power(send);
+  if (p.faction) {
+    const f = factionDef(p.faction);
+    return (
+      <Panel title={<>{p.name} <span className="muted mono" style={{ fontSize: 12 }}>{p.coord}</span></>} meta={f.name} className="span2 planet-detail">
+        <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+          <PlanetArt kind={p.kind} id={p.coord} size={84} />
+          <div style={{ fontSize: 13 }}>
+            <p style={{ margin: "0 0 10px" }}>{f.who} {isFriendly(s, f.id) ? "They are your friends: your supply lines may pass, and this planet counts when you complete the system." : "Win their trust and your supply lines may pass through here."}</p>
+            <button className="btn sm" onClick={() => g.setView("factions")}>Talk to them</button>
+          </div>
+        </div>
+      </Panel>
+    );
+  }
   return (
     <Panel title={<>{p.name} <span className="muted mono" style={{ fontSize: 12 }}>{p.coord}</span></>} meta={c ? (c.occupier ? "occupied" : "yours") : owner ?? "unknown"} className="span2 planet-detail">
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <PlanetArt kind={p.kind} id={p.coord} size={84} hidden={!p.intel.surface && !p.colony && p.system !== 1} />
+        <PlanetArt kind={p.kind} id={p.coord} size={84} hidden={!p.intel.surface && !p.colony && !p.faction && p.system !== 1} />
         {c ? <dl className="kv" style={{ flex: "1 1 240px" }}>
           <dt>Role</dt><dd>{roleDef(c.role).name} {c.level}</dd>
           {c.occupier ? <><dt>Occupiers</dt><dd className="gold"><ForceLine force={c.occupier} /></dd></> : <><dt>Turrets</dt><dd>{turretsAt(s, coord)}</dd><dt>Guard</dt><dd><ForceLine force={c.guard} /></dd></>}
@@ -498,17 +513,17 @@ export function SectorScreen() {
       <div className="grid g3">
         {sel && <PlanetDetail key={sel} coord={sel} />}
         {Array.from({ length: SYSTEM_COUNT }, (_, i) => i + 1).map((sys) => (
-          <Panel key={sys} title={<>{nameOfSystem(g.save, sys)} <span className="muted mono" style={{ fontSize: 12 }}>7:{sys}</span></>} meta={sys === 1 ? "home" : `distance ${sys - 1}`}>
+          <Panel key={sys} title={<>{nameOfSystem(g.save, sys)} <span className="muted mono" style={{ fontSize: 12 }}>7:{sys}</span></>} meta={sys === 1 ? "home" : `${g.save.factions?.camp === sys ? "Drift camp · " : ""}distance ${sys - 1}`}>
             <div className="rows">
               {all.filter((p) => p.system === sys).map((p) => {
                 const owner = p.owner === "home" ? "home" : p.colony ? "yours" : p.intel.surface?.owner ?? (sys === 1 ? "wild" : null);
                 return (
                   <button key={p.coord} className={`row planet-row ${sel === p.coord ? "on" : ""}`} disabled={p.owner === "home"} onClick={() => { g.setTarget(p.coord); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-                    <PlanetArt kind={p.kind} id={p.coord} size={30} hidden={!p.intel.surface && !p.colony && sys !== 1} />
+                    <PlanetArt kind={p.kind} id={p.coord} size={30} hidden={!p.intel.surface && !p.colony && !p.faction && sys !== 1} />
                     <span className="grow" style={{ textAlign: "left" }}>
                       <span className="mono" style={{ fontSize: 12 }}>{p.coord}</span> {p.owner === "home" ? g.save.homeName : p.name}
                       <div className="muted" style={{ fontSize: 11 }}>
-                        {owner === "home" ? "your base" : p.colony ? <span className={p.colony.occupier ? "danger-text" : "teal"}>{p.colony.occupier ? "occupied by the Remnant" : `yours · ${roleDef(p.colony.role).name} ${p.colony.level}`}</span> : owner === "remnant" ? `Remnant${p.defence ? ` · ${range(p.defence.drones)}D ${range(p.defence.turrets)}T` : ""}` : owner === "wild" ? "unclaimed" : "unknown"}
+                        {owner === "home" ? "your base" : p.colony ? <span className={p.colony.occupier ? "danger-text" : "teal"}>{p.colony.occupier ? "occupied by the Remnant" : `yours · ${roleDef(p.colony.role).name} ${p.colony.level}`}</span> : p.faction ? <span className="blue-text">{factionDef(p.faction).name}</span> : owner === "remnant" ? `Remnant${p.defence ? ` · ${range(p.defence.drones)}D ${range(p.defence.turrets)}T` : ""}` : owner === "wild" ? "unclaimed" : "unknown"}
                       </div>
                     </span>
                     {p.scanning.length > 0 && <span className="chip blue">scan</span>}
@@ -672,7 +687,8 @@ export function MoreScreen() {
   const g = useFrontier();
   const items: { id: FView; label: string; sub: string; icon: typeof I.IconCommand }[] = [
     { id: "reports", label: `Reports${g.save.unread.length ? ` (${g.save.unread.length})` : ""}`, sub: "Battles, raids, landings, scans", icon: I.IconComms },
-    { id: "research", label: "Research", sub: "Drives, guns, hulls, quiet scanners", icon: I.IconResearch },
+    { id: "factions", label: "Factions", sub: "Trust, trade, warbands, intel", icon: I.IconSignal },
+    { id: "research", label: "Research", sub: "Studies and breakthroughs", icon: I.IconResearch },
     { id: "profile", label: "Profile", sub: "Record, save code, switch run", icon: I.IconProfile },
   ];
   return (

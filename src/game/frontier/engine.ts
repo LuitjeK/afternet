@@ -19,9 +19,10 @@ import {
   activeColonies, economyExtra, isRole, listenHours, nameOfSystem, ownsSystem, quietScans, systemOf, turretsAt, yardFactor, type Colony,
 } from "./colonies";
 import { PATHS, RANSACK_HEAT, TURN_DATA, TURN_H, TURN_SCAN_H, onPath, pathDef, type PathId, type PathState } from "./paths";
+import { factionAt, factionDef, factionTick, meetFactions, react, type FactionId, type FactionsState } from "./factions";
 import { HOME_COORD, jumpsTo, planetAt, sector, type Owner, type PlanetDef } from "./sector";
 
-export const F_SAVE_VERSION = 5;
+export const F_SAVE_VERSION = 6;
 const H = 3_600_000;
 const DAY = 24 * H;
 
@@ -69,7 +70,7 @@ export interface Report {
   id: string; at: number; kind: "battle" | "raid" | "scan" | "landing" | "colony"; title: string; body: string;
   won?: boolean; coord?: string; lost?: Force; killed?: Force; loot?: Cost; rounds?: RoundLog[];
 }
-export interface LogEntry { id: number; kind: "event" | "battle" | "raid" | "system" | "objective" | "colony"; text: string; at: number }
+export interface LogEntry { id: number; kind: "event" | "battle" | "raid" | "system" | "objective" | "colony" | "faction"; text: string; at: number }
 export interface Stats { scans: number; defenceScans: number; shipsBuilt: number; wins: number; losses: number; plundered: number; raidsSurvived: number; raidsRepelled: number; farthestWin: number; shipsLost: number; claimed?: number; liberated?: number }
 
 export interface FSave {
@@ -113,6 +114,9 @@ export interface FSave {
   path: PathState | null;
   // v5
   orders: Orders;
+  // v6
+  /** The three factions, once you met them. */
+  factions: FactionsState | null;
 }
 
 export class GameError extends Error {}
@@ -120,6 +124,7 @@ export class GameError extends Error {}
 const uid = (s: FSave, p: string) => `${p}${s.nextId++}`;
 const clone = (s: FSave): FSave => structuredClone(s);
 const log = (s: FSave, kind: LogEntry["kind"], text: string, at: number) => { s.log.unshift({ id: s.nextId++, kind, text, at }); s.log = s.log.slice(0, 200); };
+export const addLog = log;
 const report = (s: FSave, r: Omit<Report, "id">) => { const id = uid(s, "r"); s.reports.unshift({ id, ...r }); s.reports = s.reports.slice(0, 60); s.unread.push(id); };
 const add = (stock: Amounts, c: Cost): Amounts => ({
   metals: Math.max(0, stock.metals + (c.metals ?? 0)),
@@ -145,7 +150,7 @@ export function newFrontier(alias: string, homeName: string, now: number, seed =
     stock: { ...F_START_STOCK }, stockAt: now, levels: { ...F_START_LEVELS }, tech: {}, queues: [], ships: { ...F_START_SHIPS },
     planets: {}, intel: {}, scans: [], fleets: [], heat: 0, heatAt: now, incoming: null, reports: [], unread: [], log: [], objectivesDone: [],
     stats: { scans: 0, defenceScans: 0, shipsBuilt: 0, wins: 0, losses: 0, plundered: 0, raidsSurvived: 0, raidsRepelled: 0, farthestWin: 0, shipsLost: 0 },
-    lastVisit: now, nextId: 1, colonies: {}, systemNames: {}, visit: null, lab: newLab(), path: null, orders: newOrders(),
+    lastVisit: now, nextId: 1, colonies: {}, systemNames: {}, visit: null, lab: newLab(), path: null, orders: newOrders(), factions: null,
   };
   log(s, "system", `${alias} took command at ${HOME_COORD}. The Remnant, the explorers who came before you, hold the rest of Sector 7. They have not noticed you yet.`, now);
   return s;
@@ -160,6 +165,7 @@ function migrate(s: FSave) {
   s.lab ??= newLab();
   s.path ??= null;
   s.orders ??= newOrders();
+  s.factions ??= null;
   s.ships = { ...noShips(), ...s.ships };
   for (const f of s.fleets) f.ships = { ...noShips(), ...f.ships };
   for (const c of Object.values(s.colonies)) c.guard = { ...noShips(), ...c.guard };
@@ -293,7 +299,7 @@ export function defenceAgainst(s: FSave, r: Raid): Force {
 // ---------- heat and raids (4.1, 4.2) ----------
 
 /** Fix the heat at this moment, before something changes how fast it cools. */
-function coolTo(s: FSave, at: number) { s.heat = heatNow(s, at); s.heatAt = at; }
+export function coolTo(s: FSave, at: number) { s.heat = heatNow(s, at); s.heatAt = at; }
 
 function addHeat(s: FSave, at: number, n: number) {
   s.heat = Math.max(0, Math.min(MAX_HEAT, heatNow(s, at) + n));
@@ -377,6 +383,8 @@ function resolveColonyRaid(s: FSave, r: Raid, coord: string) {
   const fallen = total(res.attacker.end) > 0 && power(res.attacker.end) > power(res.defender.end);
   const repelled = total(res.attacker.end) === 0;
   if (repelled) s.stats.raidsRepelled++;
+  coolTo(s, at);
+  if (!fallen) react(s, repelled ? "raidBroken" : "raidHeld");
   const salvage = { metals: wreckValue(s) * total(res.attacker.lost) };
   s.stock = add(s.stock, salvage);
   if (fallen) {
@@ -424,6 +432,8 @@ function resolveRaid(s: FSave, r: Raid) {
   s.stock = add(s.stock, salvage);
   s.stats.raidsSurvived++;
   if (repelled) s.stats.raidsRepelled++;
+  coolTo(s, at);
+  react(s, repelled ? "raidBroken" : "raidHeld");
   const took = stolen.metals + stolen.minerals + stolen.data;
   const title = repelled ? "Raid repelled" : took > 0 ? "Raid: stock taken" : "Raid driven off";
   const body = repelled
@@ -548,7 +558,7 @@ function arrive(s: FSave, f: Fleet) {
   }
   const lostTxt = lost ? `You lost ${lost} ship${lost === 1 ? "" : "s"}.` : "No ships lost.";
   if (res.won && shipCount(f.ships) > 0) {
-    if (def.owner === "remnant") { s.stats.wins++; s.stats.farthestWin = Math.max(s.stats.farthestWin, def.system); p.adapted = Math.min(5, p.adapted + (theirs(s, "second_crew") ? 2 : 1)); }
+    if (def.owner === "remnant") { coolTo(s, at); react(s, "win"); s.stats.wins++; s.stats.farthestWin = Math.max(s.stats.farthestWin, def.system); p.adapted = Math.min(5, p.adapted + (theirs(s, "second_crew") ? 2 : 1)); }
     f.phase = "landed";
     f.landedAt = at;
     const boarded = mine(s, "boarding_crews") ? Math.floor((res.defender.lost.drone ?? 0) / 4) : 0;
@@ -558,7 +568,7 @@ function arrive(s: FSave, f: Fleet) {
     if (total(defender) > 0) log(s, "battle", `Victory at ${f.coord} (${def.name}). ${lostTxt}`, at);
     if (f.order) followOrder(s, f, at);
   } else {
-    if (def.owner === "remnant") s.stats.losses++;
+    if (def.owner === "remnant") { s.stats.losses++; coolTo(s, at); react(s, "loss"); }
     const left = shipCount(f.ships);
     if (def.owner === "remnant" && theirs(s, "boarding_crews") && lost > 1) {
       const keep = Math.max(0, 1 - (at - p.lostAt) / rebuildMs(s));
@@ -607,6 +617,7 @@ function counterattack(s: FSave, f: Fleet) {
 
 function settleColony(s: FSave, coord: string, role: RoleId, at: number) {
   coolTo(s, at);
+  react(s, "claim");
   s.colonies[coord] = { coord, role, level: 1, bulwark: 0, since: at, guard: noShips(), queue: [], occupier: null };
   s.stats.claimed = (s.stats.claimed ?? 0) + 1;
 }
@@ -726,6 +737,7 @@ function land(s: FSave, f: Fleet, choice: LandingOption, at: number) {
     text = "Your fleet left without touching anything.";
   }
   f.landing = choice;
+  if (remnant && (choice === "plunder" || choice === "ransack" || choice === "archives" || choice === "sabotage" || choice === "leave")) { coolTo(s, at); react(s, choice); }
   goHome(s, f, at);
   report(s, { at, kind: "landing", coord: f.coord, title: `${def.name}: ${choice === "leave" ? "left quietly" : choice}`, body: text, won: true, loot: f.cargo });
 }
@@ -752,6 +764,7 @@ export const F_OBJECTIVES: FObjective[] = [
   { id: "f-claim", text: "Claim your first planet", reward: { metals: 400, minerals: 300 }, done: (s) => (s.stats.claimed ?? 0) >= 1 },
   { id: "f-path", text: "Choose your commander path", reward: { metals: 300, minerals: 300 }, done: (s) => !!s.path },
   { id: "f-realm", text: "Hold 3 colonies at once", reward: { metals: 800, minerals: 500 }, done: (s) => activeColonies(s).length >= 3 },
+  { id: "f-friend", text: "Win the trust of a faction (30 or more)", reward: { data: 200 }, done: (s) => !!s.factions && Object.values(s.factions.of).some((f) => f.trust >= 30) },
   { id: "f-system", text: "Own every planet in one system", reward: { data: 300 }, done: (s) => Object.keys(s.colonies).some((c) => ownsSystem(s, systemOf(c))) },
   { id: "f-guns", text: "Raise the Gun Platform to level 3", reward: { metals: 600 }, done: (s) => (s.levels.gun_platform ?? 0) >= 3 },
   { id: "f-raid", text: "Survive a Remnant raid", reward: { data: 200 }, done: (s) => s.stats.raidsSurvived >= 1 },
@@ -807,6 +820,7 @@ function nextEvent(s: FSave): Ev | null {
       log(s, "colony", `The people of ${planetAt(s.seed, c.coord)!.name} drove the Remnant out. The planet is yours again.`, at);
     } });
   }
+  if (s.factions) { const at = s.factions.nextTick; evs.push({ at, run: () => { coolTo(s, at); for (const text of factionTick(s)) log(s, "faction", text, at); } }); }
   if (s.path?.turning) evs.push({ at: s.path.turning.until, run: () => finishTurning(s) });
   for (const j of s.scans) evs.push({ at: j.finishesAt, run: () => finishScan(s, j) });
   for (const f of s.fleets) {
@@ -867,6 +881,10 @@ export function advance(save: FSave, now: number): FSave {
   }
   settleTo(s, now);
   checkObjectives(s, now);
+  if (!s.factions && (s.stats.wins >= 1 || (s.stats.claimed ?? 0) >= 1)) {
+    s.factions = meetFactions(s, now);
+    log(s, "faction", "Three voices answer on the open channel: the Tessari Combine, the Korr Clans and the Drift. You are not alone in Sector 7.", now);
+  }
   return s;
 }
 
@@ -967,10 +985,17 @@ export function buildShips(save: FSave, id: ShipId, count: number, now: number):
   return s;
 }
 
+const notTheirs = (s: FSave, coord: string) => {
+  const f = factionAt(s, coord);
+  if (f) throw new GameError(`This planet belongs to ${theName(f)}.`);
+};
+export const theName = (id: FactionId) => { const n = factionDef(id).name; return n.startsWith("The ") ? n : `the ${n}`; };
+
 export function scan(save: FSave, kind: ScanKind, coord: string, now: number, seed = Math.floor(Math.random() * 2 ** 31)): FSave {
   const s = advance(save, now);
   const def = planetAt(s.seed, coord);
   if (!def || def.owner === "home" || s.colonies[coord]) throw new GameError("Pick another planet.");
+  notTheirs(s, coord);
   const slots = s.levels.scanner_array ?? 0;
   if (slots < 1) throw new GameError("Build a Scanner Array first.");
   if (s.scans.length >= slots) throw new GameError(`Your Scanner Array runs ${slots} scan${slots === 1 ? "" : "s"} at a time. Upgrade it for more.`);
@@ -987,6 +1012,7 @@ export function launch(save: FSave, coord: string, ships: Partial<Ships>, now: n
   const def = planetAt(s.seed, coord);
   if (order?.choice === "claim" && !isRole(order.role)) throw new GameError("Pick a role for the planet.");
   if (!def || def.owner === "home") throw new GameError("Pick another planet.");
+  notTheirs(s, coord);
   const send = { ...noShips(), ...Object.fromEntries(SHIP_IDS.map((k) => [k, Math.max(0, Math.floor(ships[k] ?? 0))])) } as Ships;
   if (shipCount(send) === 0) throw new GameError("Pick at least one ship.");
   for (const k of SHIP_IDS) if (send[k] > s.ships[k]) throw new GameError(`Only ${s.ships[k]} ${k}${s.ships[k] === 1 ? "" : "s"} at home.`);
@@ -1138,7 +1164,7 @@ export function turnOption(s: FSave, coord: string, now: number): { cost: Cost; 
   const def = planetAt(s.seed, coord), scan = s.intel[coord]?.activity, held = s.colonies[coord];
   const cost: Cost = { data: TURN_DATA * (def?.system ?? 1) };
   const why = !onPath(s, "shade") ? "Only a Shade can do this."
-    : (held ? !held.occupier : def?.owner !== "remnant") ? "Only planets the Remnant holds can be turned."
+    : (held ? !held.occupier : def?.owner !== "remnant" || !!factionAt(s, coord)) ? "Only planets the Remnant holds can be turned."
     : s.path!.turning ? "Your agents are already at work on another planet."
     : now < s.path!.readyAt ? `Your agents need ${Math.ceil((s.path!.readyAt - now) / H)} h before the next planet.`
     : s.fleets.some((f) => f.coord === coord && f.phase !== "back") ? "Your fleet is there. Agents need quiet."
@@ -1256,6 +1282,8 @@ export interface PlanetView extends PlanetDef {
   scanning: ScanKind[];
   fleet: Fleet | undefined;
   colony: Colony | undefined;
+  /** The faction that lives here, if any. */
+  faction: FactionId | null;
   /** What you believe about the defences: exact (from a defence scan), a range, or unknown. */
   defence: { drones: [number, number]; turrets: [number, number]; exact: boolean; at: number } | null;
 }
@@ -1267,7 +1295,7 @@ export function planets(s: FSave): PlanetView[] {
       ? { drones: [intel.defence.drones, intel.defence.drones] as [number, number], turrets: [intel.defence.turrets, intel.defence.turrets] as [number, number], exact: true, at: intel.defence.at }
       : intel.surface ? { drones: intel.surface.drones, turrets: intel.surface.turrets, exact: false, at: intel.surface.at } : null;
     return {
-      ...p, intel, defence: d, colony: s.colonies[p.coord],
+      ...p, intel, defence: d, colony: s.colonies[p.coord], faction: factionAt(s, p.coord),
       scanning: s.scans.filter((j) => j.coord === p.coord).map((j) => j.kind),
       fleet: s.fleets.find((f) => f.coord === p.coord && f.phase !== "home"),
     };

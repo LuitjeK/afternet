@@ -8,6 +8,7 @@ import {
 import { mine } from "./breakthroughs";
 import type { Force } from "./combat";
 import type { FSave, Ships } from "./engine";
+import { friendHolds, friendlySystems, isCold } from "./factions";
 import { WARDEN_TURRETS, onPath } from "./paths";
 import { planetAt, sector, systemName } from "./sector";
 
@@ -33,9 +34,9 @@ export const systemOf = (coord: string) => Number(coord.split(":")[1]);
 export const activeColonies = (s: FSave) => Object.values(s.colonies).filter((c) => !c.occupier);
 export const near = (a: number, b: number) => a === b || LANES.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
 
-/** Systems that supply can reach: from home along lanes, through systems where you hold a colony. */
+/** Systems that supply can reach: from home along lanes, through systems where you or friends hold a planet. */
 export function suppliedSystems(s: FSave): Set<number> {
-  const held = new Set(activeColonies(s).map((c) => systemOf(c.coord)));
+  const held = new Set([...activeColonies(s).map((c) => systemOf(c.coord)), ...friendlySystems(s)]);
   if (mine(s, "ghost_convoys")) return new Set([1, ...held]);
   const seen = new Set([1]);
   const todo = [1];
@@ -47,9 +48,10 @@ export function suppliedSystems(s: FSave): Set<number> {
 }
 export const isSupplied = (s: FSave, coord: string) => suppliedSystems(s).has(systemOf(coord));
 
-/** You hold every planet in this system (your base counts as yours). */
+/** Every planet in this system is yours or a friend's, and at least one is yours (your base counts). */
 export function ownsSystem(s: FSave, system: number) {
-  return sector(s.seed).filter((p) => p.system === system && p.owner !== "home").every((p) => s.colonies[p.coord] && !s.colonies[p.coord].occupier);
+  return sector(s.seed).filter((p) => p.system === system && p.owner !== "home").every((p) => (s.colonies[p.coord] && !s.colonies[p.coord].occupier) || friendHolds(s, p.coord))
+    && (system === 1 || activeColonies(s).some((c) => systemOf(c.coord) === system));
 }
 export const nameOfSystem = (s: FSave, system: number) => s.systemNames[system] ?? systemName(system);
 
@@ -84,7 +86,7 @@ export function yardFactor(s: FSave) {
   return { time: (1 - Math.min(YARD_TIME_CAP, YARD_TIME * n)) * (ownsSystem(s, 2) ? 0.75 : 1), cost: 1 - Math.min(YARD_COST_CAP, YARD_COST * n) };
 }
 export const listenHours = (s: FSave) => Math.min(LISTEN_CAP_H, levels(working(s, "listening")));
-export const quietScans = (s: FSave, coord: string) => ownsSystem(s, 4) || working(s, "listening").some((c) => near(systemOf(c.coord), systemOf(coord)));
+export const quietScans = (s: FSave, coord: string) => ownsSystem(s, 4) || (s.factions?.camp === systemOf(coord) && !isCold(s, "drift")) || working(s, "listening").some((c) => near(systemOf(c.coord), systemOf(coord)));
 
 /** Turrets that defend a colony: its own, its Bulwark, and fortresses that cover it. A fortress works without supply. */
 export function turretsAt(s: FSave, coord: string) {
