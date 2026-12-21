@@ -6,7 +6,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { maxLevel, productionAt } from "@/game/config";
 import * as F from "@/game/frontier/engine";
-import { ECON_BUILDINGS, FRONTIER_BUILDINGS, FRONTIER_TECHS, MAX_ALERT, MAX_HEAT, MAX_SHIP_BATCH, SCANS, SHIP_IDS, SYSTEM_COUNT, UNITS, baseCost, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
+import { ECON_BUILDINGS, FRONTIER_BUILDINGS, FRONTIER_TECHS, MAX_ALERT, MAX_HEAT, MAX_SHIP_BATCH, SCANS, COMMON_SHIPS, SHIP_IDS, SYSTEM_COUNT, UNITS, baseCost, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
 import { nameOfSystem, turretsAt } from "@/game/frontier/colonies";
 import { HOME_COORD, planetAt, systemName } from "@/game/frontier/sector";
 import { exportCode, importFrontierCode, badCodeMessage, readClipboard, wipeFrontier } from "@/game/storage";
@@ -15,6 +15,7 @@ import { CostLine, Countdown, PageHead, Panel, Progress, RewardLine, duration, f
 import { useFrontier, type FView } from "./state";
 import { switchRun } from "./FShell";
 import { ExchangePanel, OfferCard } from "./lab";
+import { CallToArms, PathCard, TurnWorld } from "./path";
 import { ForceLine } from "./parts";
 import { RolePicker } from "./realm";
 import * as I from "../icons";
@@ -47,8 +48,7 @@ function Incoming() {
   const g = useFrontier();
   const r = g.save.incoming;
   if (!r) return null;
-  const colony = r.target ? g.save.colonies[r.target] : undefined;
-  const home = colony ? { ...colony.guard, turret: turretsAt(g.save, colony.coord) } : F.homeForce(g.save);
+  const home = F.defenceAgainst(g.save, r);
   const place = r.target ? planetAt(g.save.seed, r.target)?.name : g.save.homeName;
   const away = g.save.fleets.filter((f) => f.phase !== "home");
   return (
@@ -64,6 +64,7 @@ function Incoming() {
       <p className="muted" style={{ fontSize: 13, margin: "10px 0 0" }}>
         {r.target ? "If they break through, they occupy the planet until you free it. Send ships to stand guard, or raise its Bulwark in time." : <>Surviving raiders take up to {Math.round(F.raidShare(g.save) * 100)}% of each stockpile. Buildings are never harmed. {away.length > 0 ? `${away.length} fleet${away.length === 1 ? " is" : "s are"} away: recall them on the Fleet screen to help defend.` : "Build escorts, Gun Platforms or a Shield Generator before they arrive."}</>}
       </p>
+      <CallToArms />
       {r.target && <button className="btn primary" style={{ marginTop: 10 }} onClick={() => { g.setTarget(r.target!); g.setView("sector"); }}>Send guards to {place}</button>}
     </Panel>
   );
@@ -71,7 +72,7 @@ function Incoming() {
 
 function ReinforceCard({ f }: { f: F.Fleet }) {
   const g = useFrontier();
-  const [extra, setExtra] = useState<Record<ShipId, number>>({ escort: 0, striker: 0, lander: 0 });
+  const [extra, setExtra] = useState<Record<ShipId, number>>(F.fleetSet({}));
   const r = f.reinforce!;
   return (
     <Panel title={<span className="gold">Reinforcements at {f.coord}</span>} meta={<>arrive in <Countdown endsAt={f.arrivesAt} now={g.now} /></>} className="span2 event-card">
@@ -220,8 +221,10 @@ export function CommandScreen() {
       <div className="grid g3">
         <Incoming />
         <Decisions />
+        {!s.path && <PathCard />}
         <Panel title="Fleets" meta={`${F.shipCount(s.ships)} ships at home`} className="span2"><FleetRows /></Panel>
         <HeatMeter />
+        {s.path && <PathCard />}
         <Panel title="Running" className="span2"><Running /></Panel>
         <Objectives />
         <Panel title="Log" className="span2">
@@ -245,7 +248,7 @@ export function CommandScreen() {
 function ShipPicker({ value, onChange, max }: { value: Record<ShipId, number>; onChange: (v: Record<ShipId, number>) => void; max: Record<ShipId, number> }) {
   return (
     <div className="ship-picker">
-      {SHIP_IDS.map((k) => (
+      {SHIP_IDS.filter((k) => COMMON_SHIPS.includes(k) || max[k] > 0).map((k) => (
         <label key={k}>
           <span>{UNITS[k].name} <span className="muted">/ {max[k]}</span></span>
           <span className="stepper">
@@ -289,13 +292,13 @@ function Shipyard() {
       {queue.length < F.queueLength(g.save) && (
         <>
           <div className="seg" role="group" aria-label="Ship type" style={{ width: "100%", marginBottom: 8 }}>
-            {SHIP_IDS.map((k) => <button key={k} style={{ flex: 1 }} aria-pressed={type === k} onClick={() => setType(k)}>{UNITS[k].name}</button>)}
+            {F.yardShips(g.save).map((k) => <button key={k} style={{ flex: 1 }} aria-pressed={type === k} onClick={() => setType(k)}>{UNITS[k].name}</button>)}
           </div>
           <p className="muted" style={{ fontSize: 12, margin: "0 0 8px" }}>{UNITS[type].blurb}</p>
           <dl className="kv" style={{ marginBottom: 10 }}>
             <dt>Attack / hull</dt><dd>{UNITS[type].attack} / {UNITS[type].hull}</dd>
-            {UNITS[type].cargo && <><dt>Cargo</dt><dd>{F.cargoPerLander(g.save)}</dd></>}
-            <dt>Speed</dt><dd>{d.speed === 1 ? "fast" : d.speed < 1.2 ? "medium" : "slow"}</dd>
+            {UNITS[type].cargo && <><dt>Cargo</dt><dd>{F.shipCargo(g.save, type)}</dd></>}
+            <dt>Speed</dt><dd>{d.speed < 1 ? "very fast" : d.speed === 1 ? "fast" : d.speed < 1.2 ? "medium" : "slow"}</dd>
             <dt>Build time</dt><dd>{duration(F.shipsSeconds(g.save, type, count, g.levels) * 1000)}</dd>
           </dl>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -374,9 +377,9 @@ function PlanetDetail({ coord }: { coord: string }) {
   const g = useFrontier();
   const s = g.save;
   const p = F.planets(s).find((x) => x.coord === coord)!;
-  const [send, setSend] = useState<Record<ShipId, number>>({ escort: 0, striker: 0, lander: 0 });
+  const [send, setSend] = useState<Record<ShipId, number>>(F.fleetSet({}));
   const owner = p.intel.surface?.owner ?? (p.system === 1 ? "wild" : null);
-  const mins = F.fleetMinutes(s, coord, F.shipCount(send) ? send : { escort: 1 }, g.tech);
+  const mins = F.fleetMinutes(s, coord, send, g.tech);
   const fuel = F.fleetFuel(s, coord, send);
   const c = p.colony;
   const busy = p.fleet && p.fleet.phase !== "back";
@@ -404,18 +407,20 @@ function PlanetDetail({ coord }: { coord: string }) {
       {!c && <><h3 className="sub-h">Scan</h3>
       <div className="scan-grid">
         {SCANS.map((k) => {
-          const cost = F.scanCost(k.id, coord);
+          const cost = F.scanCost(s, k.id, coord);
           const running = p.scanning.includes(k.id);
           return (
             <div key={k.id} className="scan-opt">
               <b>{k.name}</b>
               <span className="muted">{k.blurb}</span>
-              <span className="mono" style={{ fontSize: 11 }}>{F.scanMinutes(k.id, coord, g.levels)} min · {cost.data} Data · {Math.round(F.noticeChance(s, k.id, coord) * 100)}% they notice</span>
+              <span className="mono" style={{ fontSize: 11 }}>{F.scanMinutes(s, k.id, coord, g.levels)} min · {cost.data} Data · {Math.round(F.noticeChance(s, k.id, coord) * 100)}% they notice</span>
               <button className="btn sm" disabled={running || !g.canAfford(cost)} onClick={() => g.run((sv, t) => F.scan(sv, k.id, coord, t), `${k.name} started.`)}>{running ? "Scanning…" : "Scan"}</button>
             </div>
           );
         })}
       </div></>}
+
+      <TurnWorld coord={coord} />
 
       <h3 className="sub-h">{c ? (c.occupier ? "Free this planet" : "Send ships to stand guard") : "Send a fleet"}</h3>
       {busy ? <p className="muted" style={{ fontSize: 13 }}>A fleet is already there or on its way.</p> : F.shipCount(s.ships) === 0 ? <p className="muted" style={{ fontSize: 13 }}>No ships at home. Build some at the Shipyard.</p> : (
@@ -426,10 +431,10 @@ function PlanetDetail({ coord }: { coord: string }) {
             <dt>Fuel</dt><dd>{fuel.minerals} Minerals</dd>
             <dt>Your power</dt><dd className="teal">{mine}</dd>
             {(!c || c.occupier) && <><dt>Their power</dt><dd>{theirLo === null ? (owner === "wild" ? "0" : "unknown") : theirLo === theirHi ? theirLo : `${theirLo}–${theirHi}`}{p.defence && !p.defence.exact ? " (estimate)" : ""}</dd></>}
-            {!c && <><dt>Cargo</dt><dd>{send.lander * F.cargoPerLander(g.save)}</dd></>}
+            {!c && <><dt>Cargo</dt><dd>{F.cargoRoom(s, send)}</dd></>}
           </dl>
-          {!c && send.lander === 0 && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>No landers: you can win the fight, but not claim or plunder the planet.</p>}
-          <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t), `Fleet launched to ${coord}.`)) setSend({ escort: 0, striker: 0, lander: 0 }); }}>Launch to {coord}</button>
+          {!c && send.lander === 0 && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.cargoRoom(s, send) > 0 ? "No landers: you can win and plunder, but not claim the planet." : "No landers: you can win the fight, but not claim or plunder the planet."}</p>}
+          <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t), `Fleet launched to ${coord}.`)) setSend(F.fleetSet({})); }}>Launch to {coord}</button>
         </>
       )}
     </Panel>
@@ -485,14 +490,14 @@ export function FleetScreen() {
         <Panel title="Out in the sector" className="span2"><FleetRows /></Panel>
         <Panel title="At home">
           <dl className="kv">
-            {SHIP_IDS.map((k) => <Fragment key={k}><dt>{UNITS[k].name}s</dt><dd>{s.ships[k]}</dd></Fragment>)}
+            {SHIP_IDS.filter((k) => COMMON_SHIPS.includes(k) || s.ships[k] > 0).map((k) => <Fragment key={k}><dt>{UNITS[k].name}s</dt><dd>{s.ships[k]}</dd></Fragment>)}
             <dt>Lost so far</dt><dd>{s.stats.shipsLost}</dd>
           </dl>
           <button className="btn" style={{ width: "100%", marginTop: 12 }} onClick={() => g.setView("base")}>Build ships</button>
         </Panel>
         <Panel title="Who beats whom" className="span2">
           <div className="rows">
-            {(["escort", "striker", "lander", "drone", "turret", "raider"] as UnitId[]).map((k) => (
+            {([...F.yardShips(s), "drone", "turret", "raider"] as UnitId[]).map((k) => (
               <div key={k} className="row" style={{ alignItems: "flex-start", fontSize: 13 }}>
                 <span style={{ minWidth: 70 }}><b style={{ fontWeight: 600 }}>{UNITS[k].name}</b><div className="muted mono" style={{ fontSize: 11 }}>{UNITS[k].attack}/{UNITS[k].hull}</div></span>
                 <span className="grow muted">{UNITS[k].blurb}</span>

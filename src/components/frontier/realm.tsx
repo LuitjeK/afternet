@@ -244,6 +244,7 @@ export function Briefing() {
   else if (!s.lab.study && s.lab.mine.length < MAX_BREAKTHROUGHS) todo.push({ text: "The lab is idle", view: "research" });
   const idle = Object.values(s.colonies).filter((c) => !c.occupier && !c.queue.length && (c.level < F.workMax("role") || c.bulwark < F.workMax("bulwark"))).length;
   if (idle) todo.push({ text: `${idle} ${idle === 1 ? "colony has" : "colonies have"} nothing to build`, view: "realm" });
+  if (F.pathOpen(s)) todo.push({ text: "Choose your commander path", view: "command" });
   if (F.shipCount(s.ships) > 0 && !s.fleets.length) todo.push({ text: `${F.shipCount(s.ships)} ships are waiting at home`, view: "sector" });
   return (
     <section className="panel briefing" aria-label="While you were away">

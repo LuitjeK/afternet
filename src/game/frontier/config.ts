@@ -5,7 +5,7 @@ import { BUILDINGS, TECHS, buildingCost, buildingSeconds, type BuildingDef, type
 
 // ---------- units ----------
 
-export type ShipId = "escort" | "striker" | "lander";
+export type ShipId = "escort" | "striker" | "lander" | "corsair" | "sentinel" | "phantom";
 export type EnemyId = "drone" | "turret" | "raider";
 export type UnitId = ShipId | EnemyId;
 
@@ -24,6 +24,9 @@ export const UNITS: Record<UnitId, UnitDef> = {
   escort: { id: "escort", name: "Escort", blurb: "Screens the fleet. Shreds drones and raiders, barely scratches turrets.", attack: 3, hull: 12, vs: { drone: 2, raider: 2, turret: 0.4 } },
   striker: { id: "striker", name: "Striker", blurb: "Heavy guns for cracking ground defences. Drones tear it apart if it flies alone.", attack: 6, hull: 10, vs: { turret: 2, drone: 0.5, raider: 0.6 } },
   lander: { id: "lander", name: "Lander", blurb: "Unarmed and slow. Without landers you can win a fight but bring nothing home.", attack: 0, hull: 16, cargo: 250 },
+  corsair: { id: "corsair", name: "Corsair", blurb: "Privateer ship. Fast, fights well enough, and has a hold of its own.", attack: 4, hull: 11, cargo: 120, vs: { drone: 1.5, raider: 1.5 } },
+  sentinel: { id: "sentinel", name: "Sentinel", blurb: "Warden ship. A slow wall of armour that soaks up fire meant for others.", attack: 3, hull: 26, vs: { drone: 2, raider: 2, turret: 0.4 } },
+  phantom: { id: "phantom", name: "Phantom", blurb: "Shade ship. A fleet of only Phantoms can't be seen coming: no call for help, no alert, no Heat from the fight.", attack: 5, hull: 8, vs: { turret: 1.5 } },
   drone: { id: "drone", name: "Drone", blurb: "Remnant interceptors. They go for strikers and landers first.", attack: 4, hull: 10, vs: { striker: 1.5, lander: 1.5, escort: 0.5, turret: 0.5 } },
   turret: { id: "turret", name: "Turret", blurb: "Fixed guns on the surface. Landers are easy targets.", attack: 5, hull: 30, vs: { lander: 1.5 } },
   raider: { id: "raider", name: "Raider", blurb: "Remnant cargo hulls. Whatever survives the fight leaves with your stock.", attack: 3, hull: 14, cargo: 200, vs: { lander: 1.5, turret: 0.5 } },
@@ -34,8 +37,13 @@ export const SHIPS: ShipDef[] = [
   { id: "escort", cost: { metals: 120, minerals: 40 }, seconds: 90, speed: 1 },
   { id: "striker", cost: { metals: 160, minerals: 90, data: 10 }, seconds: 120, speed: 1.15 },
   { id: "lander", cost: { metals: 140, minerals: 80 }, seconds: 100, speed: 1.3 },
+  { id: "corsair", cost: { metals: 190, minerals: 100, data: 10 }, seconds: 130, speed: 0.9 },
+  { id: "sentinel", cost: { metals: 220, minerals: 110, data: 5 }, seconds: 150, speed: 1.3 },
+  { id: "phantom", cost: { metals: 170, minerals: 130, data: 25 }, seconds: 140, speed: 0.8 },
 ];
-export const SHIP_IDS: ShipId[] = ["escort", "striker", "lander"];
+/** Everyone builds the first three; the others belong to a commander path (paths.ts). */
+export const SHIP_IDS: ShipId[] = ["escort", "striker", "lander", "corsair", "sentinel", "phantom"];
+export const COMMON_SHIPS: ShipId[] = ["escort", "striker", "lander"];
 export const shipDef = (id: ShipId) => SHIPS.find((s) => s.id === id)!;
 export const MAX_SHIP_BATCH = 20;
 
@@ -197,4 +205,4 @@ export const F_START_LEVELS: Record<string, number> = {
   shipyard: 1, scanner_array: 1, gun_platform: 1, shield_generator: 0,
 };
 export const F_START_STOCK = { metals: 1200, minerals: 700, data: 150 };
-export const F_START_SHIPS: Record<ShipId, number> = { escort: 4, striker: 3, lander: 2 };
+export const F_START_SHIPS: Record<ShipId, number> = { escort: 4, striker: 3, lander: 2, corsair: 0, sentinel: 0, phantom: 0 };

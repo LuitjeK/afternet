@@ -10,14 +10,14 @@ const T0 = Date.UTC(2026, 11, 21, 12);
 const rich = (mine: BreakId[] = [], theirs: BreakId[] = []) => {
   const s = F.newFrontier("tester", "", T0, 4242);
   s.stock = { metals: 90_000, minerals: 90_000, data: 90_000 };
-  s.ships = { escort: 60, striker: 40, lander: 10 };
+  s.ships = F.fleetSet({ escort: 60, striker: 40, lander: 10 });
   s.lab.mine = mine; s.lab.theirs = theirs;
   if (mine.length) s.objectivesDone = ["f-break"];
   return s;
 };
 const planet = (s: F.FSave, sys: number, owner = "remnant") => sector(s.seed).find((p) => p.system === sys && p.owner === owner)!.coord;
 const colony = (coord: string, more: Partial<Colony> = {}): Colony =>
-  ({ coord, role: "mine", level: 3, bulwark: 1, since: T0, guard: { escort: 0, striker: 0, lander: 0 }, queue: [], occupier: null, ...more });
+  ({ coord, role: "mine", level: 3, bulwark: 1, since: T0, guard: F.fleetSet({ escort: 0, striker: 0, lander: 0 }), queue: [], occupier: null, ...more });
 /** Win a landing and give an order; returns the save when the fleet is home. */
 function raidPlanet(s: F.FSave, coord: string, order: F.LandingOption) {
   s = F.launch(s, coord, { escort: 40, striker: 30, lander: 4 }, T0, 3);
@@ -163,6 +163,6 @@ describe("Breakthroughs", () => {
     expect(s.version).toBe(F.F_SAVE_VERSION);
     expect(s.tech).toEqual({ targeting: 2, cargo_holds: 1, plating: 1 });
     expect(s.lab).toEqual({ study: null, offer: null, mine: [], theirs: [] });
-    expect(F.cargoPerLander(s)).toBe(313);
+    expect(F.shipCargo(s, "lander")).toBe(313);
   });
 });
