@@ -29,3 +29,6 @@
 | 2026-12-21 | Minimum raid ETA is 8 h instead of 6 h | At 1× a raid must not start and land between two visits |
 | 2026-12-21 | **Realm** (Plan 4, step 1): claim planets (max 8 colonies), one role each, supply lines, system bonuses and names, colonies can fall and be freed, queues of three, report on return | Kevin missed specialisation and wanted his own galaxy. Details in docs/FRONTIER.md |
 | 2026-12-21 | Frontier save v2; v1 saves gain empty colony fields and keep everything else | Kevin's running game must carry over |
+| 2026-12-21 | **Breakthroughs replace percentage research** in Frontier (Plan 4, 2.1 and 2.3): studies, pick 1 of 3, the Remnant takes what it wants most of the rest, 8 of 24 per run. The player sees what the Remnant would take before confirming | Kevin: research and construction felt the same, choices had no value. Seeing the price makes denying a real option |
+| 2026-12-21 | Ship strength and speed moved to Shipyard levels (+3% attack and hull, +2% speed). Earlier research levels keep working and stack | Percentages belong to buildings; nobody loses progress |
+| 2026-12-21 | Frontier save v3 adds `lab`. Step 2 ships in parts: 2a breakthroughs, 2b commander path, 2c standing orders | Kevin: "Langzaam uitbreiden" |

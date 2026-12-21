@@ -5,7 +5,10 @@ import { rand } from "../missions";
 import { UNITS, type UnitId } from "./config";
 
 export type Force = Partial<Record<UnitId, number>>;
-export interface Mods { attack: number; hull: number; /** share of incoming damage blocked */ shield: number }
+export interface Mods { attack: number; hull: number; /** share of incoming damage blocked */ shield: number;
+  /** Shoots before the other side in round one. */ first?: boolean;
+  /** The first type can't be hit while the second still flies. */ screen?: [UnitId, UnitId];
+  /** Damage multipliers that replace the ones in UNITS. */ vs?: Partial<Record<UnitId, Partial<Record<UnitId, number>>>> }
 export interface RoundLog { attackerLost: Force; defenderLost: Force }
 export interface BattleResult {
   won: boolean;
@@ -18,12 +21,14 @@ export const ROUNDS = 3;
 const NONE: Mods = { attack: 1, hull: 1, shield: 0 };
 const ids = (f: Force) => (Object.keys(f) as UnitId[]).filter((k) => (f[k] ?? 0) > 0);
 export const total = (f: Force) => Object.values(f).reduce((a, b) => a + (b ?? 0), 0);
-const eff = (a: UnitId, t: UnitId) => UNITS[a].vs?.[t] ?? 1;
+const effOf = (m: Mods) => (a: UnitId, t: UnitId) => m.vs?.[a]?.[t] ?? UNITS[a].vs?.[t] ?? 1;
 
 /** Damage one side deals to each type of the other this round. */
 function volley(from: Force, to: Force, mods: Mods, toMods: Mods, seed: number): Partial<Record<UnitId, number>> {
   const dmg: Partial<Record<UnitId, number>> = {};
-  const targets = ids(to);
+  const eff = effOf(mods);
+  const safe = toMods.screen && (to[toMods.screen[1]] ?? 0) > 0 ? toMods.screen[0] : null;
+  const targets = ids(to).filter((t) => t !== safe);
   if (!targets.length) return dmg;
   ids(from).forEach((a, i) => {
     const gun = UNITS[a].attack * (from[a] ?? 0) * mods.attack * (0.85 + rand(seed + i * 131) * 0.3);
@@ -52,9 +57,17 @@ export function battle(attacker: Force, defender: Force, seed: number, aMods: Mo
   };
   for (let r = 0; r < ROUNDS; r++) {
     if (!total(a) || !total(d)) break;
-    const toD = volley(a, d, aMods, dMods, seed + r * 7);
-    const toA = volley(d, a, dMods, aMods, seed + r * 7 + 3);
-    rounds.push({ defenderLost: apply(d, toD, carryD, dMods), attackerLost: apply(a, toA, carryA, aMods) });
+    const fireA = () => volley(a, d, aMods, dMods, seed + r * 7);
+    const fireD = () => volley(d, a, dMods, aMods, seed + r * 7 + 3);
+    const hitD = (dmg: ReturnType<typeof volley>) => apply(d, dmg, carryD, dMods);
+    const hitA = (dmg: ReturnType<typeof volley>) => apply(a, dmg, carryA, aMods);
+    if (r === 0 && !!aMods.first !== !!dMods.first) {
+      if (aMods.first) { const defenderLost = hitD(fireA()); rounds.push({ defenderLost, attackerLost: hitA(fireD()) }); }
+      else { const attackerLost = hitA(fireD()); rounds.push({ defenderLost: hitD(fireA()), attackerLost }); }
+      continue;
+    }
+    const toD = fireA(), toA = fireD();
+    rounds.push({ defenderLost: hitD(toD), attackerLost: hitA(toA) });
   }
   const diff = (s: Force, e: Force) => Object.fromEntries(ids(s).map((k) => [k, (s[k] ?? 0) - (e[k] ?? 0)]).filter(([, v]) => (v as number) > 0)) as Force;
   // Unarmed hulls (landers) can't hold a fight on their own: the attacker wins only if every defender is gone.

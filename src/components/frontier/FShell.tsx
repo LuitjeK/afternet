@@ -5,9 +5,10 @@ import * as I from "../icons";
 import { fmt } from "../ui";
 import * as F from "@/game/frontier/engine";
 import { setMode, type Clock, type FTransfer, badCodeMessage, fclockFor, importFrontierCode, loadFrontier, readClipboard } from "@/game/storage";
+import { ResearchScreen } from "./lab";
 import { Briefing, RealmScreen } from "./realm";
 import { FrontierProvider, useFrontier, type FView } from "./state";
-import { BaseScreen, CommandScreen, FleetScreen, MoreScreen, ProfileScreen, ReportsScreen, ResearchScreen, SectorScreen } from "./screens";
+import { BaseScreen, CommandScreen, FleetScreen, MoreScreen, ProfileScreen, ReportsScreen, SectorScreen } from "./screens";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 const NAV: { id: FView; label: string; icon: Icon }[] = [
@@ -99,7 +100,7 @@ function Frame() {
   const g = useFrontier();
   const Screen = SCREENS[g.view];
   const s = g.save;
-  const decisions = s.fleets.filter((f) => f.phase === "landed" || (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer)).length;
+  const decisions = s.fleets.filter((f) => f.phase === "landed" || (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer)).length + (s.lab.offer ? 1 : 0);
   const badge = (id: FView) => (id === "command" ? decisions + (s.incoming ? 1 : 0) : id === "reports" || id === "more" ? s.unread.length : 0);
   return (
     <div className="shell frontier" data-chapter={4}>

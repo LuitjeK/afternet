@@ -153,7 +153,7 @@ export const SYSTEM_BONUS: Record<number, string> = {
 
 export type FBuildingId = "shipyard" | "scanner_array" | "gun_platform" | "shield_generator";
 export const FRONTIER_BUILDINGS: (Omit<BuildingDef, "id"> & { id: FBuildingId })[] = [
-  { id: "shipyard", name: "Shipyard", blurb: "Builds escorts, strikers and landers. Faster with every level.", baseCost: { metals: 200, minerals: 120 }, baseSeconds: 300, max: 10, effect: "Ships 10% faster to build" },
+  { id: "shipyard", name: "Shipyard", blurb: "Builds escorts, strikers and landers. Every level also makes your ships better.", baseCost: { metals: 200, minerals: 120 }, baseSeconds: 300, max: 10, effect: "Ships build 10% faster, hit and hold 3% more, fly 2% faster" },
   { id: "scanner_array", name: "Scanner Array", blurb: "Runs scans on other planets. One scan at a time per level.", baseCost: { metals: 150, minerals: 150, data: 30 }, baseSeconds: 300, max: 6, effect: "+1 scan at a time, scans 10% faster" },
   { id: "gun_platform", name: "Gun Platform", blurb: "Two turrets that defend your home when the Remnant comes.", baseCost: { metals: 250, minerals: 100 }, baseSeconds: 420, max: 10, effect: "+2 home turrets" },
   { id: "shield_generator", name: "Shield Generator", blurb: "A dome over your home. Weakens every shot fired at it.", baseCost: { metals: 300, minerals: 250, data: 40 }, baseSeconds: 600, max: 5, effect: "−10% damage taken at home" },
@@ -174,7 +174,12 @@ export const baseCost = (def: AnyBuilding, target: number): Cost => {
 };
 export const baseSeconds = (def: AnyBuilding, target: number) => Math.round(buildingSeconds(def as BuildingDef, target) * 1.15 ** (target - 1));
 
-// ---------- research ----------
+/** What every Shipyard level above 1 adds to your ships (2.3: percentages belong to buildings, not research). */
+export const YARD_POWER = 0.03;
+export const YARD_SPEED = 0.02;
+
+// ---------- earlier research ----------
+// Replaced by breakthroughs (breakthroughs.ts). Levels researched before that keep working.
 
 export const FRONTIER_TECHS: TechDef[] = [
   ...TECHS.filter((t) => ["efficient_extraction", "energy_grid", "data_compression"].includes(t.id)),

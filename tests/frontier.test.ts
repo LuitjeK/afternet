@@ -68,8 +68,8 @@ describe("Frontier", () => {
   });
 
   it("enough heat brings a raid with a long ETA that shortens with research, and it never touches buildings", () => {
-    expect(F.raidEtaHours({})).toBe(12);
-    expect(F.raidEtaHours({ drives: 3, targeting: 3, plating: 3, quiet_scanners: 2, cargo_holds: 2, energy_grid: 5 })).toBe(8);
+    expect(F.raidEtaHours(fresh())).toBe(12);
+    expect(F.raidEtaHours({ ...fresh(), tech: { drives: 3, targeting: 3, plating: 3 } })).toBe(8);
     let s = fresh();
     s.heat = 5; s.heatAt = T0;
     s.ships = { escort: 30, striker: 30, lander: 6 };
