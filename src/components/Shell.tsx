@@ -6,7 +6,8 @@ import * as I from "./icons";
 import { fmt } from "./ui";
 import { PlanetArt } from "./art";
 import * as L from "@/game/local";
-import { badCodeMessage, clockFor, importCode, loadAll, readClipboard, type Clock, type Transfer } from "@/game/storage";
+import { badCodeMessage, clockFor, getMode, importCode, loadAll, readClipboard, type Clock, type Transfer } from "@/game/storage";
+import { FrontierRoot, switchRun } from "./frontier/FShell";
 import { CommandScreen } from "./screens/Command";
 import { PlanetScreen } from "./screens/Planet";
 import { ResearchScreen } from "./screens/Research";
@@ -51,7 +52,7 @@ export function Shell() {
   // Render after mount: the save lives in this browser.
   const ready = useSyncExternalStore(noop, () => true, () => false);
   if (!ready) return <Boot />;
-  return <Loader />;
+  return getMode() === "frontier" ? <FrontierRoot /> : <Loader />;
 }
 
 function Loader() {
@@ -108,6 +109,7 @@ function NewGame({ onStart, onImport, clock }: { onStart: (s: L.Save) => void; o
               </fieldset>
               <button className="btn primary" style={{ width: "100%", marginTop: 18 }} disabled={!valid}>Enter the universe</button>
               <p className="muted" style={{ fontSize: 13, marginTop: 14 }}>Your game is saved in this browser. <button type="button" className="teal" style={{ background: "none", border: 0, padding: 0, textDecoration: "underline" }} onClick={() => setImporting(true)}>Load a save code</button></p>
+              <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>Looking for a fight? <button type="button" className="teal" style={{ background: "none", border: 0, padding: 0, textDecoration: "underline" }} onClick={() => switchRun("frontier")}>Play Frontier</button>: scan, land and defend against the Remnant.</p>
             </form>
           ) : (
             <form onSubmit={async (e) => { e.preventDefault(); const t = await importCode(code); if (t) onImport(t); else setError(badCodeMessage(code)); }}>

@@ -2,6 +2,7 @@
 // time that passes while the page is closed always counts at 1×.
 
 import { isSave, type Save } from "./local";
+import { isFSave, type FSave } from "./frontier/engine";
 
 const KEY = "afternet.save.v1";
 const CLOCK = "afternet.clock.v1";
@@ -75,7 +76,7 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
   return new Uint8Array(await new Response(out).arrayBuffer());
 }
 
-export async function exportCode(save: Save, gameNow: number): Promise<string> {
+export async function exportCode(save: Save | FSave, gameNow: number): Promise<string> {
   const json = new TextEncoder().encode(JSON.stringify({ save, gameNow }));
   if (typeof CompressionStream === "undefined") return `AFN2R:${toB64url(json)}`;
   return `AFN2:${toB64url(await pipe(json, new CompressionStream("gzip")))}`;
@@ -103,7 +104,8 @@ export function badCodeMessage(input: string) {
   return `That save code is damaged or incomplete (${m[2].length} characters came through). Copy it again with the Copy save code button and try Paste from clipboard.`;
 }
 
-export async function importCode(input: string): Promise<Transfer | null> {
+/** The JSON inside a save code, or null. */
+async function decodeCode(input: string): Promise<unknown> {
   const m = cleanCode(input);
   if (!m) return null;
   try {
@@ -112,11 +114,55 @@ export async function importCode(input: string): Promise<Transfer | null> {
     if (m[1] === "2") text = new TextDecoder().decode(await pipe(bytes, new DecompressionStream("gzip")));
     else text = new TextDecoder().decode(bytes);
     const parsed = JSON.parse(text);
-    if (m[1] === "1") return isSave(parsed) ? { save: parsed, gameNow: parsed.stockAt } : null;
-    return isSave(parsed?.save) ? { save: parsed.save, gameNow: Number(parsed.gameNow) || parsed.save.stockAt } : null;
+    return m[1] === "1" ? { save: parsed, gameNow: parsed?.stockAt } : parsed;
   } catch {
     return null;
   }
+}
+
+export async function importCode(input: string): Promise<Transfer | null> {
+  const p = (await decodeCode(input)) as { save?: unknown; gameNow?: unknown } | null;
+  return p && isSave(p.save) ? { save: p.save, gameNow: Number(p.gameNow) || p.save.stockAt } : null;
+}
+
+// ---------- Frontier: a second run with its own save and clock ----------
+
+export type Mode = "first" | "frontier";
+const MODE = "afternet.mode.v1";
+const FKEY = "afternet.frontier.v1";
+const FCLOCK = "afternet.frontier.clock.v1";
+
+export function getMode(): Mode { return read<Mode>(MODE) === "frontier" ? "frontier" : "first"; }
+export function setMode(m: Mode) { write(MODE, m); }
+
+export interface FTransfer { save: FSave; gameNow: number }
+
+function loadClock(key: string, real: number): Clock {
+  const stored = read<Clock & { lastReal?: number }>(key);
+  if (!stored) return { realAnchor: real, gameAnchor: real, speed: 1 };
+  const lastReal = stored.lastReal ?? real;
+  return { realAnchor: real, gameAnchor: gameTime(stored, lastReal) + Math.max(0, real - lastReal), speed: stored.speed };
+}
+
+export function loadFrontier(real = Date.now()): { save: FSave | null; clock: Clock } {
+  const save = read<FSave>(FKEY);
+  return { save: isFSave(save) ? save : null, clock: loadClock(FCLOCK, real) };
+}
+export function persistFrontier(save: FSave, clock: Clock, real = Date.now()) {
+  write(FCLOCK, { ...clock, lastReal: real });
+  return write(FKEY, save);
+}
+export function hasFrontier() { return isFSave(read<FSave>(FKEY)); }
+export function hasFirst() { return isSave(read<Save>(KEY)); }
+export function wipeFrontier() {
+  try { localStorage.removeItem(FKEY); localStorage.removeItem(FCLOCK); } catch { /* ignore */ }
+}
+export async function importFrontierCode(input: string): Promise<FTransfer | null> {
+  const p = (await decodeCode(input)) as { save?: unknown; gameNow?: unknown } | null;
+  return p && isFSave(p.save) ? { save: p.save, gameNow: Number(p.gameNow) || p.save.stockAt } : null;
+}
+export function fclockFor(t: FTransfer, real = Date.now()): Clock {
+  return { realAnchor: real, gameAnchor: Math.max(real, t.gameNow, t.save.stockAt), speed: 1 };
 }
 
 /** A clock that continues from the imported game's time (never earlier than anything in the save). */

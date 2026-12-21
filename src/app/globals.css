@@ -421,3 +421,26 @@ details.fold[open] > summary::after { content: "▴"; }
   .sky-stars, .sb-node.now .sb-dot, .home-planet .orbit, .home-planet .beam, .home-planet .blink, .twinkle, .pulse-soft, .spin-slow, .pop, .moment-scene, .news { animation: none; }
 }
 .panel { background: color-mix(in srgb, var(--panel) 90%, transparent); }
+
+/* ---------- Frontier ---------- */
+.badge.danger { background: var(--danger); color: #1a0806; }
+.danger-text { color: var(--danger); }
+.danger-panel { border-color: #d66b5c88; box-shadow: 0 0 0 1px #d66b5c33, 0 0 24px #d66b5c22; }
+.heat { position: relative; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #55c7b022, #d6a75c33, #d66b5c44); overflow: visible; }
+.heat > i { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, var(--teal), var(--gold), var(--danger)); background-size: 100vw 100%; transition: width 1s linear; }
+.heat > b { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--danger); }
+.ship-picker { display: grid; gap: 8px; }
+.ship-picker label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; flex-wrap: wrap; }
+.stepper { display: inline-flex; gap: 4px; align-items: center; }
+.stepper input.field { width: 56px; text-align: center; padding: 6px 4px; margin: 0; }
+.stepper .btn svg { width: 14px; height: 14px; }
+.scan-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.scan-opt { display: flex; flex-direction: column; gap: 4px; font-size: 13px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.scan-opt .btn { margin-top: auto; }
+.sub-h { font-size: 13px; font-weight: 600; margin: 18px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.planet-row { width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; color: inherit; font: inherit; cursor: pointer; padding-left: 4px; padding-right: 4px; }
+.planet-row:disabled { cursor: default; }
+.planet-row.on { background: #55c7b012; }
+.report-h { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+.rounds { display: grid; gap: 4px; margin-top: 8px; font-size: 12px; }
+.dim { opacity: .75; }

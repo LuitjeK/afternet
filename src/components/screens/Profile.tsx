@@ -6,6 +6,7 @@ import * as L from "@/game/local";
 import { badCodeMessage, exportCode, importCode, readClipboard, wipe } from "@/game/storage";
 import { PageHead, Panel, when } from "../ui";
 import { GrowthChart } from "../growth";
+import { switchRun } from "../frontier/FShell";
 
 const TIERS = [["Drifter", 0], ["Surveyor", 0.25], ["Cartographer", 0.5], ["Archivist", 0.8]] as const;
 
@@ -115,6 +116,11 @@ export function ProfileScreen() {
             </div>
             <button type="button" className="btn" style={{ marginTop: 8 }} onClick={async () => { const c = await readClipboard(); if (c) load(c); else g.setToast({ text: "Couldn't read the clipboard. Long-press the box and choose Paste.", tone: "error" }); }}>Paste from clipboard and load</button>
           </form>
+        </Panel>
+
+        <Panel title="Frontier">
+          <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>A second run with its own save: scan Remnant worlds, send fleets, land, and defend your base against raids. This universe is kept and keeps running.</p>
+          <button className="btn primary" onClick={() => switchRun("frontier")}>Play Frontier</button>
         </Panel>
 
         <Panel title="Start over">
