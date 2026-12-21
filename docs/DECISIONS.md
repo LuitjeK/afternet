@@ -32,3 +32,6 @@
 | 2026-12-21 | **Breakthroughs replace percentage research** in Frontier (Plan 4, 2.1 and 2.3): studies, pick 1 of 3, the Remnant takes what it wants most of the rest, 8 of 24 per run. The player sees what the Remnant would take before confirming | Kevin: research and construction felt the same, choices had no value. Seeing the price makes denying a real option |
 | 2026-12-21 | Ship strength and speed moved to Shipyard levels (+3% attack and hull, +2% speed). Earlier research levels keep working and stack | Percentages belong to buildings; nobody loses progress |
 | 2026-12-21 | Frontier save v3 adds `lab`. Step 2 ships in parts: 2a breakthroughs, 2b commander path, 2c standing orders | Kevin: "Langzaam uitbreiden" |
+| 2026-12-21 | **Commander path** (Plan 4, 2.2): Privateer, Warden or Shade, once per run, each with a passive, its own ship and an action on a cooldown. Opens after the first win or claim | Three play styles instead of one. Choosing later means you know what suits you |
+| 2026-12-21 | Shade's agents cost only Data and can free occupied colonies | Otherwise the action is useless with 8 colonies, and Data needs a use late in a run |
+| 2026-12-21 | Frontier save v4: `path`, and ship counts for the three new types. Older saves get zeros | Running game carries over |

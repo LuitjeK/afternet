@@ -39,7 +39,7 @@ describe("Frontier", () => {
 
   it("a fleet can lose ships, and a won landing waits for an order", () => {
     let s = fresh();
-    s.ships = { escort: 30, striker: 20, lander: 6 };
+    s.ships = F.fleetSet({ escort: 30, striker: 20, lander: 6 });
     const p = remnant(s, 2);
     s = F.launch(s, p.coord, { escort: 30, striker: 20, lander: 6 }, T0, 3);
     s = F.advance(s, T0 + 3 * H);
@@ -59,7 +59,7 @@ describe("Frontier", () => {
 
   it("a weak fleet is beaten and comes home with less", () => {
     let s = fresh();
-    s.ships = { escort: 1, striker: 1, lander: 1 };
+    s.ships = F.fleetSet({ escort: 1, striker: 1, lander: 1 });
     const p = remnant(s, 5);
     s = F.launch(s, p.coord, { escort: 1, striker: 1, lander: 1 }, T0, 4);
     s = F.advance(s, T0 + 12 * H);
@@ -72,14 +72,14 @@ describe("Frontier", () => {
     expect(F.raidEtaHours({ ...fresh(), tech: { drives: 3, targeting: 3, plating: 3 } })).toBe(8);
     let s = fresh();
     s.heat = 5; s.heatAt = T0;
-    s.ships = { escort: 30, striker: 30, lander: 6 };
+    s.ships = F.fleetSet({ escort: 30, striker: 30, lander: 6 });
     const p = remnant(s, 2);
     s = F.launch(s, p.coord, { escort: 30, striker: 30, lander: 0 }, T0, 5);
     s = F.advance(s, T0 + 2 * H);
     expect(s.incoming).not.toBeNull();
     expect(s.incoming!.arrivesAt - s.incoming!.launchedAt).toBe(12 * H);
     const levels = { ...s.levels };
-    s.ships = { escort: 0, striker: 0, lander: 0 };
+    s.ships = F.fleetSet({ escort: 0, striker: 0, lander: 0 });
     s.fleets = [];
     s = F.advance(s, T0 + 20 * H);
     expect(s.incoming).toBeNull();

@@ -9,12 +9,12 @@ const T0 = Date.UTC(2026, 11, 21, 12);
 const rich = () => {
   const s = F.newFrontier("tester", "", T0, 4242);
   s.stock = { metals: 50_000, minerals: 50_000, data: 5_000 };
-  s.ships = { escort: 60, striker: 40, lander: 10 };
+  s.ships = F.fleetSet({ escort: 60, striker: 40, lander: 10 });
   return s;
 };
 const inSystem = (s: F.FSave, sys: number) => sector(s.seed).filter((p) => p.system === sys && p.owner !== "home");
 const colony = (coord: string, role: RoleId = "mine", more: Partial<Colony> = {}): Colony =>
-  ({ coord, role, level: 1, bulwark: 0, since: T0, guard: { escort: 0, striker: 0, lander: 0 }, queue: [], occupier: null, ...more });
+  ({ coord, role, level: 1, bulwark: 0, since: T0, guard: F.fleetSet({ escort: 0, striker: 0, lander: 0 }), queue: [], occupier: null, ...more });
 const raidOn = (s: F.FSave, coord: string, drone: number) => {
   s.incoming = { id: "x1", launchedAt: T0, arrivesAt: T0 + 8 * H, force: { drone, raider: 1 }, seed: 7, target: coord };
 };
@@ -65,7 +65,7 @@ describe("Realm", () => {
       if (!strike) { quiet++; expect(F.advance(s, at + 9 * H).colonies[p.coord]).toBeDefined(); continue; }
       struck++;
       expect(strike.at).toBeLessThan(s.fleets[0].claim!.until);
-      s.fleets[0].ships = { escort: 0, striker: 0, lander: 1 };
+      s.fleets[0].ships = F.fleetSet({ escort: 0, striker: 0, lander: 1 });
       strike.drones = 40;
       const after = F.advance(s, at + 9 * H);
       expect(after.colonies[p.coord]).toBeUndefined();

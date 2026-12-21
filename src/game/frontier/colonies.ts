@@ -8,6 +8,7 @@ import {
 import { mine } from "./breakthroughs";
 import type { Force } from "./combat";
 import type { FSave, Ships } from "./engine";
+import { WARDEN_TURRETS, onPath } from "./paths";
 import { planetAt, sector, systemName } from "./sector";
 
 export interface ColonyJob { id: string; work: ColonyWork; targetLevel: number; startedAt: number; finishesAt: number }
@@ -88,7 +89,7 @@ export function turretsAt(s: FSave, coord: string) {
   const c = s.colonies[coord];
   if (!c) return 0;
   const cover = activeColonies(s).filter((f) => f.role === "fortress" && f.coord !== coord && near(systemOf(f.coord), systemOf(coord)));
-  return 1 + 2 * c.bulwark + (c.role === "fortress" ? 3 * c.level : 0) + levels(cover) + (ownsSystem(s, 6) ? 2 : 0);
+  return 1 + 2 * c.bulwark + (c.role === "fortress" ? 3 * c.level : 0) + levels(cover) + (ownsSystem(s, 6) ? 2 : 0) + (onPath(s, "warden") ? WARDEN_TURRETS : 0);
 }
 
 export const isRole = (x: unknown): x is RoleId => ROLES.some((r) => r.id === x);

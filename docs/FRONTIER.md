@@ -41,6 +41,18 @@ Simulated with a bot at 1× and 4 visits a day (3 seeds, 28 days): 2 colonies on
 
 Simulated at 1× (6 seeds, 4 visits a day, rotating choices): 3–5 breakthroughs by day 11–15, all 8 by day 28, no slower growth than without them. Data no longer piles up as fast, but Metals still do after week three.
 
+## Commander path (Plan 4, step 2b)
+
+One choice per run, open after the first won landing or claim (`paths.ts`). No deadline.
+
+| Path | Always | Own ship | Action |
+|---|---|---|---|
+| Privateer | Fleets fly home in half the time | Corsair: very fast, carries 120 | Ransack: take all loot whatever the cargo room, Heat +4 (48 h) |
+| Warden | +2 turrets on every colony | Sentinel: slow, 26 hull | Call to Arms: double turrets at the target of the coming raid (48 h) |
+| Shade | Scans take half the time and Data | Phantom: a fleet of only Phantoms causes no call for help, alert or Heat | Turn a World: a calm Remnant planet joins after 8 h without a fight, or agents free an occupied colony (72 h) |
+
+Simulated at 1× (4 seeds, 28 days), compared with no path: Privateer brings home up to 3× the loot, Warden loses about half the ships, Shade gains 2–3 planets without a fight.
+
 ## Code
 
 - `src/game/frontier/` — pure engine (`engine.ts`), units and numbers (`config.ts`), colonies and supply (`colonies.ts`), sector generation (`sector.ts`), battles (`combat.ts`).
@@ -49,4 +61,4 @@ Simulated at 1× (6 seeds, 4 visits a day, rotating choices): 3–5 breakthrough
 
 ## Next (Plan 4)
 
-Step 2b: commander path. Step 2c: standing orders. Step 3: AI factions and an alliance. Then visuals, in a plan of their own. A final boss in The Bastion (Plan 3, 5.2) is "later".
+Step 2c: standing orders. Step 3: AI factions and an alliance. Then visuals, in a plan of their own. A final boss in The Bastion (Plan 3, 5.2) is "later".
