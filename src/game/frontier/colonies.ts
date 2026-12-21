@@ -25,6 +25,8 @@ export interface Colony {
   /** Set while the Remnant holds it: the force you must beat to free it. */
   occupier: Force | null;
   fellAt?: number;
+  /** The part of the guard that came on a standing order and leaves after the raid. */
+  loan?: Ships;
 }
 
 export const systemOf = (coord: string) => Number(coord.split(":")[1]);

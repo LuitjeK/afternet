@@ -53,6 +53,15 @@ One choice per run, open after the first won landing or claim (`paths.ts`). No d
 
 Simulated at 1× (4 seeds, 28 days), compared with no path: Privateer brings home up to 3× the loot, Warden loses about half the ships, Shade gains 2–3 planets without a fight.
 
+## Standing orders (Plan 4, step 2c)
+
+- **On landing**, per fleet at launch: any landing order, or claim with a role. If it isn't possible on arrival, the fleet waits for the player.
+- **Reinforcements** (all fleets): fly on, turn back when the extra drones are worth more than a third of the fleet's power, or always turn back. The player can still answer by hand.
+- **Raided colony**: send half the warships at home if they arrive before the raid. Survivors fly home afterwards.
+- **Warden**: Call to Arms as soon as a raid is seen.
+
+Everything is off by default, so older saves behave the same.
+
 ## Code
 
 - `src/game/frontier/` — pure engine (`engine.ts`), units and numbers (`config.ts`), colonies and supply (`colonies.ts`), sector generation (`sector.ts`), battles (`combat.ts`).
@@ -61,4 +70,4 @@ Simulated at 1× (4 seeds, 28 days), compared with no path: Privateer brings hom
 
 ## Next (Plan 4)
 
-Step 2c: standing orders. Step 3: AI factions and an alliance. Then visuals, in a plan of their own. A final boss in The Bastion (Plan 3, 5.2) is "later".
+Step 3: AI factions and an alliance. Then visuals, in a plan of their own. A final boss in The Bastion (Plan 3, 5.2) is "later".

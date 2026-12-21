@@ -35,3 +35,4 @@
 | 2026-12-21 | **Commander path** (Plan 4, 2.2): Privateer, Warden or Shade, once per run, each with a passive, its own ship and an action on a cooldown. Opens after the first win or claim | Three play styles instead of one. Choosing later means you know what suits you |
 | 2026-12-21 | Shade's agents cost only Data and can free occupied colonies | Otherwise the action is useless with 8 colonies, and Data needs a use late in a run |
 | 2026-12-21 | Frontier save v4: `path`, and ship counts for the three new types. Older saves get zeros | Running game carries over |
+| 2026-12-21 | **Standing orders** (Plan 4, 4.3): landing order per fleet at launch, plus rules for reinforcements, raided colonies and Call to Arms. All off by default. Save v5 adds `orders` | A few logins a day should be enough, without changing how the game plays for who doesn't use them |

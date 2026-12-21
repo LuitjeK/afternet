@@ -21,7 +21,7 @@ import {
 import { PATHS, RANSACK_HEAT, TURN_DATA, TURN_H, TURN_SCAN_H, onPath, pathDef, type PathId, type PathState } from "./paths";
 import { HOME_COORD, jumpsTo, planetAt, sector, type Owner, type PlanetDef } from "./sector";
 
-export const F_SAVE_VERSION = 4;
+export const F_SAVE_VERSION = 5;
 const H = 3_600_000;
 const DAY = 24 * H;
 
@@ -36,6 +36,16 @@ export interface Intel {
   activity?: { at: number; alert: number; reinforce: number };
 }
 export interface ScanJob { id: string; kind: ScanKind; coord: string; startedAt: number; finishesAt: number; seed: number }
+export interface LandingOrder { choice: LandingOption; role?: RoleId }
+/** Standing orders (4.3): what your fleets do while you are away. */
+export interface Orders {
+  /** Reinforcements ahead: fly on, turn back if they are strong, or always turn back. */
+  reinforce: "press" | "careful" | "retreat";
+  /** Send half the warships at home to a colony that is about to be raided. */
+  defend: boolean;
+  /** Warden: use Call to Arms as soon as a raid is seen. */
+  arms: boolean;
+}
 export interface Fleet {
   id: string; coord: string; ships: Ships; seed: number; launchedAt: number; arrivesAt: number;
   phase: "out" | "landed" | "holding" | "back" | "home";
@@ -48,6 +58,10 @@ export interface Fleet {
   landing?: LandingOption;
   cargo: Required<Cost>;
   /** Holding a planet to claim it: when the outpost stands, and the counterattack that may come first. */
+  /** What to do on landing, given along at launch. Without it the fleet waits for you. */
+  order?: LandingOrder;
+  /** Sent by a standing order to help a colony; flies home after the raid. */
+  helper?: boolean;
   claim?: { role: RoleId; until: number; strike?: { at: number; drones: number } };
 }
 export interface Raid { id: string; launchedAt: number; arrivesAt: number; force: Force; seed: number; /** a colony; empty = your base */ target?: string; /** Warden: turrets doubled for this fight */ rally?: boolean }
@@ -97,6 +111,8 @@ export interface FSave {
   // v4
   /** The commander path, once chosen. */
   path: PathState | null;
+  // v5
+  orders: Orders;
 }
 
 export class GameError extends Error {}
@@ -121,13 +137,15 @@ export function isFSave(x: unknown): x is FSave {
   return !!s && typeof s === "object" && s.mode === "frontier" && typeof s.alias === "string" && typeof s.seed === "number" && !!s.stock && !!s.ships;
 }
 
+const newOrders = (): Orders => ({ reinforce: "press", defend: false, arms: false });
+
 export function newFrontier(alias: string, homeName: string, now: number, seed = Math.floor(Math.random() * 2 ** 31)): FSave {
   const s: FSave = {
     version: F_SAVE_VERSION, mode: "frontier", alias, homeName: homeName || "Hearth I", createdAt: now, seed,
     stock: { ...F_START_STOCK }, stockAt: now, levels: { ...F_START_LEVELS }, tech: {}, queues: [], ships: { ...F_START_SHIPS },
     planets: {}, intel: {}, scans: [], fleets: [], heat: 0, heatAt: now, incoming: null, reports: [], unread: [], log: [], objectivesDone: [],
     stats: { scans: 0, defenceScans: 0, shipsBuilt: 0, wins: 0, losses: 0, plundered: 0, raidsSurvived: 0, raidsRepelled: 0, farthestWin: 0, shipsLost: 0 },
-    lastVisit: now, nextId: 1, colonies: {}, systemNames: {}, visit: null, lab: newLab(), path: null,
+    lastVisit: now, nextId: 1, colonies: {}, systemNames: {}, visit: null, lab: newLab(), path: null, orders: newOrders(),
   };
   log(s, "system", `${alias} took command at ${HOME_COORD}. The Remnant, the explorers who came before you, hold the rest of Sector 7. They have not noticed you yet.`, now);
   return s;
@@ -141,6 +159,7 @@ function migrate(s: FSave) {
   s.visit ??= null;
   s.lab ??= newLab();
   s.path ??= null;
+  s.orders ??= newOrders();
   s.ships = { ...noShips(), ...s.ships };
   for (const f of s.fleets) f.ships = { ...noShips(), ...f.ships };
   for (const c of Object.values(s.colonies)) c.guard = { ...noShips(), ...c.guard };
@@ -300,12 +319,47 @@ function addHeat(s: FSave, at: number, n: number) {
   s.heat = Math.max(0, s.heat - 3);
   const where = target ? `your colony ${planetAt(s.seed, target)?.name} (${target})` : s.homeName;
   log(s, "raid", `The Remnant is coming for ${where}: ${drones} drones and ${raiders} raiders, arriving in ${Math.round(eta)} h.`, at);
+  if (s.orders.arms && onPath(s, "warden") && at >= s.path!.readyAt) rally(s, at);
+  if (target && s.orders.defend) sendHelp(s, target, at);
 }
+
+/** The share of warships at home that a standing order sends to help. */
+const HELP_SHARE = 0.5;
+/** Reinforcements worth more than this share of the fleet make a careful fleet turn back. */
+export const CAREFUL_SHARE = 1 / 3;
+
+/** Standing order: half the warships fly to the colony, if they can be there before the raid. */
+function sendHelp(s: FSave, coord: string, at: number) {
+  const ships = noShips();
+  for (const k of SHIP_IDS) if (k !== "lander") ships[k] = Math.floor(s.ships[k] * HELP_SHARE);
+  const name = planetAt(s.seed, coord)!.name;
+  const fuel = fleetFuel(s, coord, ships), arrivesAt = at + fleetMinutes(s, coord, ships) * 60_000;
+  const why = shipCount(ships) === 0 ? "there are no warships at home" : arrivesAt >= s.incoming!.arrivesAt ? "they would be too late" : !canPay(s.stock, fuel) ? "there is no fuel" : null;
+  if (why) { log(s, "raid", `Standing order: no help for ${name}, because ${why}.`, at); return; }
+  s.stock = pay(s.stock, fuel);
+  for (const k of SHIP_IDS) s.ships[k] -= ships[k];
+  s.fleets.push({ id: uid(s, "f"), coord, ships, seed: 0, launchedAt: at, arrivesAt, phase: "out", cargo: noCargo(), helper: true });
+  log(s, "raid", `Standing order: ${shipCount(ships)} ships left to help ${name}.`, at);
+}
+
+/** Helpers fly home once the raid is over. */
+function releaseHelpers(s: FSave, c: Colony, at: number) {
+  const loan = c.loan;
+  c.loan = undefined;
+  if (!loan) return;
+  const back = noShips();
+  for (const k of SHIP_IDS) { back[k] = Math.min(c.guard[k], loan[k]); c.guard[k] -= back[k]; }
+  if (shipCount(back) > 0) flyBack(s, c.coord, back, at);
+}
+
+const flyBack = (s: FSave, coord: string, ships: Ships, at: number) =>
+  s.fleets.push({ id: uid(s, "f"), coord, ships, seed: 0, launchedAt: at, arrivesAt: at, phase: "back", backAt: at, returnsAt: at + fleetMinutes(s, coord, ships) * 60_000, cargo: noCargo() });
 
 /** Send a colony's guard back to base. */
 function retreat(s: FSave, c: Colony, at: number) {
-  s.fleets.push({ id: uid(s, "f"), coord: c.coord, ships: c.guard, seed: 0, launchedAt: at, arrivesAt: at, phase: "back", backAt: at, returnsAt: at + fleetMinutes(s, c.coord, c.guard) * 60_000, cargo: noCargo() });
+  flyBack(s, c.coord, c.guard, at);
   c.guard = noShips();
+  c.loan = undefined;
 }
 
 /** A raid on a colony: hold it, or see it occupied until you free it. Your base is never at risk of that. */
@@ -337,6 +391,7 @@ function resolveColonyRaid(s: FSave, r: Raid, coord: string) {
     c.queue = [];
     if (shipCount(c.guard) > 0) retreat(s, c, at);
   }
+  releaseHelpers(s, c, at);
   const title = fallen ? `${name} is occupied` : `${name} held`;
   const body = fallen
     ? `The Remnant broke through at ${coord} and took the planet. ${mine(s, "deep_bunkers") ? "Its levels are safe, but it" : "It lost one level and"} sends nothing home. Beat the ${c.occupier!.drone} drones and ${c.occupier!.turret} turrets there to get it back.`
@@ -459,6 +514,7 @@ function arriveColony(s: FSave, f: Fleet, c: Colony) {
     log(s, "colony", `${name} is yours again.`, at);
   } else log(s, "colony", `Your ships now guard ${name}.`, at);
   for (const k of SHIP_IDS) c.guard[k] += f.ships[k];
+  if (f.helper && s.incoming?.target === f.coord) { c.loan ??= noShips(); for (const k of SHIP_IDS) c.loan[k] += f.ships[k]; }
   f.phase = "home";
 }
 
@@ -500,6 +556,7 @@ function arrive(s: FSave, f: Fleet) {
     const body = total(defender) === 0 ? `Your fleet touched down on ${def.name} unopposed. Decide what to do there.` : `The defenders of ${def.name} are down. ${lostTxt}${boarded ? ` Your crews took over ${boarded} drone${boarded === 1 ? "" : "s"}: they fly as escorts now.` : ""} Your fleet is on the surface: decide what to do there.`;
     report(s, { at, kind: "battle", coord: f.coord, title: `Victory at ${f.coord}`, body, won: true, lost: gone, killed: res.defender.lost, rounds: res.rounds });
     if (total(defender) > 0) log(s, "battle", `Victory at ${f.coord} (${def.name}). ${lostTxt}`, at);
+    if (f.order) followOrder(s, f, at);
   } else {
     if (def.owner === "remnant") s.stats.losses++;
     const left = shipCount(f.ships);
@@ -757,6 +814,8 @@ function nextEvent(s: FSave): Ev | null {
       if (f.reinforce && !f.reinforce.seen) evs.push({ at: f.reinforce.noticeAt, run: () => {
         f.reinforce!.seen = true;
         log(s, "battle", `${f.reinforce!.drones} Remnant drones are on their way to reinforce ${f.coord}. They will be there before your fleet lands.`, f.reinforce!.noticeAt);
+        const strong = power({ drone: f.reinforce!.drones }) > CAREFUL_SHARE * power(f.ships);
+        if (s.orders.reinforce === "retreat" || (s.orders.reinforce === "careful" && strong)) turnBack(s, f, f.reinforce!.noticeAt, "Standing order: ");
       } });
       else evs.push({ at: f.arrivesAt, run: () => arrive(s, f) });
     }
@@ -923,9 +982,10 @@ export function scan(save: FSave, kind: ScanKind, coord: string, now: number, se
   return s;
 }
 
-export function launch(save: FSave, coord: string, ships: Partial<Ships>, now: number, seed = Math.floor(Math.random() * 2 ** 31)): FSave {
+export function launch(save: FSave, coord: string, ships: Partial<Ships>, now: number, seed = Math.floor(Math.random() * 2 ** 31), order?: LandingOrder): FSave {
   const s = advance(save, now);
   const def = planetAt(s.seed, coord);
+  if (order?.choice === "claim" && !isRole(order.role)) throw new GameError("Pick a role for the planet.");
   if (!def || def.owner === "home") throw new GameError("Pick another planet.");
   const send = { ...noShips(), ...Object.fromEntries(SHIP_IDS.map((k) => [k, Math.max(0, Math.floor(ships[k] ?? 0))])) } as Ships;
   if (shipCount(send) === 0) throw new GameError("Pick at least one ship.");
@@ -936,7 +996,7 @@ export function launch(save: FSave, coord: string, ships: Partial<Ships>, now: n
   s.stock = pay(s.stock, fuel);
   for (const k of SHIP_IDS) s.ships[k] -= send[k];
   const minutes = fleetMinutes(s, coord, send);
-  const f: Fleet = { id: uid(s, "f"), coord, ships: send, seed, launchedAt: now, arrivesAt: now + minutes * 60_000, phase: "out", cargo: noCargo() };
+  const f: Fleet = { id: uid(s, "f"), coord, ships: send, seed, launchedAt: now, arrivesAt: now + minutes * 60_000, phase: "out", cargo: noCargo(), order: s.colonies[coord] ? undefined : order };
   if (!s.colonies[coord] && !unseen(send) && rand(seed ^ 0x1b873593) < reinforceChance(s, coord, now)) {
     const g = garrisonNow(s, coord, now);
     f.reinforce = { noticeAt: now + Math.round(minutes * 0.5) * 60_000, drones: 1 + Math.ceil(Math.max(2, g.drones) * (0.4 + 0.4 * rand(seed + 77))) + (theirs(s, "long_tanks") ? 3 : 0), seen: false };
@@ -962,11 +1022,21 @@ export function recall(save: FSave, id: string, now: number): FSave {
     return s;
   }
   if (f.phase !== "out") throw new GameError("Only fleets on their way out can turn back.");
+  turnBack(s, f, now);
+  return s;
+}
+
+function turnBack(s: FSave, f: Fleet, at: number, by = "") {
   if (f.reinforce) f.reinforce.answer = "retreat";
   f.phase = "back";
-  f.backAt = now;
-  f.returnsAt = now + (now - f.launchedAt);
-  log(s, "system", `Fleet to ${f.coord} turned back.`, now);
+  f.backAt = at;
+  f.returnsAt = at + (at - f.launchedAt);
+  log(s, "system", `${by}${by ? "fleet" : "Fleet"} to ${f.coord} turned back.`, at);
+}
+
+export function setOrders(save: FSave, orders: Partial<Orders>, now: number): FSave {
+  const s = advance(save, now);
+  s.orders = { ...s.orders, ...orders };
   return s;
 }
 
@@ -996,22 +1066,36 @@ export function chooseLanding(save: FSave, id: string, choice: LandingOption, no
   const opt = landingOptions(s, f, now).find((o) => o.id === choice);
   if (!opt) throw new GameError("Unknown order.");
   if (!opt.ok) throw new GameError(opt.why ?? "Not possible.");
+  if (choice === "claim" && !isRole(role)) throw new GameError("Pick a role for the planet.");
+  carryOut(s, f, choice, now, role);
+  checkObjectives(s, now);
+  return s;
+}
+
+/** The order given at launch. If it isn't possible, the fleet waits for you as usual. */
+function followOrder(s: FSave, f: Fleet, at: number) {
+  const { choice, role } = f.order!;
+  f.order = undefined;
+  const opt = landingOptions(s, f, at).find((o) => o.id === choice);
+  if (opt?.ok) carryOut(s, f, choice, at, role);
+  else log(s, "system", `Your fleet on ${f.coord} couldn't follow its order and waits. ${opt?.why ?? ""}`.trim(), at);
+}
+
+/** Carry out a landing order that was checked. */
+function carryOut(s: FSave, f: Fleet, choice: LandingOption, now: number, role?: RoleId) {
   if (choice === "claim") {
-    if (!isRole(role)) throw new GameError("Pick a role for the planet.");
     const hold = holdHours(s, f.coord) * H;
     s.stock = pay(s.stock, nextClaimCost(s));
     const strikes = rand(f.seed ^ 0x51ed270b) < strikeChance(s, f.coord, now);
     f.phase = "holding";
     f.landing = "claim";
     f.landedAt = now;
-    f.claim = { role, until: now + hold };
+    f.claim = { role: role!, until: now + hold };
     if (strikes) f.claim.strike = { at: now + hold * 0.6, drones: 2 + Math.ceil(planetAt(s.seed, f.coord)!.drones * (0.4 + 0.4 * rand(f.seed + 5))) };
     log(s, "colony", `Your fleet holds ${f.coord} while the outpost goes up.`, now);
-    return s;
+    return;
   }
   land(s, f, choice, now);
-  checkObjectives(s, now);
-  return s;
 }
 
 // ---------- commander path (2.2) ----------
@@ -1040,10 +1124,13 @@ export function callToArms(save: FSave, now: number): FSave {
   const s = advance(save, now);
   needReady(s, "warden", now);
   if (!s.incoming) throw new GameError("No raid is on its way.");
-  s.incoming.rally = true;
-  s.path!.readyAt = now + pathDef("warden").cooldownH * H;
-  log(s, "raid", "Call to Arms: every gun at the target is manned twice over.", now);
+  rally(s, now);
   return s;
+}
+function rally(s: FSave, at: number) {
+  s.incoming!.rally = true;
+  s.path!.readyAt = at + pathDef("warden").cooldownH * H;
+  log(s, "raid", "Call to Arms: every gun at the target is manned twice over.", at);
 }
 
 /** Shade: what it costs to turn a planet, and why it may not be possible. */
