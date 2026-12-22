@@ -2,7 +2,7 @@
 // another, the third goes back in the pool. Every breakthrough has an effect for whoever holds it.
 // Rules are checked with `mine` and `theirs` where they apply in engine.ts, colonies.ts and combat.ts.
 
-import { rand } from "../missions";
+import { rand } from "../rand";
 import type { Cost } from "../config";
 import type { FSave } from "./engine";
 

@@ -2,7 +2,7 @@
 // Letting an offer pass costs nothing. A promise you break is remembered.
 
 import type { Cost, Stock } from "../config";
-import { rand } from "../missions";
+import { rand } from "../rand";
 import { UNITS, type ShipId } from "./config";
 import type { FSave } from "./engine";
 import { FACTIONS, factionDef, isBetrayed, openPlanets, shiftTrust, type FactionId } from "./factions";

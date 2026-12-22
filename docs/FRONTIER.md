@@ -1,6 +1,6 @@
 # Frontier
 
-A second singleplayer run, next to First Contact, built from Kevin's picks in Plan 3 (A, 1.1–1.3, 2.1–2.2, 3.1–3.3, 4.1–4.3).
+The game. It grew from Kevin's picks in Plans 3, 4 and 5.
 Goal: the tension of scanning a target, sending ships you might lose, and seeing an attack coming at you.
 
 ## Loop
@@ -103,9 +103,15 @@ Three peoples answer after your first win or claim. Everything is rule-based and
 ## Code
 
 - `src/game/frontier/` — pure engine (`engine.ts`), units and numbers (`config.ts`), colonies and supply (`colonies.ts`), factions (`factions.ts`, `promises.ts`, `joint.ts`, `diplomacy.ts`), sector generation (`sector.ts`), battles (`combat.ts`).
-- `src/components/frontier/` — its own shell and screens. Storage keys `afternet.frontier.v1`, `afternet.frontier.clock.v1`, `afternet.mode.v1`.
-- Production buildings and the economy (`economy.ts`, `hourlyRates`) are shared with First Contact.
+- `src/components/frontier/` — its own shell and screens. Storage keys `afternet.frontier.v1`, `afternet.frontier.clock.v1`.
+- Production buildings and the economy (`economy.ts`, `hourlyRates`) live outside the folder because they know nothing about the sector.
 
-## Next (Plan 4)
+## Screens (Plan 5, 7.1–7.3)
 
-Step 3 is complete. Next: visuals, in a plan of their own. A final boss in The Bastion (Plan 3, 5.2) is "later".
+- Desktop: a menu at the left with every screen. Phone (under 900px): five tabs, Command, Realm (Base and Colonies), Map (Map and Fleet), Research and Factions. Reports and Profile are icons in the top bar; test speed is in Profile.
+- A planet opens as a panel over the current screen (`planet.tsx`), from below on a phone and at the side on a desktop. Setting `target` is all it takes to open it.
+- `Panel` takes a `fold` key: on a phone it can be closed and stays that way.
+
+## Next
+
+Plan 5: a season of 28 days with races, requirements, a living sector and a real ending.

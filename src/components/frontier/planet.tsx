@@ -1,0 +1,175 @@
+"use client";
+
+// One planet, as a panel over whatever you were looking at: from below on a phone, at the side on a desktop (Plan 5, 7.1).
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import * as F from "@/game/frontier/engine";
+import { MAX_ALERT, ROLES, SCANS, roleDef, type RoleId, type ShipId } from "@/game/frontier/config";
+import { turretsAt } from "@/game/frontier/colonies";
+import { FACTIONS, factionDef, isFriendly, type FactionId } from "@/game/frontier/factions";
+import { JOINT_EVERY_H, JOINT_TRAIT, cutOf, jointBlocked, partnerShips } from "@/game/frontier/joint";
+import { PlanetArt } from "../art";
+import { IconClose } from "../icons";
+import { RewardLine, ago, duration, range, usePhone } from "../ui";
+import { ForceLine, ORDER_LABEL, ShipPicker } from "./parts";
+import { TurnWorld } from "./path";
+import { useFrontier } from "./state";
+
+function Sheet({ title, coord, meta, onClose, children }: { title: ReactNode; coord: string; meta?: ReactNode; onClose: () => void; children: ReactNode }) {
+  const phone = usePhone();
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const from = document.activeElement as HTMLElement | null;
+    box.current?.focus({ preventScroll: true });
+    return () => from?.focus?.({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [onClose]);
+  // On a phone the page behind it stays put.
+  useEffect(() => {
+    if (!phone) return;
+    document.documentElement.classList.add("held");
+    return () => document.documentElement.classList.remove("held");
+  }, [phone]);
+  return (
+    <>
+      {phone && <div className="sheet-backdrop" onClick={onClose} />}
+      <section ref={box} className="planet-sheet" role="dialog" aria-modal={phone} aria-label={`Planet ${coord}`} tabIndex={-1}>
+        <header className="sheet-h">
+          <h2>{title} <span className="muted mono">{coord}</span></h2>
+          {meta && <span className="mono muted">{meta}</span>}
+          <button className="icon-btn" aria-label="Close" onClick={onClose}><IconClose /></button>
+        </header>
+        <div className="sheet-body">{children}</div>
+      </section>
+    </>
+  );
+}
+
+/** The order a fleet takes along at launch (4.3). */
+function OrderPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const g = useFrontier();
+  const plain = (["plunder", "ransack", "salvage", "archives", "sabotage", "leave"] as F.LandingOption[]).filter((c) => c !== "ransack" || g.save.path?.id === "privateer");
+  return (
+    <label className="order-pick">On landing
+      <select className="field" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Wait for my orders</option>
+        {plain.map((c) => <option key={c} value={c}>{ORDER_LABEL[c]}</option>)}
+        {ROLES.map((r) => <option key={r.id} value={`claim:${r.id}`}>Claim as {r.name.toLowerCase()}</option>)}
+      </select>
+    </label>
+  );
+}
+const parseOrder = (v: string): F.LandingOrder | undefined => {
+  if (!v) return undefined;
+  const [choice, role] = v.split(":");
+  return { choice: choice as F.LandingOption, role: role as RoleId | undefined };
+};
+
+function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) {
+  const g = useFrontier();
+  const s = g.save;
+  const p = F.planets(s).find((x) => x.coord === coord)!;
+  const [send, setSend] = useState<Record<ShipId, number>>(F.fleetSet({}));
+  const [order, setOrder] = useState("");
+  const owner = p.intel.surface?.owner ?? (p.system === 1 ? "wild" : null);
+  const mins = F.fleetMinutes(s, coord, send, g.tech);
+  const fuel = F.fleetFuel(s, coord, send);
+  const c = p.colony;
+  const busy = p.fleet && p.fleet.phase !== "back";
+  const theirLo = c?.occupier ? F.power(c.occupier) : p.defence ? F.power({ drone: p.defence.drones[0], turret: p.defence.turrets[0] }) : null;
+  const theirHi = c?.occupier ? theirLo : p.defence ? F.power({ drone: p.defence.drones[1], turret: p.defence.turrets[1] }) : null;
+  const [wish, setWish] = useState<FactionId | "">("");
+  const partner = wish && !c && !jointBlocked(s, wish, g.now) ? wish : "";
+  const along = partner ? partnerShips(s, partner, send) : null;
+  const mine = F.power(send) + (along ? F.power(along) : 0);
+  if (p.faction) {
+    const f = factionDef(p.faction);
+    return (
+      <Sheet title={p.name} coord={p.coord} meta={f.name} onClose={onDone}>
+        <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+          <PlanetArt kind={p.kind} id={p.coord} size={72} />
+          <div style={{ fontSize: 13 }}>
+            <p style={{ margin: "0 0 10px" }}>{f.who} {isFriendly(s, f.id) ? "They are your friends: your supply lines may pass, and this planet counts when you complete the system." : "Win their trust and your supply lines may pass through here."}</p>
+            <button className="btn sm" onClick={() => g.setView("factions")}>Talk to them</button>
+          </div>
+        </div>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet title={p.name} coord={p.coord} meta={c ? (c.occupier ? "occupied" : "yours") : owner === "wild" ? "unclaimed" : owner ?? "unknown"} onClose={onDone}>
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <PlanetArt kind={p.kind} id={p.coord} size={72} hidden={!p.intel.surface && !p.colony && !p.faction && p.system !== 1} />
+        {c ? <dl className="kv" style={{ flex: "1 1 240px" }}>
+          <dt>Role</dt><dd>{roleDef(c.role).name} {c.level}</dd>
+          {c.occupier ? <><dt>Occupiers</dt><dd className="gold"><ForceLine force={c.occupier} /></dd></> : <><dt>Turrets</dt><dd>{turretsAt(s, coord)}</dd><dt>Guard</dt><dd><ForceLine force={c.guard} /></dd></>}
+        </dl> : <dl className="kv" style={{ flex: "1 1 240px" }}>
+          <dt>Kind</dt><dd>{p.kind}</dd>
+          <dt>Distance</dt><dd>{p.system - 1}</dd>
+          <dt>Owner</dt><dd>{owner === "remnant" ? <span className="gold">Remnant</span> : owner === "wild" ? "unclaimed" : "? (surface scan)"}</dd>
+          <dt>Defences</dt><dd>{p.defence ? <>{range(p.defence.drones)} drones · {range(p.defence.turrets)} turrets{!p.defence.exact && <span className="muted"> (estimate)</span>}</> : owner === "wild" ? "none" : "?"}</dd>
+          {p.defence && <><dt>Seen</dt><dd className="muted">{ago(g.now - p.defence.at)}</dd></>}
+          <dt>Loot</dt><dd>{p.intel.surface ? <RewardLine reward={p.intel.surface.loot} /> : "?"}</dd>
+          <dt>Alert</dt><dd>{p.intel.activity ? <>{p.intel.activity.alert}/{MAX_ALERT} · {Math.round(p.intel.activity.reinforce * 100)}% calls for help <span className="muted">({ago(g.now - p.intel.activity.at)})</span></> : "?"}</dd>
+        </dl>}
+      </div>
+
+      {!c && <><h3 className="sub-h">Scan</h3>
+      <div className="scan-grid">
+        {SCANS.map((k) => {
+          const cost = F.scanCost(s, k.id, coord);
+          const running = p.scanning.includes(k.id);
+          return (
+            <div key={k.id} className="scan-opt">
+              <b>{k.name}</b>
+              <span className="muted">{k.blurb}</span>
+              <span className="mono" style={{ fontSize: 11 }}>{F.scanMinutes(s, k.id, coord, g.levels)} min · {cost.data} Data · {Math.round(F.noticeChance(s, k.id, coord) * 100)}% they notice</span>
+              <button className="btn sm" disabled={running || !g.canAfford(cost)} onClick={() => g.run((sv, t) => F.scan(sv, k.id, coord, t), `${k.name} started.`)}>{running ? "Scanning…" : "Scan"}</button>
+            </div>
+          );
+        })}
+      </div></>}
+
+      <TurnWorld coord={coord} />
+
+      <h3 className="sub-h">{c ? (c.occupier ? "Free this planet" : "Send ships to stand guard") : "Send a fleet"}</h3>
+      {busy ? <p className="muted" style={{ fontSize: 13 }}>A fleet is already there or on its way.</p> : F.shipCount(s.ships) === 0 ? <p className="muted" style={{ fontSize: 13 }}>No ships at home. Build some at the Shipyard.</p> : (
+        <>
+          <ShipPicker value={send} onChange={setSend} max={s.ships} />
+          <dl className="kv" style={{ margin: "10px 0" }}>
+            <dt>Travel</dt><dd>{duration(mins * 60_000)} each way</dd>
+            <dt>Fuel</dt><dd>{fuel.minerals} Minerals</dd>
+            <dt>{along ? "Power together" : "Your power"}</dt><dd className="teal">{mine}</dd>
+            {(!c || c.occupier) && <><dt>Their power</dt><dd>{theirLo === null ? (owner === "wild" ? "0" : "unknown") : theirLo === theirHi ? theirLo : `${theirLo}–${theirHi}`}{p.defence && !p.defence.exact ? " (estimate)" : ""}</dd></>}
+            {!c && <><dt>Cargo</dt><dd>{F.cargoRoom(s, send)}</dd></>}
+          </dl>
+          {!c && send.lander === 0 && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.cargoRoom(s, send) > 0 ? "No landers: you can win and plunder, but not claim the planet." : "No landers: you can win the fight, but not claim or plunder the planet."}</p>}
+          {!c && s.factions && (
+            <label className="order-pick">Attack together
+              <select className="field" value={partner} onChange={(e) => setWish(e.target.value as FactionId | "")}>
+                <option value="">On my own</option>
+                {FACTIONS.map((f) => { const why = jointBlocked(s, f.id, g.now); return <option key={f.id} value={f.id} disabled={!!why}>{f.name}{why ? ` (${why})` : ""}</option>; })}
+              </select>
+            </label>
+          )}
+          {partner && along && <p className="muted" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.shipCount(along) ? <>They bring <ForceLine force={along} /> and take {Math.round(cutOf(partner, send, along) * 100)}% of the loot.</> : "Pick your ships: the more you send, the more they bring."} {JOINT_TRAIT[partner]} Once every {JOINT_EVERY_H} h.</p>}
+          {!c && <OrderPicker value={order} onChange={setOrder} />}
+          <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : parseOrder(order), partner || undefined), `Fleet launched to ${coord}.`)) onDone(); }}>Launch to {coord}</button>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+/** The planet you picked, on any screen. */
+export function PlanetSheet() {
+  const g = useFrontier();
+  const { setTarget } = g;
+  const known = g.target && F.planets(g.save).some((p) => p.coord === g.target && p.owner !== "home");
+  if (!known) return null;
+  return <PlanetDetail key={g.target} coord={g.target!} onDone={() => setTarget(null)} />;
+}

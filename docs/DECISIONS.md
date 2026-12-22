@@ -44,3 +44,5 @@
 | 2026-12-22 | **Promises** (Plan 4, 3.3): only a promise you gave can be broken, ignoring a request is free | Being away for a day must not cost trust. The risk is one you choose |
 | 2026-12-22 | What factions ask for in goods grows with the square of your extractor level | A use for the Metals that pile up late in a run. Save v8 adds `asks`, and `kept` and `broken` per faction |
 | 2026-12-22 | **Joint attacks** (Plan 4, 3.4): a partner is a second set of ships on one fleet, sized by what you send | Losses, loot and arrival stay one calculation, sending one ship brings no free army, and another player can take the partner's place later |
+| 2026-12-22 | **First Contact is removed** (Plan 5, Kevin): one game, made complete, instead of two side by side | He had different games on his phone and desktop. Its old save is cleared from the browser; its plans are in `docs/archive` |
+| 2026-12-22 | Phone gets five tabs and two paired screens instead of a "More" page; planets open in a panel over any screen (Plan 5, 7.1–7.3) | Research and Factions were hidden, and picking a planet threw you to the top of a long page |

@@ -1,32 +1,28 @@
 "use client";
 
-// Frontier screens: Command (what needs you now), Base, Research, Sector (scan and attack),
-// Fleet, Reports, Profile. They read the save directly and act through the pure engine.
+// The screens: Command (what needs you now), Base, Sector, Fleet, Reports, Profile. They read the save directly and act through the pure engine.
 
 import { Fragment, useEffect, useState } from "react";
 import { maxLevel, productionAt } from "@/game/config";
 import * as F from "@/game/frontier/engine";
-import { ECON_BUILDINGS, FRONTIER_BUILDINGS, FRONTIER_TECHS, MAX_ALERT, MAX_HEAT, MAX_SHIP_BATCH, ROLES, SCANS, COMMON_SHIPS, SHIP_IDS, SYSTEM_COUNT, UNITS, baseCost, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
-import { nameOfSystem, turretsAt } from "@/game/frontier/colonies";
+import { ECON_BUILDINGS, FRONTIER_BUILDINGS, FRONTIER_TECHS, MAX_HEAT, MAX_SHIP_BATCH, SCANS, COMMON_SHIPS, SHIP_IDS, SYSTEM_COUNT, UNITS, baseCost, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
+import { nameOfSystem } from "@/game/frontier/colonies";
 import { HOME_COORD, planetAt, systemName } from "@/game/frontier/sector";
 import { exportCode, importFrontierCode, badCodeMessage, readClipboard, wipeFrontier } from "@/game/storage";
 import { PlanetArt } from "../art";
-import { CostLine, Countdown, PageHead, Panel, Progress, RewardLine, duration, fmt, when } from "../ui";
-import { useFrontier, type FView } from "./state";
-import { switchRun } from "./FShell";
+import { CostLine, Countdown, PageHead, Panel, Progress, RewardLine, duration, fmt, range, when } from "../ui";
+import { useFrontier } from "./state";
 import { ExchangePanel, OfferCard } from "./lab";
-import { FACTIONS, factionDef, isFriendly, type FactionId } from "@/game/frontier/factions";
-import { JOINT_EVERY_H, JOINT_TRAIT, allShips, cutOf, jointBlocked, partnerName, partnerShips } from "@/game/frontier/joint";
+import { factionDef } from "@/game/frontier/factions";
+import { allShips, partnerName } from "@/game/frontier/joint";
 import { Promises } from "./factions";
-import { CallToArms, PathCard, TurnWorld } from "./path";
-import { ForceLine } from "./parts";
+import { CallToArms, PathCard } from "./path";
+import { ForceLine, ShipPicker, orderText } from "./parts";
 import { RolePicker } from "./realm";
 import * as I from "../icons";
 
 const H = 3_600_000;
 
-const ago = (ms: number) => (ms < 60_000 ? "just now" : `${duration(ms)} ago`);
-const range = ([lo, hi]: [number, number]) => (lo === hi ? `${lo}` : `${lo}–${hi}`);
 
 // ---------- shared panels ----------
 
@@ -34,7 +30,7 @@ function HeatMeter() {
   const g = useFrontier();
   const heat = F.heatNow(g.save, g.now);
   return (
-    <Panel title="Remnant heat" meta={`${heat.toFixed(1)} / ${MAX_HEAT}`}>
+    <Panel fold="heat" open title="Remnant heat" meta={`${heat.toFixed(1)} / ${MAX_HEAT}`}>
       <div className="heat">
         <i style={{ width: `${(heat / MAX_HEAT) * 100}%` }} />
         <b style={{ left: `${(F.heatLimit(g.save) / MAX_HEAT) * 100}%` }} title="They attack from here" />
@@ -68,7 +64,7 @@ function Incoming() {
         {r.target ? "If they break through, they occupy the planet until you free it. Send ships to stand guard, or raise its Bulwark in time." : <>Surviving raiders take up to {Math.round(F.raidShare(g.save) * 100)}% of each stockpile. Buildings are never harmed. {away.length > 0 ? `${away.length} fleet${away.length === 1 ? " is" : "s are"} away: recall them on the Fleet screen to help defend.` : "Build escorts, Gun Platforms or a Shield Generator before they arrive."}</>}
       </p>
       <CallToArms />
-      {r.target && <button className="btn primary" style={{ marginTop: 10 }} onClick={() => { g.setTarget(r.target!); g.setView("sector"); }}>Send guards to {place}</button>}
+      {r.target && <button className="btn primary" style={{ marginTop: 10 }} onClick={() => g.setTarget(r.target!)}>Send guards to {place}</button>}
     </Panel>
   );
 }
@@ -142,35 +138,12 @@ function Decisions() {
   );
 }
 
-const ORDER_LABEL: Record<F.LandingOption, string> = { claim: "Claim it", plunder: "Plunder", ransack: "Ransack", salvage: "Salvage the wrecks", archives: "Copy their archives", sabotage: "Sabotage their relay", leave: "Leave quietly" };
-const orderText = (o: F.LandingOrder) => (o.choice === "claim" && o.role ? `claim as ${roleDef(o.role).name.toLowerCase()}` : ORDER_LABEL[o.choice].toLowerCase());
-
-/** The order a fleet takes along at launch (4.3). */
-function OrderPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const g = useFrontier();
-  const plain = (["plunder", "ransack", "salvage", "archives", "sabotage", "leave"] as F.LandingOption[]).filter((c) => c !== "ransack" || g.save.path?.id === "privateer");
-  return (
-    <label className="order-pick">On landing
-      <select className="field" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">Wait for my orders</option>
-        {plain.map((c) => <option key={c} value={c}>{ORDER_LABEL[c]}</option>)}
-        {ROLES.map((r) => <option key={r.id} value={`claim:${r.id}`}>Claim as {r.name.toLowerCase()}</option>)}
-      </select>
-    </label>
-  );
-}
-const parseOrder = (v: string): F.LandingOrder | undefined => {
-  if (!v) return undefined;
-  const [choice, role] = v.split(":");
-  return { choice: choice as F.LandingOption, role: role as RoleId | undefined };
-};
-
 function StandingOrders() {
   const g = useFrontier();
   const o = g.save.orders;
   const set = (x: Partial<F.Orders>) => g.run((s, t) => F.setOrders(s, x, t), "Standing orders changed.");
   return (
-    <Panel title="Standing orders" meta="while you are away" className="span2">
+    <Panel fold="orders" title="Standing orders" meta="while away" className="span2">
       <div className="orders">
         <label>When reinforcements head for a fleet&apos;s target
           <select className="field" value={o.reinforce} onChange={(e) => set({ reinforce: e.target.value as F.Orders["reinforce"] })}>
@@ -243,7 +216,7 @@ function Objectives() {
   const g = useFrontier();
   const open = F.F_OBJECTIVES.filter((o) => !g.save.objectivesDone.includes(o.id));
   return (
-    <Panel title="Objectives" meta={`${g.save.objectivesDone.length}/${F.F_OBJECTIVES.length}`}>
+    <Panel fold="objectives" open title="Objectives" meta={`${g.save.objectivesDone.length}/${F.F_OBJECTIVES.length}`}>
       {open.length === 0 && <div className="empty">Sector 7 has nothing left to prove to you. The heart of the Bastion comes in a later update.</div>}
       <div className="rows">
         {open.slice(0, 4).map((o, i) => (
@@ -276,7 +249,7 @@ export function CommandScreen() {
         {s.path && <PathCard />}
         <Panel title="Running" className="span2"><Running /></Panel>
         <Objectives />
-        <Panel title="Log" className="span2">
+        <Panel fold="log" title="Log" className="span2">
           <div className="rows">
             {s.log.slice(0, 8).map((l) => (
               <div key={l.id} className="row" style={{ alignItems: "flex-start", fontSize: 13 }}>
@@ -293,24 +266,6 @@ export function CommandScreen() {
 }
 
 // ---------- Base ----------
-
-function ShipPicker({ value, onChange, max }: { value: Record<ShipId, number>; onChange: (v: Record<ShipId, number>) => void; max: Record<ShipId, number> }) {
-  return (
-    <div className="ship-picker">
-      {SHIP_IDS.filter((k) => COMMON_SHIPS.includes(k) || max[k] > 0).map((k) => (
-        <label key={k}>
-          <span>{UNITS[k].name} <span className="muted">/ {max[k]}</span></span>
-          <span className="stepper">
-            <button type="button" className="btn sm" aria-label={`Fewer ${k}s`} onClick={() => onChange({ ...value, [k]: Math.max(0, value[k] - 1) })}><I.IconMinus /></button>
-            <input className="field mono" inputMode="numeric" value={value[k]} onChange={(e) => onChange({ ...value, [k]: Math.max(0, Math.min(max[k], Number(e.target.value.replace(/\D/g, "")) || 0)) })} aria-label={`${k}s`} />
-            <button type="button" className="btn sm" aria-label={`More ${k}s`} onClick={() => onChange({ ...value, [k]: Math.min(max[k], value[k] + 1) })}><I.IconPlus /></button>
-            <button type="button" className="btn sm" onClick={() => onChange({ ...value, [k]: max[k] })}>all</button>
-          </span>
-        </label>
-      ))}
-    </div>
-  );
-}
 
 /** Orders that run one after the other: the first with its progress, the rest waiting. */
 function QueueLines({ jobs }: { jobs: { id: string; label: string; start: number; end: number }[] }) {
@@ -375,7 +330,7 @@ export function BaseScreen() {
       <PageHead path={`base/${HOME_COORD}`} title={s.homeName} sub="The heart of your realm. The Remnant can rob it, but never take it." />
       <div className="grid g3" style={{ marginBottom: 16 }}>
         <Shipyard />
-        <Panel title="Home defence">
+        <Panel fold="defence" title="Home defence" meta={`power ${F.power(home)}`}>
           <dl className="kv">
             <dt>Ships at home</dt><dd><ForceLine force={s.ships} /></dd>
             <dt>Turrets</dt><dd>{home.turret ?? 0}</dd>
@@ -401,8 +356,8 @@ export function BaseScreen() {
           const maxed = target > maxLevel(def as never);
           const effect = def.produces ? `${productionAt(def as never, lvl)} → ${productionAt(def as never, target)} ${def.produces.resource}/h` : def.effect;
           return (
-            <Panel key={def.id} title={def.name} meta={`level ${lvl}`}>
-              <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>{def.blurb}</p>
+            <Panel key={def.id} className="building" title={def.name} meta={`level ${lvl}`}>
+              <p className="muted blurb">{def.blurb}</p>
               {effect && <div className="mono" style={{ fontSize: 12, marginBottom: 8 }}>{effect}</div>}
               {waiting > 0 && <div className="teal" style={{ fontSize: 13, marginBottom: 6 }}>{waiting} level{waiting === 1 ? "" : "s"} queued</div>}
               {maxed ? <div className="muted mono" style={{ fontSize: 12 }}>maximum level</div> : (
@@ -422,118 +377,20 @@ export function BaseScreen() {
 
 // ---------- Sector ----------
 
-function PlanetDetail({ coord }: { coord: string }) {
-  const g = useFrontier();
-  const s = g.save;
-  const p = F.planets(s).find((x) => x.coord === coord)!;
-  const [send, setSend] = useState<Record<ShipId, number>>(F.fleetSet({}));
-  const [order, setOrder] = useState("");
-  const owner = p.intel.surface?.owner ?? (p.system === 1 ? "wild" : null);
-  const mins = F.fleetMinutes(s, coord, send, g.tech);
-  const fuel = F.fleetFuel(s, coord, send);
-  const c = p.colony;
-  const busy = p.fleet && p.fleet.phase !== "back";
-  const theirLo = c?.occupier ? F.power(c.occupier) : p.defence ? F.power({ drone: p.defence.drones[0], turret: p.defence.turrets[0] }) : null;
-  const theirHi = c?.occupier ? theirLo : p.defence ? F.power({ drone: p.defence.drones[1], turret: p.defence.turrets[1] }) : null;
-  const [wish, setWish] = useState<FactionId | "">("");
-  const partner = wish && !c && !jointBlocked(s, wish, g.now) ? wish : "";
-  const along = partner ? partnerShips(s, partner, send) : null;
-  const mine = F.power(send) + (along ? F.power(along) : 0);
-  if (p.faction) {
-    const f = factionDef(p.faction);
-    return (
-      <Panel title={<>{p.name} <span className="muted mono" style={{ fontSize: 12 }}>{p.coord}</span></>} meta={f.name} className="span2 planet-detail">
-        <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
-          <PlanetArt kind={p.kind} id={p.coord} size={84} />
-          <div style={{ fontSize: 13 }}>
-            <p style={{ margin: "0 0 10px" }}>{f.who} {isFriendly(s, f.id) ? "They are your friends: your supply lines may pass, and this planet counts when you complete the system." : "Win their trust and your supply lines may pass through here."}</p>
-            <button className="btn sm" onClick={() => g.setView("factions")}>Talk to them</button>
-          </div>
-        </div>
-      </Panel>
-    );
-  }
-  return (
-    <Panel title={<>{p.name} <span className="muted mono" style={{ fontSize: 12 }}>{p.coord}</span></>} meta={c ? (c.occupier ? "occupied" : "yours") : owner ?? "unknown"} className="span2 planet-detail">
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <PlanetArt kind={p.kind} id={p.coord} size={84} hidden={!p.intel.surface && !p.colony && !p.faction && p.system !== 1} />
-        {c ? <dl className="kv" style={{ flex: "1 1 240px" }}>
-          <dt>Role</dt><dd>{roleDef(c.role).name} {c.level}</dd>
-          {c.occupier ? <><dt>Occupiers</dt><dd className="gold"><ForceLine force={c.occupier} /></dd></> : <><dt>Turrets</dt><dd>{turretsAt(s, coord)}</dd><dt>Guard</dt><dd><ForceLine force={c.guard} /></dd></>}
-        </dl> : <dl className="kv" style={{ flex: "1 1 240px" }}>
-          <dt>Kind</dt><dd>{p.kind}</dd>
-          <dt>Distance</dt><dd>{p.system - 1}</dd>
-          <dt>Owner</dt><dd>{owner === "remnant" ? <span className="gold">Remnant</span> : owner === "wild" ? "unclaimed" : "? (surface scan)"}</dd>
-          <dt>Defences</dt><dd>{p.defence ? <>{range(p.defence.drones)} drones · {range(p.defence.turrets)} turrets{!p.defence.exact && <span className="muted"> (estimate)</span>}</> : owner === "wild" ? "none" : "?"}</dd>
-          {p.defence && <><dt>Seen</dt><dd className="muted">{ago(g.now - p.defence.at)}</dd></>}
-          <dt>Loot</dt><dd>{p.intel.surface ? <RewardLine reward={p.intel.surface.loot} /> : "?"}</dd>
-          <dt>Alert</dt><dd>{p.intel.activity ? <>{p.intel.activity.alert}/{MAX_ALERT} · {Math.round(p.intel.activity.reinforce * 100)}% calls for help <span className="muted">({ago(g.now - p.intel.activity.at)})</span></> : "?"}</dd>
-        </dl>}
-      </div>
-
-      {!c && <><h3 className="sub-h">Scan</h3>
-      <div className="scan-grid">
-        {SCANS.map((k) => {
-          const cost = F.scanCost(s, k.id, coord);
-          const running = p.scanning.includes(k.id);
-          return (
-            <div key={k.id} className="scan-opt">
-              <b>{k.name}</b>
-              <span className="muted">{k.blurb}</span>
-              <span className="mono" style={{ fontSize: 11 }}>{F.scanMinutes(s, k.id, coord, g.levels)} min · {cost.data} Data · {Math.round(F.noticeChance(s, k.id, coord) * 100)}% they notice</span>
-              <button className="btn sm" disabled={running || !g.canAfford(cost)} onClick={() => g.run((sv, t) => F.scan(sv, k.id, coord, t), `${k.name} started.`)}>{running ? "Scanning…" : "Scan"}</button>
-            </div>
-          );
-        })}
-      </div></>}
-
-      <TurnWorld coord={coord} />
-
-      <h3 className="sub-h">{c ? (c.occupier ? "Free this planet" : "Send ships to stand guard") : "Send a fleet"}</h3>
-      {busy ? <p className="muted" style={{ fontSize: 13 }}>A fleet is already there or on its way.</p> : F.shipCount(s.ships) === 0 ? <p className="muted" style={{ fontSize: 13 }}>No ships at home. Build some at the Shipyard.</p> : (
-        <>
-          <ShipPicker value={send} onChange={setSend} max={s.ships} />
-          <dl className="kv" style={{ margin: "10px 0" }}>
-            <dt>Travel</dt><dd>{duration(mins * 60_000)} each way</dd>
-            <dt>Fuel</dt><dd>{fuel.minerals} Minerals</dd>
-            <dt>{along ? "Power together" : "Your power"}</dt><dd className="teal">{mine}</dd>
-            {(!c || c.occupier) && <><dt>Their power</dt><dd>{theirLo === null ? (owner === "wild" ? "0" : "unknown") : theirLo === theirHi ? theirLo : `${theirLo}–${theirHi}`}{p.defence && !p.defence.exact ? " (estimate)" : ""}</dd></>}
-            {!c && <><dt>Cargo</dt><dd>{F.cargoRoom(s, send)}</dd></>}
-          </dl>
-          {!c && send.lander === 0 && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.cargoRoom(s, send) > 0 ? "No landers: you can win and plunder, but not claim the planet." : "No landers: you can win the fight, but not claim or plunder the planet."}</p>}
-          {!c && s.factions && (
-            <label className="order-pick">Attack together
-              <select className="field" value={partner} onChange={(e) => setWish(e.target.value as FactionId | "")}>
-                <option value="">On my own</option>
-                {FACTIONS.map((f) => { const why = jointBlocked(s, f.id, g.now); return <option key={f.id} value={f.id} disabled={!!why}>{f.name}{why ? ` (${why})` : ""}</option>; })}
-              </select>
-            </label>
-          )}
-          {partner && along && <p className="muted" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.shipCount(along) ? <>They bring <ForceLine force={along} /> and take {Math.round(cutOf(partner, send, along) * 100)}% of the loot.</> : "Pick your ships: the more you send, the more they bring."} {JOINT_TRAIT[partner]} Once every {JOINT_EVERY_H} h.</p>}
-          {!c && <OrderPicker value={order} onChange={setOrder} />}
-          <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : parseOrder(order), partner || undefined), `Fleet launched to ${coord}.`)) setSend(F.fleetSet({})); }}>Launch to {coord}</button>
-        </>
-      )}
-    </Panel>
-  );
-}
-
 export function SectorScreen() {
   const g = useFrontier();
   const all = F.planets(g.save);
-  const sel = g.target && all.some((p) => p.coord === g.target) ? g.target : null;
   return (
     <>
       <PageHead path="sector/7" title="Sector 7" sub="Nine systems. The further out, the richer and the better guarded. Scan before you send ships: estimates can be wrong, and scans can be noticed." />
       <div className="grid g3">
-        {sel && <PlanetDetail key={sel} coord={sel} />}
         {Array.from({ length: SYSTEM_COUNT }, (_, i) => i + 1).map((sys) => (
           <Panel key={sys} title={<>{nameOfSystem(g.save, sys)} <span className="muted mono" style={{ fontSize: 12 }}>7:{sys}</span></>} meta={sys === 1 ? "home" : `${g.save.factions?.camp === sys ? "Drift camp · " : ""}distance ${sys - 1}`}>
             <div className="rows">
               {all.filter((p) => p.system === sys).map((p) => {
                 const owner = p.owner === "home" ? "home" : p.colony ? "yours" : p.intel.surface?.owner ?? (sys === 1 ? "wild" : null);
                 return (
-                  <button key={p.coord} className={`row planet-row ${sel === p.coord ? "on" : ""}`} disabled={p.owner === "home"} onClick={() => { g.setTarget(p.coord); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                  <button key={p.coord} className={`row planet-row ${g.target === p.coord ? "on" : ""}`} disabled={p.owner === "home"} onClick={() => g.setTarget(p.coord)}>
                     <PlanetArt kind={p.kind} id={p.coord} size={30} hidden={!p.intel.surface && !p.colony && !p.faction && sys !== 1} />
                     <span className="grow" style={{ textAlign: "left" }}>
                       <span className="mono" style={{ fontSize: 12 }}>{p.coord}</span> {p.owner === "home" ? g.save.homeName : p.name}
@@ -565,7 +422,7 @@ export function FleetScreen() {
       <div className="grid g3">
         <Decisions />
         <Panel title="Out in the sector" className="span2"><FleetRows /></Panel>
-        <Panel title="At home">
+        <Panel fold="athome" title="At home" meta={`${F.shipCount(s.ships)} ships`}>
           <dl className="kv">
             {SHIP_IDS.filter((k) => COMMON_SHIPS.includes(k) || s.ships[k] > 0).map((k) => <Fragment key={k}><dt>{UNITS[k].name}s</dt><dd>{s.ships[k]}</dd></Fragment>)}
             <dt>Lost so far</dt><dd>{s.stats.shipsLost}</dd>
@@ -573,7 +430,7 @@ export function FleetScreen() {
           <button className="btn" style={{ width: "100%", marginTop: 12 }} onClick={() => g.setView("base")}>Build ships</button>
         </Panel>
         <StandingOrders />
-        <Panel title="Who beats whom" className="span2">
+        <Panel fold="units" title="Who beats whom" className="span2">
           <div className="rows">
             {([...F.yardShips(s), "drone", "turret", "raider"] as UnitId[]).map((k) => (
               <div key={k} className="row" style={{ alignItems: "flex-start", fontSize: 13 }}>
@@ -635,7 +492,23 @@ export function ReportsScreen() {
   );
 }
 
-// ---------- Profile and More ----------
+// ---------- Profile ----------
+
+export const SPEEDS = [1, 10, 60];
+export function SpeedButtons() {
+  const g = useFrontier();
+  return <>{SPEEDS.map((sp) => <button key={sp} className={`btn sm ${g.speed === sp ? "primary" : ""}`} aria-pressed={g.speed === sp} onClick={() => g.setSpeed(sp)}>{sp}×</button>)}</>;
+}
+
+/** On a phone the speed buttons live here instead of in the top bar. */
+function TestSpeed() {
+  return (
+    <Panel title="Test speed" className="phone-only">
+      <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>1× is the real pace. 10× and 60× are for testing. While the game is closed, time runs at 1×.</p>
+      <div style={{ display: "flex", gap: 8 }} role="group" aria-label="Test speed"><SpeedButtons /></div>
+    </Panel>
+  );
+}
 
 export function ProfileScreen() {
   const g = useFrontier();
@@ -658,13 +531,13 @@ export function ProfileScreen() {
   const load = async (text: string) => {
     const t = await importFrontierCode(text);
     if (!t) { g.setToast({ text: badCodeMessage(text), tone: "error" }); return; }
-    g.replaceSave(t); setIncoming(""); g.setToast({ text: `Loaded ${t.save.alias}'s Frontier.`, tone: "ok" });
+    g.replaceSave(t); setIncoming(""); g.setToast({ text: `Loaded ${t.save.alias}'s run.`, tone: "ok" });
   };
   return (
     <>
-      <PageHead path={`commanders/${s.alias}`} title={<span className="mono">{s.alias}</span>} sub={`Frontier run since ${when(s.createdAt, g.now)}`} />
+      <PageHead path={`commanders/${s.alias}`} title={<span className="mono">{s.alias}</span>} sub={`Commander since ${when(s.createdAt, g.now)}`} />
       <div className="grid g3">
-        <Panel title="Record">
+        <Panel fold="record" title="Record">
           <dl className="kv">
             <dt>Landings won</dt><dd>{s.stats.wins}</dd>
             <dt>Landings lost</dt><dd>{s.stats.losses}</dd>
@@ -677,45 +550,20 @@ export function ProfileScreen() {
           </dl>
         </Panel>
         <Panel title="Save code" className="span2">
-          <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>Move this Frontier run to another device. First Contact has its own save code.</p>
+          <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>Move this run to another device.</p>
           <button className="btn" onClick={copy}>Copy save code</button>
           {code && <textarea className="field mono" rows={3} readOnly value={code} onFocus={(e) => e.currentTarget.select()} style={{ fontSize: 11, marginTop: 8 }} />}
-          <textarea className="field mono" rows={2} placeholder="Paste a Frontier save code" value={incoming} onChange={(e) => setIncoming(e.target.value)} style={{ fontSize: 11, marginTop: 10 }} />
+          <textarea className="field mono" rows={2} placeholder="Paste a save code" value={incoming} onChange={(e) => setIncoming(e.target.value)} style={{ fontSize: 11, marginTop: 10 }} />
           <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
             <button className="btn" onClick={async () => { const c = await readClipboard(); if (c) load(c); }}>Paste from clipboard</button>
             <button className="btn" disabled={!incoming.trim()} onClick={() => load(incoming)}>Load</button>
           </div>
         </Panel>
-        <Panel title="Runs" className="span2">
-          <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>Your First Contact save is kept. Switching does not pause either game: time keeps running in both.</p>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button className="btn" onClick={() => switchRun("first")}>Go to First Contact</button>
-            {!confirm ? <button className="btn" onClick={() => setConfirm(true)}>Start a new Frontier run</button> : <button className="btn gold" onClick={() => { wipeFrontier(); location.reload(); }}>Yes, delete this run</button>}
-          </div>
+        <TestSpeed />
+        <Panel title="Start over" className="span2">
+          <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>A new run replaces this one. Copy your save code first if you want to keep it.</p>
+          {!confirm ? <button className="btn" onClick={() => setConfirm(true)}>Start a new run</button> : <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="btn gold" onClick={() => { wipeFrontier(); location.hash = ""; location.reload(); }}>Yes, delete this run</button><button className="btn" onClick={() => setConfirm(false)}>Keep it</button></span>}
         </Panel>
-      </div>
-    </>
-  );
-}
-
-export function MoreScreen() {
-  const g = useFrontier();
-  const items: { id: FView; label: string; sub: string; icon: typeof I.IconCommand }[] = [
-    { id: "reports", label: `Reports${g.save.unread.length ? ` (${g.save.unread.length})` : ""}`, sub: "Battles, raids, landings, scans", icon: I.IconComms },
-    { id: "factions", label: "Factions", sub: "Trust, promises, trade and an ally", icon: I.IconSignal },
-    { id: "research", label: "Research", sub: "Studies and breakthroughs", icon: I.IconResearch },
-    { id: "profile", label: "Profile", sub: "Record, save code, switch run", icon: I.IconProfile },
-  ];
-  return (
-    <>
-      <PageHead path="more" title="More" />
-      <div className="panel" style={{ padding: 6 }}>
-        {items.map((i) => (
-          <button key={i.id} className="nav-item" style={{ padding: "14px 12px" }} onClick={() => g.setView(i.id)}>
-            <i.icon />
-            <span style={{ display: "flex", flexDirection: "column" }}><span style={{ color: "var(--ink)" }}>{i.label}</span><span style={{ fontSize: 12 }}>{i.sub}</span></span>
-          </button>
-        ))}
       </div>
     </>
   );

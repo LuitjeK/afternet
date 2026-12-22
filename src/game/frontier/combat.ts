@@ -1,7 +1,7 @@
 // Battles in three rounds (2.2). Both sides fire at the same time each round; damage is spread over
 // the enemy by how many hulls each type has and how well this gun works against it. Deterministic per seed.
 
-import { rand } from "../missions";
+import { rand } from "../rand";
 import { UNITS, type UnitId } from "./config";
 
 export type Force = Partial<Record<UnitId, number>>;

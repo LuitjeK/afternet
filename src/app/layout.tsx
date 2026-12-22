@@ -6,8 +6,8 @@ const plex = IBM_Plex_Sans({ variable: "--font-plex", subsets: ["latin"], weight
 const jet = JetBrains_Mono({ variable: "--font-jet", subsets: ["latin"], weight: ["400", "600"] });
 
 export const metadata: Metadata = {
-  title: "AFTERNET — First Contact",
-  description: "A persistent, asynchronous strategy universe.",
+  title: "AFTERNET",
+  description: "A space strategy game in your browser.",
   // Relative paths: the game is hosted under a sub-path (GitHub Pages), so absolute "/..." links would break.
   icons: {
     icon: [{ url: "./icon.svg", type: "image/svg+xml" }, { url: "./favicon.ico", sizes: "48x48" }],

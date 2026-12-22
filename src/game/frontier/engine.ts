@@ -1,10 +1,10 @@
-// Frontier engine. Like First Contact, the whole run is one JSON save and every function is pure:
+// Frontier engine. The whole run is one JSON save and every function is pure:
 // (save, game time) → new save. Events (ships done, scans back, fleets arriving, raids landing) are
 // applied one at a time in time order, so a long absence replays correctly.
 
 import { maxLevel, type Cost, type Stock } from "../config";
 import { canPay, pay, settle, type Amounts, type Job } from "../economy";
-import { rand } from "../missions";
+import { rand } from "../rand";
 import { MAX_BREAKTHROUGHS, breakDef, makeOffer, mine, newLab, remnantTakes, studyCost, studySeconds, theirs, type BreakId, type Lab } from "./breakthroughs";
 import { battle, total, type BattleResult, type Force, type Mods, type RoundLog } from "./combat";
 import {
