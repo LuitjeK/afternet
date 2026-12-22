@@ -201,7 +201,7 @@ function FleetRows() {
           <div className="row" key={f.id} style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
               <span><b style={{ fontWeight: 500 }}>{label}</b>{f.reinforce?.seen && f.phase === "out" && <span className="chip gold" style={{ marginLeft: 6 }}>+{f.reinforce.drones} drones</span>}<div><ForceLine force={f.ships} /></div>{f.phase === "out" && f.partner && <div className="blue-text" style={{ fontSize: 12 }}>With {partnerName(f.partner)}: <ForceLine force={f.partner.ships} /></div>}{f.phase === "out" && f.order && <div className="muted" style={{ fontSize: 12 }}>On landing: {orderText(f.order)}</div>}</span>
-              <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <span style={{ display: "flex", gap: 8, alignItems: "center", flex: "none" }}>
                 <Countdown endsAt={end} now={g.now} />
                 {f.phase === "out" && <button className="btn sm" onClick={() => g.run((s, t) => F.recall(s, f.id, t), "Fleet turned back.")}>Recall</button>}
                 {f.phase === "holding" && <button className="btn sm" title="The outpost materials are lost." onClick={() => g.run((s, t) => F.recall(s, f.id, t), "Claim given up. The fleet is flying home.")}>Give up claim</button>}

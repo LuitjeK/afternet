@@ -131,7 +131,7 @@ function Frame() {
           return (
             <button key={t.id} className="tab" aria-current={active ? "page" : undefined} onClick={() => g.setView(t.id)}>
               <t.icon />{t.label}
-              {badge(t.id) > 0 && <span className={`badge tab-badge ${t.id === "command" && s.incoming ? "danger" : ""}`}>{badge(t.id)}</span>}
+              {badge(t.id) > 0 && <span className={`badge tab-badge ${t.id === "command" && s.incoming ? "danger" : ""}`}>{badge(t.id) > 99 ? "99+" : badge(t.id)}</span>}
             </button>
           );
         })}

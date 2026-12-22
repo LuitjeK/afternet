@@ -510,3 +510,11 @@ details.fold[open] > summary::after { content: "▴"; }
 .btn.danger { color: var(--danger); border-color: var(--danger); }
 .ask { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .asks { display: grid; gap: 10px; }
+
+/* Phones: buttons big enough for a thumb, and no zoom when a field gets focus (iOS zooms below 16px). */
+@media (max-width: 899px) {
+  .content .btn.sm { min-height: 42px; min-width: 42px; padding: 0 12px; }
+  .content .linkish { min-height: 40px; }
+  .field { font-size: 16px !important; }
+  .tab .badge { left: auto; right: 0; padding: 0 4px; }
+}
