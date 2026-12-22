@@ -5,6 +5,7 @@ import * as I from "../icons";
 import { fmt } from "../ui";
 import * as F from "@/game/frontier/engine";
 import { setMode, type Clock, type FTransfer, badCodeMessage, fclockFor, importFrontierCode, loadFrontier, readClipboard } from "@/game/storage";
+import { FactionsScreen } from "./factions";
 import { ResearchScreen } from "./lab";
 import { Briefing, RealmScreen } from "./realm";
 import { FrontierProvider, useFrontier, type FView } from "./state";
@@ -17,6 +18,7 @@ const NAV: { id: FView; label: string; icon: Icon }[] = [
   { id: "realm", label: "Realm", icon: I.IconOrg },
   { id: "sector", label: "Sector", icon: I.IconGalaxy },
   { id: "fleet", label: "Fleet", icon: I.IconExplore },
+  { id: "factions", label: "Factions", icon: I.IconSignal },
   { id: "reports", label: "Reports", icon: I.IconComms },
   { id: "research", label: "Research", icon: I.IconResearch },
   { id: "profile", label: "Profile", icon: I.IconProfile },
@@ -29,9 +31,9 @@ const TABS: { id: FView; label: string; icon: Icon }[] = [
   { id: "fleet", label: "Fleet", icon: I.IconExplore },
   { id: "more", label: "More", icon: I.IconMore },
 ];
-const MORE: FView[] = ["more", "reports", "research", "profile"];
+const MORE: FView[] = ["more", "factions", "reports", "research", "profile"];
 const SCREENS: Record<FView, ComponentType> = {
-  command: CommandScreen, base: BaseScreen, realm: RealmScreen, research: ResearchScreen, sector: SectorScreen, fleet: FleetScreen, reports: ReportsScreen, profile: ProfileScreen, more: MoreScreen,
+  command: CommandScreen, base: BaseScreen, realm: RealmScreen, factions: FactionsScreen, research: ResearchScreen, sector: SectorScreen, fleet: FleetScreen, reports: ReportsScreen, profile: ProfileScreen, more: MoreScreen,
 };
 
 const gameNow = (c: Clock) => c.gameAnchor + (Date.now() - c.realAnchor) * c.speed;

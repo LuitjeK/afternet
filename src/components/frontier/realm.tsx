@@ -6,6 +6,7 @@ import { useState } from "react";
 import { MAX_BREAKTHROUGHS } from "@/game/frontier/breakthroughs";
 import * as C from "@/game/frontier/colonies";
 import * as F from "@/game/frontier/engine";
+import { friendHolds, friendlySystems } from "@/game/frontier/factions";
 import { LANES, MAX_COLONIES, ROLES, SYSTEM_BONUS, SYSTEM_COUNT, roleDef, workCost, workSeconds, type ColonyWork, type RoleId } from "@/game/frontier/config";
 import { planetAt, sector } from "@/game/frontier/sector";
 import type { Stock } from "@/game/config";
@@ -50,20 +51,22 @@ function SupplyMap() {
   const s = g.save;
   const supplied = C.suppliedSystems(s);
   const held = new Set(C.activeColonies(s).map((c) => C.systemOf(c.coord)));
+  const friends = new Set(friendlySystems(s));
+  const passes = (n: number) => n === 1 || held.has(n) || friends.has(n);
   const lost = new Set(Object.values(s.colonies).filter((c) => c.occupier).map((c) => C.systemOf(c.coord)));
   const target = s.incoming ? (s.incoming.target ? C.systemOf(s.incoming.target) : 1) : null;
   const open = (n: number) => { g.setTarget(sector(s.seed).find((p) => p.system === n && p.owner !== "home")!.coord); g.setView("sector"); };
   return (
     <svg className="supply" viewBox="0 0 480 180" role="group" aria-label="Supply map of Sector 7">
       {LANES.map(([a, b]) => {
-        const live = (a === 1 || held.has(a)) && held.has(b) && supplied.has(a) && supplied.has(b);
+        const live = passes(a) && passes(b) && supplied.has(a) && supplied.has(b);
         return <line key={`${a}-${b}`} x1={POS[a][0]} y1={POS[a][1]} x2={POS[b][0]} y2={POS[b][1]} className={live ? "lane-on" : "lane-off"} />;
       })}
       {Array.from({ length: SYSTEM_COUNT }, (_, i) => i + 1).map((n) => {
         const [x, y] = POS[n];
         const cut = held.has(n) && !supplied.has(n);
         const count = Object.keys(s.colonies).filter((c) => C.systemOf(c) === n).length;
-        const cls = n === 1 ? "home" : cut ? "cut" : held.has(n) ? "mine" : lost.has(n) ? "lost" : "";
+        const cls = n === 1 ? "home" : cut ? "cut" : held.has(n) ? "mine" : lost.has(n) ? "lost" : friends.has(n) ? "friend" : "";
         return (
           <g key={n} className={`node ${cls} ${target === n ? "hit" : ""}`} role="button" tabIndex={0} aria-label={`${C.nameOfSystem(s, n)}: ${n === 1 ? "home, " : ""}${count} ${count === 1 ? "colony" : "colonies"}`}
             onClick={() => open(n)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(n); } }}>
@@ -174,7 +177,7 @@ function SystemRow({ n }: { n: number }) {
   const g = useFrontier();
   const s = g.save;
   const planets = sector(s.seed).filter((p) => p.system === n && p.owner !== "home");
-  const have = planets.filter((p) => s.colonies[p.coord] && !s.colonies[p.coord].occupier).length;
+  const have = planets.filter((p) => (s.colonies[p.coord] && !s.colonies[p.coord].occupier) || friendHolds(s, p.coord)).length;
   const owned = C.ownsSystem(s, n);
   const [name, setName] = useState<string | null>(null);
   return (
@@ -205,7 +208,7 @@ export function RealmScreen() {
       <div className="grid g3">
         <Panel title="Supply lines" meta={`${list.length}/${MAX_COLONIES} colonies`} className="span2">
           <SupplyMap />
-          <div className="map-key"><span><i className="k-mine" />supplied</span><span><i className="k-cut" />cut off</span><span><i className="k-lost" />occupied</span></div>
+          <div className="map-key"><span><i className="k-mine" />supplied</span><span><i className="k-cut" />cut off</span><span><i className="k-lost" />occupied</span>{friendlySystems(s).length > 0 && <span><i className="k-friend" />friends</span>}</div>
         </Panel>
         <Panel title="Colonies send home">
           {extra.flat.metals + extra.flat.minerals + extra.flat.data > 0 ? <p className="mono teal" style={{ margin: 0, fontSize: 13 }}>{income(extra.flat)}</p> : (
@@ -215,7 +218,7 @@ export function RealmScreen() {
         </Panel>
         {list.map((c) => <ColonyCard key={c.coord} c={c} />)}
         <Panel title="Whole systems" className="span2">
-          <p className="muted" style={{ fontSize: 13, margin: "0 0 6px" }}>Own every planet in a system and you earn its bonus and may name it.</p>
+          <p className="muted" style={{ fontSize: 13, margin: "0 0 6px" }}>Own every planet in a system and you earn its bonus and may name it. Planets of friendly factions count, as long as one is yours.</p>
           <div className="rows">{Array.from({ length: SYSTEM_COUNT }, (_, i) => <SystemRow key={i} n={i + 1} />)}</div>
         </Panel>
       </div>

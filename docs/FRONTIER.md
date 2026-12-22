@@ -62,12 +62,27 @@ Simulated at 1× (4 seeds, 28 days), compared with no path: Privateer brings hom
 
 Everything is off by default, so older saves behave the same.
 
+## Factions (Plan 4, step 3a)
+
+Three peoples answer after your first win or claim. Everything is rule-based and seeded, so it is free and replays the same after a long absence.
+
+| Faction | Plan | Likes | Service (better for friends) |
+|---|---|---|---|
+| Tessari Combine | settles unclaimed planets, up to 3 | claims, raids held | market, 4 for 1 (2 for 1), every 12 h |
+| Korr Clans | takes planets from the Remnant, up to 3, and can lose them | wins, raids destroyed | warband, ready at once (a third cheaper), every 48 h |
+| The Drift | moves its camp every 3 days | sabotage, archives, leaving planets alone | full unnoticed scan (free), every 24 h |
+
+- They act every 12 h. They never settle in your home system, The Bastion, or on a planet you hold or are flying to. Their planets can't be scanned or attacked for now.
+- **Trust** runs from −100 to 100. Deeds change it. A gift gives +8 once a day, gets dearer, cools the other two by 3, and stops working at 60.
+- **Friendly (30+)**: your supply runs through their systems, and their planets count for a whole system if one there is yours. **Cold (−30)**: no service.
+- Your scans go unnoticed in the system where the Drift camps, unless they are cold to you.
+
 ## Code
 
-- `src/game/frontier/` — pure engine (`engine.ts`), units and numbers (`config.ts`), colonies and supply (`colonies.ts`), sector generation (`sector.ts`), battles (`combat.ts`).
+- `src/game/frontier/` — pure engine (`engine.ts`), units and numbers (`config.ts`), colonies and supply (`colonies.ts`), factions (`factions.ts`, `diplomacy.ts`), sector generation (`sector.ts`), battles (`combat.ts`).
 - `src/components/frontier/` — its own shell and screens. Storage keys `afternet.frontier.v1`, `afternet.frontier.clock.v1`, `afternet.mode.v1`.
 - Production buildings and the economy (`economy.ts`, `hourlyRates`) are shared with First Contact.
 
 ## Next (Plan 4)
 
-Step 3: AI factions and an alliance. Then visuals, in a plan of their own. A final boss in The Bastion (Plan 3, 5.2) is "later".
+Rest of step 3: one alliance, promises and joint attacks. Then visuals, in a plan of their own. A final boss in The Bastion (Plan 3, 5.2) is "later".

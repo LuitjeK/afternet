@@ -36,3 +36,6 @@
 | 2026-12-21 | Shade's agents cost only Data and can free occupied colonies | Otherwise the action is useless with 8 colonies, and Data needs a use late in a run |
 | 2026-12-21 | Frontier save v4: `path`, and ship counts for the three new types. Older saves get zeros | Running game carries over |
 | 2026-12-21 | **Standing orders** (Plan 4, 4.3): landing order per fleet at launch, plus rules for reinforcements, raided colonies and Call to Arms. All off by default. Save v5 adds `orders` | A few logins a day should be enough, without changing how the game plays for who doesn't use them |
+| 2026-12-22 | **Three AI factions** (Plan 4, 3.1): traders, warriors and wanderers with their own planets, plan and memory. Rule-based and seeded, no AI service | Free, works offline, and a long absence gives the same result as many short visits |
+| 2026-12-22 | A gift to one faction cools the other two, and gifts stop at 60 trust | In simulation daily gifts made all three love you within two weeks, so there was nothing to choose |
+| 2026-12-22 | Faction planets can't be attacked yet, and never replace a colony or target of yours. Save v6 adds `factions` | Small step first; the alliance and breaking it come next |
