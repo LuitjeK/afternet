@@ -3,19 +3,47 @@
 The game. It grew from Kevin's picks in Plans 3, 4 and 5.
 Goal: the tension of scanning a target, sending ships you might lose, and seeing an attack coming at you.
 
+## The season (Plan 5, 2.1 and 3.2, `season.ts`)
+
+- A season is 28 days in four acts: Arrival (day 1), Build-up (day 6), War (day 15), Reckoning (day 23). The calendar runs whether you play or not.
+- Remnant garrisons are ×1 / 1.2 / 1.6 / 2 and raids ×0.8 / 1 / 1.4 / 1.8 per act. In War and Reckoning Heat never cools below 2 and 3, but always stays under the level at which they raid.
+- Everything follows from the start time of the run, so the act is computed, never stored. Only the announcement is an event.
+- Runs from before seasons (save version 8 and lower) have ended; the start screen says so and keeps their names.
+
+## Races (4.1–4.3, `races.ts`)
+
+| Race | Gift | Price | Trusts you (+25) | Distrusts you (−25) |
+| --- | --- | --- | --- | --- |
+| Hearthborn | Two buildings at once at home | Two breakthroughs to choose from instead of three | Combine | Drift |
+| Vael | Every escort you order arrives as two | No Shield Generator | Clans | Combine |
+| Ixen | See what a study brings; pay Data to look for others | Gifts win no trust | Drift | Clans |
+
+## Requirements (5.1, `needs.ts`)
+
+- At most two per thing: a building level, a breakthrough *area*, or both. Never one specific breakthrough, because offers are random.
+- An area you hold nothing of and didn't see last time goes first in the next offer, so it is on offer at least every second study.
+- Ships: escort Shipyard 1, lander 2, striker 3, path ships 4. Flying: systems 4–5 Shipyard 3; 6–8 Shipyard 5 and Fleet; The Bastion Shipyard 6 and Fleet. Scans reach everywhere, and your own planets are always in reach.
+- Roles: archive Lab 2, shipyard world Shipyard 3, fortress Gun Platform 3, listening post Scanner Array 3.
+- Buildings: Shield Generator needs Gun Platform 3. Gun Platform 6+ Defence, Shipyard 7+ Fleet, Scanner Array 4+ Intelligence, Extractor and Refinery 8+ Realm.
+- Research Lab (5.2): studies 1–2 need level 1, 3–4 level 2, 5–6 level 3, 7 level 4, 8 level 5. Eight heavier breakthroughs only appear from level 3.
+
+## Specialisation (5.3, `specs.ts`)
+
+At level 5 the Shipyard, Research Lab, Scanner Array, Gun Platform and Metal Extractor become one of two things for the rest of the season. Each has a gain and a price.
+
 ## Loop
 
 1. **Scan** a planet in Sector 7 (coordinates `7:system:planet`, home `7:1:1`).
    - Surface scan: owner, loot, defences as a rough range (the range is skewed, so the middle is not the truth).
    - Defence scan: exact drones and turrets *at that moment*. Intel shows its age.
    - Activity scan: alert level and the chance they call for help.
-   - Every scan can be noticed (10 / 30 / 20%, less with earlier Quiet Scanners research): alert +1, which means +15% defenders and +15% reinforcement chance. Alert drops 1 per 12 h.
+   - Every scan can be noticed (10 / 30 / 20%): alert +1, which means +15% defenders and +15% reinforcement chance. Alert drops 1 per 12 h.
 2. **Send a fleet**: escorts (beat drones), strikers (beat turrets), landers (carry 250 each). Fleet speed = slowest ship. Fuel in Minerals.
 3. **Reinforcements**: at launch a hidden roll decides if the planet calls for help. Halfway, you see it coming and choose: press on, turn back, or send more ships on afterburners (double fuel).
 4. **Battle** in 3 rounds. Win only if every defender is gone; otherwise the survivors fly home.
 5. **Landing orders** after a win: plunder (needs landers), salvage (needs a defence scan), copy archives (needs a surface scan), sabotage (needs an activity scan; heat −2), leave. Unavailable orders show why. No answer in 12 h = plunder if possible.
 6. **Heat**: fights +1, plunder +2, salvage/archives +1, sabotage −2, cools 1 per day. At 4 the Remnant sends a raid (heat −3).
-7. **Raids**: visible from launch with ETA. ETA starts at 12 h and drops 0.5 h per breakthrough (and per level of earlier research), never below 8 h. Defenders: ships at home + 2 turrets per Gun Platform level, Shield Generator blocks 10% per level. Surviving raiders take up to 30% of each stockpile. Buildings and the base are never lost (always recoverable).
+7. **Raids**: visible from launch with ETA. ETA starts at 12 h and drops 0.5 h per breakthrough, never below 8 h. Defenders: ships at home + 2 turrets per Gun Platform level, Shield Generator blocks 10% per level. Surviving raiders take up to 30% of each stockpile. Buildings and the base are never lost (always recoverable).
 
 Planets regrow loot over 48 h and rebuild losses over 24 h; each win makes that planet 10% stronger (max +50%).
 
@@ -114,4 +142,4 @@ Three peoples answer after your first win or claim. Everything is rule-based and
 
 ## Next
 
-Plan 5: a season of 28 days with races, requirements, a living sector and a real ending.
+Plan 5: a living sector, and a real ending.

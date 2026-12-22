@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
+import { neutral, start } from "./help";
 import * as D from "@/game/frontier/diplomacy";
 import { factionAt, factionTick, friendlySystems, isFriendly, react } from "@/game/frontier/factions";
 import { isSupplied, ownsSystem, type Colony } from "@/game/frontier/colonies";
@@ -8,22 +9,22 @@ import { planetAt, sector } from "@/game/frontier/sector";
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 11, 21, 12);
 const run = (seed = 4242) => {
-  const s = F.newFrontier("tester", "", T0, seed);
+  const s = start(T0, seed);
   s.stock = { metals: 50_000, minerals: 50_000, data: 5_000 };
   s.ships = F.fleetSet({ escort: 60, striker: 40, lander: 6 });
   s.stats.wins = 1;
   const met = F.advance(s, T0);
   // This start already meets some objectives; take their reward out again.
   met.stock = { metals: 50_000, minerals: 50_000, data: 5_000 };
-  return met;
+  return neutral(met);
 };
 const colony = (coord: string): Colony => ({ coord, role: "mine", level: 1, bulwark: 1, since: T0, guard: F.fleetSet({}), queue: [], occupier: null });
 
 describe("Factions", () => {
   it("answer after your first win, and only on planets nobody uses", () => {
-    expect(F.advance(F.newFrontier("tester", "", T0, 1), T0).factions).toBeNull();
+    expect(F.advance(start(T0, 1), T0).factions).toBeNull();
     for (let seed = 1; seed < 80; seed++) {
-      const old = F.newFrontier("tester", "", T0, seed);
+      const old = start(T0, seed);
       const mine = sector(seed).filter((p) => p.owner !== "home").slice(0, 8).map((p) => p.coord);
       for (const c of mine) old.colonies[c] = colony(c);
       old.stats.claimed = 8;
@@ -131,15 +132,6 @@ describe("Factions", () => {
     expect(isSupplied(s, far)).toBe(false);
   });
 
-  it("a save from before the factions meets them on loading and keeps the rest", () => {
-    const old = run();
-    old.version = 5;
-    delete (old as Partial<F.FSave>).factions;
-    const s = F.advance(old, T0);
-    expect(s.factions!.of.drift.trust).toBe(0);
-    expect([s.stock, s.ships, s.stats]).toEqual([old.stock, old.ships, old.stats]);
-  });
-
   describe("alliance", () => {
     const allied = (id: "combine" | "clans" | "drift", seed = 4242) => {
       const s = run(seed);
@@ -211,16 +203,6 @@ describe("Factions", () => {
       expect(() => D.sealAlliance(s, "clans", T0)).toThrow(/never trust/);
       react(s, "raidBroken");
       expect(s.factions!.of.clans.trust).toBe(-100);
-    });
-
-    it("a save with factions from before alliances keeps their trust", () => {
-      const old = run();
-      old.version = 6;
-      old.factions!.of.drift.trust = 42;
-      delete (old.factions as Partial<NonNullable<F.FSave["factions"]>>).ally;
-      delete (old.factions as Partial<NonNullable<F.FSave["factions"]>>).betrayed;
-      const s = F.advance(old, T0);
-      expect(s.factions).toMatchObject({ ally: null, betrayed: [], of: { drift: { trust: 42 } } });
     });
   });
 });

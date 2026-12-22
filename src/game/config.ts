@@ -125,7 +125,7 @@ export function storageCap(depotLevel: number): number {
 export type Levels = Record<BuildingId, number>;
 
 /** Hourly rates after applying the energy balance. */
-export function hourlyRates(levels: Levels, tech: Record<string, number> = {}) {
+export function hourlyRates(levels: Levels) {
   let produced = 0;
   let consumed = 0;
   const raw: Record<Stock, number> = { metals: BASE_TRICKLE.metals ?? 0, minerals: BASE_TRICKLE.minerals ?? 0, data: 0 };
@@ -133,19 +133,15 @@ export function hourlyRates(levels: Levels, tech: Record<string, number> = {}) {
     const lvl = levels[def.id] ?? 0;
     consumed += energyUse(def, lvl);
     if (!def.produces) continue;
-    if (def.produces.resource === "energy") produced += productionAt(def, lvl) * (1 + 0.05 * (tech.energy_grid ?? 0));
+    if (def.produces.resource === "energy") produced += productionAt(def, lvl);
     else raw[def.produces.resource] += productionAt(def, lvl);
   }
   produced = Math.round(produced);
   const efficiency = consumed === 0 ? 1 : Math.min(1, produced / consumed);
-  const bonus = (r: Stock) =>
-    r === "data"
-      ? 1 + 0.1 * (tech.data_compression ?? 0)
-      : 1 + 0.05 * (tech.efficient_extraction ?? 0);
   const rank = 1 + RANK_BONUS * rankIndex(levels);
   const scaleStock = (r: Stock) => {
     const trickle = BASE_TRICKLE[r] ?? 0;
-    return Math.round(trickle + (raw[r] - trickle) * efficiency * bonus(r) * rank);
+    return Math.round(trickle + (raw[r] - trickle) * efficiency * rank);
   };
   return {
     metals: scaleStock("metals"),
@@ -154,20 +150,5 @@ export function hourlyRates(levels: Levels, tech: Record<string, number> = {}) {
     energy: { produced, consumed, efficiency },
   };
 }
-
-export interface TechDef {
-  id: string;
-  name: string;
-  max: number;
-  effect: string;
-  baseCost: Cost;
-  baseSeconds: number;
-}
-
-export const TECHS: TechDef[] = [
-  { id: "efficient_extraction", name: "Efficient Extraction", max: 5, effect: "+5% Metals and Minerals per level", baseCost: { metals: 200, minerals: 200, data: 40 }, baseSeconds: 900 },
-  { id: "energy_grid", name: "Energy Grid", max: 5, effect: "+5% Energy per level", baseCost: { metals: 150, minerals: 250, data: 40 }, baseSeconds: 900 },
-  { id: "data_compression", name: "Data Compression", max: 3, effect: "+10% Data", baseCost: { minerals: 120, data: 150 }, baseSeconds: 1200 },
-];
 
 export const totalLevels = (levels: Partial<Levels>) => Object.values(levels).reduce((a, b) => a + (b ?? 0), 0);

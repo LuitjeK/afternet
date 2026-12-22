@@ -7,6 +7,7 @@ import type { Cost, Stock } from "../config";
 import { LANES, SYSTEM_COUNT } from "./config";
 import type { FSave } from "./engine";
 import type { Ask } from "./promises";
+import { FIRST_TRUST, raceDef } from "./races";
 import { planetAt, sector, systemName } from "./sector";
 
 export type FactionId = "combine" | "clans" | "drift";
@@ -90,14 +91,15 @@ const pick = <T,>(list: T[], r: number) => list[Math.floor(r * list.length)] as 
 
 /** First contact: they get a home that nobody uses, so it never takes anything from you. */
 export function meetFactions(s: FSave, at: number): FactionsState {
-  const state = (planets: string[]): FactionState => ({ trust: 0, planets, giftAt: at, dealAt: at, gifts: 0 });
+  const race = raceDef(s.race);
+  const state = (id: FactionId, planets: string[]): FactionState => ({ trust: id === race.friend ? FIRST_TRUST : id === race.foe ? -FIRST_TRUST : 0, planets, giftAt: at, dealAt: at, gifts: 0 });
   const all = [...openPlanets(s, "wild"), ...openPlanets(s, "remnant")];
   const calm = all.filter((p) => p.system <= 4), far = openPlanets(s, "remnant").filter((p) => p.system >= 4 && p.system <= 7);
   const a = calm[0] ?? all[0];
   const b = pick(far.filter((p) => p !== a), rand(s.seed + 31)) ?? all.find((p) => p !== a);
   return {
     metAt: at, nextTick: at + TICK_H * 3_600_000, tick: 0, camp: 2 + Math.floor(rand(s.seed + 37) * 4),
-    of: { combine: state(a ? [a.coord] : []), clans: state(b ? [b.coord] : []), drift: state([]) },
+    of: { combine: state("combine", a ? [a.coord] : []), clans: state("clans", b ? [b.coord] : []), drift: state("drift", []) },
     ally: null, betrayed: [], asks: {},
   };
 }

@@ -11,6 +11,8 @@ import { JOINT_EVERY_H, JOINT_TRAIT, cutOf, jointBlocked, partnerShips } from "@
 import { PlanetArt } from "../art";
 import { IconClose } from "../icons";
 import { RewardLine, ago, duration, range, usePhone } from "../ui";
+import { flightNeeds, missing, roleNeeds } from "@/game/frontier/needs";
+import { Needs, useLive } from "./needs";
 import { ForceLine, ORDER_LABEL, ShipPicker } from "./parts";
 import { TurnWorld } from "./path";
 import { useFrontier } from "./state";
@@ -52,13 +54,14 @@ function Sheet({ title, coord, meta, onClose, children }: { title: ReactNode; co
 /** The order a fleet takes along at launch (4.3). */
 function OrderPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const g = useFrontier();
+  const live = useLive();
   const plain = (["plunder", "ransack", "salvage", "archives", "sabotage", "leave"] as F.LandingOption[]).filter((c) => c !== "ransack" || g.save.path?.id === "privateer");
   return (
     <label className="order-pick">On landing
       <select className="field" value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Wait for my orders</option>
         {plain.map((c) => <option key={c} value={c}>{ORDER_LABEL[c]}</option>)}
-        {ROLES.map((r) => <option key={r.id} value={`claim:${r.id}`}>Claim as {r.name.toLowerCase()}</option>)}
+        {ROLES.map((r) => { const why = missing(live, roleNeeds(r.id)); return <option key={r.id} value={`claim:${r.id}`} disabled={!!why}>Claim as {r.name.toLowerCase()}{why ? ` (${why.replace(/\.$/, "").toLowerCase()})` : ""}</option>; })}
       </select>
     </label>
   );
@@ -76,9 +79,10 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
   const [send, setSend] = useState<Record<ShipId, number>>(F.fleetSet({}));
   const [order, setOrder] = useState("");
   const owner = p.intel.surface?.owner ?? (p.system === 1 ? "wild" : null);
-  const mins = F.fleetMinutes(s, coord, send, g.tech);
+  const mins = F.fleetMinutes(s, coord, send);
   const fuel = F.fleetFuel(s, coord, send);
   const c = p.colony;
+  const flight = flightNeeds(s, coord), far = !!missing({ ...s, levels: g.levels }, flight);
   const busy = p.fleet && p.fleet.phase !== "back";
   const theirLo = c?.occupier ? F.power(c.occupier) : p.defence ? F.power({ drone: p.defence.drones[0], turret: p.defence.turrets[0] }) : null;
   const theirHi = c?.occupier ? theirLo : p.defence ? F.power({ drone: p.defence.drones[1], turret: p.defence.turrets[1] }) : null;
@@ -137,7 +141,8 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
       <TurnWorld coord={coord} />
 
       <h3 className="sub-h">{c ? (c.occupier ? "Free this planet" : "Send ships to stand guard") : "Send a fleet"}</h3>
-      {busy ? <p className="muted" style={{ fontSize: 13 }}>A fleet is already there or on its way.</p> : F.shipCount(s.ships) === 0 ? <p className="muted" style={{ fontSize: 13 }}>No ships at home. Build some at the Shipyard.</p> : (
+      {!busy && <Needs needs={flight} />}
+      {far ? <p className="muted" style={{ fontSize: 13 }}>Your fleets can&apos;t fly this far yet. Scans can.</p> : busy ? <p className="muted" style={{ fontSize: 13 }}>A fleet is already there or on its way.</p> : F.shipCount(s.ships) === 0 ? <p className="muted" style={{ fontSize: 13 }}>No ships at home. Build some at the Shipyard.</p> : (
         <>
           <ShipPicker value={send} onChange={setSend} max={s.ships} />
           <dl className="kv" style={{ margin: "10px 0" }}>

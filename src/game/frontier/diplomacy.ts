@@ -6,6 +6,7 @@ import { canPay, pay } from "../economy";
 import { GameError, addLog, advance, coolTo, fullIntel, theName, type FSave } from "./engine";
 import { ALLY_AT, FACTIONS, factionAt, factionDef, giftCost, isBetrayed, isCold, isFriendly, shiftTrust, type FactionId } from "./factions";
 import { keepPromise } from "./promises";
+import { ofRace } from "./races";
 import { planetAt } from "./sector";
 
 const H = 3_600_000;
@@ -38,6 +39,7 @@ export function giveGift(save: FSave, id: FactionId, now: number): FSave {
   const s = advance(save, now);
   const f = met(s).of[id], cost = giftCost(s, id);
   if (isBetrayed(s, id)) throw new GameError("They send your gift back unopened.");
+  if (ofRace(s, "ixen")) throw new GameError("Gifts mean nothing from the Ixen. Only deeds do.");
   if (now < f.giftAt) throw new GameError(`They accept another gift in ${hours(f.giftAt - now)} h.`);
   if (f.trust >= GIFT_CAP) throw new GameError("They have enough gifts. From here only what you do counts.");
   if (!canPay(s.stock, cost)) throw new GameError("Not enough resources.");

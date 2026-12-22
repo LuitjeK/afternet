@@ -4,7 +4,7 @@ import { accrue, settle, pay, type EconState } from "@/game/economy";
 
 const H = 3_600_000;
 const levels = (l: Partial<Levels> = {}): Levels => ({ metal_extractor: 0, mineral_refinery: 0, solar_array: 0, data_uplink: 0, storage_depot: 0, ...l });
-const state = (l: Partial<Levels> = {}, stock = { metals: 0, minerals: 0, data: 0 }): EconState => ({ stock, at: 0, levels: levels(l), tech: {} });
+const state = (l: Partial<Levels> = {}, stock = { metals: 0, minerals: 0, data: 0 }): EconState => ({ stock, at: 0, levels: levels(l) });
 
 describe("production", () => {
   it("base trickle without buildings", () => {
@@ -38,7 +38,7 @@ describe("production", () => {
 describe("settle", () => {
   it("applies a finished building and uses the new rate only afterwards", () => {
     const s = state({ solar_array: 5, storage_depot: 5 });
-    const { state: out, completed } = settle(s, [{ id: "a", kind: "building", target: "metal_extractor", targetLevel: 1, finishesAt: H }], 2 * H);
+    const { state: out, completed } = settle(s, [{ id: "a", target: "metal_extractor", targetLevel: 1, finishesAt: H }], 2 * H);
     expect(completed).toHaveLength(1);
     expect(out.levels.metal_extractor).toBe(1);
     const lvl1 = hourlyRates(out.levels).metals;
@@ -47,7 +47,7 @@ describe("settle", () => {
   });
 
   it("ignores jobs not yet due and is idempotent", () => {
-    const jobs = [{ id: "a", kind: "research" as const, target: "survey_optics", targetLevel: 1, finishesAt: 5 * H }];
+    const jobs = [{ id: "a", target: "solar_array", targetLevel: 1, finishesAt: 5 * H }];
     const a = settle(state(), jobs, H);
     expect(a.completed).toHaveLength(0);
     const b = settle(a.state, jobs, H);

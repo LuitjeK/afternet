@@ -46,3 +46,8 @@
 | 2026-12-22 | **Joint attacks** (Plan 4, 3.4): a partner is a second set of ships on one fleet, sized by what you send | Losses, loot and arrival stay one calculation, sending one ship brings no free army, and another player can take the partner's place later |
 | 2026-12-22 | **First Contact is removed** (Plan 5, Kevin): one game, made complete, instead of two side by side | He had different games on his phone and desktop. Its old save is cleared from the browser; its plans are in `docs/archive` |
 | 2026-12-22 | Phone gets five tabs and two paired screens instead of a "More" page; planets open in a panel over any screen (Plan 5, 7.1–7.3) | Research and Factions were hidden, and picking a planet threw you to the top of a long page |
+| 2026-12-22 | **Seasons of 28 days in four acts** (Plan 5): the act is computed from the start time | A long absence replays the same way, and nothing can get out of step |
+| 2026-12-22 | All runs from before seasons end, once | Kevin agreed: still testing. No migrations or earlier research to carry along any more |
+| 2026-12-22 | Heat gets a floor in the last two acts, one below the raid level at most | War should feel like war, but a raid always follows something you did |
+| 2026-12-22 | Ixen may pay Data to look for other breakthroughs, on top of seeing them (Plan 5, 4.3) | Seeing without being able to act on it is no advantage |
+| 2026-12-22 | Requirements ask for an area and offers favour areas you miss | A requirement must be a plan, never a gamble |

@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
+import { neutral, start } from "./help";
 import * as D from "@/game/frontier/diplomacy";
-import { FACTIONS, factionAt, factionTick } from "@/game/frontier/factions";
+import { factionAt, factionTick } from "@/game/frontier/factions";
 import { askText, type Ask } from "@/game/frontier/promises";
 import { planetAt, sector } from "@/game/frontier/sector";
 
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 11, 22, 12);
 const run = (seed = 4242) => {
-  const s = F.newFrontier("tester", "", T0, seed);
+  const s = start(T0, seed);
   s.ships = F.fleetSet({ escort: 60, striker: 40, lander: 6 });
   s.stats.wins = 1;
   const met = F.advance(s, T0);
   met.stock = { metals: 50_000, minerals: 50_000, data: 5_000 };
-  return met;
+  return neutral(met);
 };
 const base = { id: "p", until: T0 + 36 * H, hours: 24, reward: { data: 100 } };
 const ships: Ask = { ...base, kind: "ships", ship: "escort", n: 6 };
@@ -86,16 +87,5 @@ describe("Promises", () => {
     const t = D.breakAlliance(D.sealAlliance(D.promise(s, "clans", T0), "clans", T0), T0);
     expect(t.factions!.asks.clans).toBeUndefined();
     for (let h = 12; h < 200; h += 12) expect(F.advance(t, T0 + h * H).factions!.asks.clans).toBeUndefined();
-  });
-
-  it("an alliance from before promises keeps going", () => {
-    const old = run();
-    old.version = 7;
-    old.factions!.of.drift.trust = 60;
-    old.factions!.ally = { id: "drift", since: T0 };
-    delete (old.factions as Partial<NonNullable<F.FSave["factions"]>>).asks;
-    const s = F.advance(old, T0);
-    expect(s.factions).toMatchObject({ asks: {}, ally: { id: "drift" }, of: { drift: { trust: 60 } } });
-    expect(FACTIONS.every((f) => s.factions!.of[f.id].broken === undefined)).toBe(true);
   });
 });

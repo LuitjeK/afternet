@@ -1,10 +1,11 @@
-// Breakthroughs (Plan 4, 2.1): a study ends in an offer of three. You keep one, the Remnant takes
+// Breakthroughs (Plan 4, 2.1): a study ends in an offer, usually of three. You keep one, the Remnant takes
 // another, the third goes back in the pool. Every breakthrough has an effect for whoever holds it.
 // Rules are checked with `mine` and `theirs` where they apply in engine.ts, colonies.ts and combat.ts.
 
 import { rand } from "../rand";
 import type { Cost } from "../config";
 import type { FSave } from "./engine";
+import { offerSize } from "./races";
 
 export type Area = "fleet" | "defence" | "realm" | "intel";
 export const AREAS: Record<Area, string> = { fleet: "Fleet", defence: "Defence", realm: "Realm", intel: "Intelligence" };
@@ -42,6 +43,9 @@ const LIST = [
 export type BreakId = (typeof LIST)[number]["id"];
 export interface Breakthrough { id: BreakId; area: Area; name: string; mine: string; theirs: string }
 export const BREAKTHROUGHS: readonly Breakthrough[] = LIST;
+/** The strongest ones only come within reach of a Research Lab of level 3. */
+export const HEAVY_LAB = 3;
+export const HEAVY: readonly BreakId[] = ["long_tanks", "boarding_crews", "silent_vaults", "shared_shield", "prefabs", "second_crew", "ghost_convoys", "ghost_signals"];
 export const breakDef = (id: BreakId) => BREAKTHROUGHS.find((b) => b.id === id)!;
 
 /** Eight of 24 per run: enough to become someone, never enough to have it all. */
@@ -51,10 +55,16 @@ export interface Lab {
   study: { startedAt: number; finishesAt: number } | null;
   /** Three choices, the one the Remnant wants most first. */
   offer: BreakId[] | null;
+  /** What the running study will bring, fixed when it starts. */
+  next?: BreakId[];
+  /** Areas in your last offer. The others come first next time, so none stays away for long. */
+  seen: Area[];
+  /** Ixen: how often you looked for other breakthroughs. */
+  skips: number;
   mine: BreakId[];
   theirs: BreakId[];
 }
-export const newLab = (): Lab => ({ study: null, offer: null, mine: [], theirs: [] });
+export const newLab = (): Lab => ({ study: null, offer: null, seen: [], skips: 0, mine: [], theirs: [] });
 
 export const mine = (s: FSave, id: BreakId) => !!s.lab?.mine.includes(id);
 export const theirs = (s: FSave, id: BreakId) => !!s.lab?.theirs.includes(id);
@@ -65,17 +75,22 @@ export const studyCost = (n: number): Cost => ({
 });
 export const studySeconds = (n: number) => Math.round(6 * 3600 * 1.35 ** n);
 
-/** Three open breakthroughs from three different areas. Fixed per run and round, so reloading can't reroll. */
+/**
+ * Open breakthroughs from different areas: three, or two for the Hearthborn. Areas you hold nothing of and
+ * didn't see last time go first, because requirements ask for an area. Fixed per round, so reloading can't reroll.
+ */
 export function makeOffer(s: FSave): BreakId[] {
-  const round = s.lab.mine.length;
-  const taken = new Set([...s.lab.mine, ...s.lab.theirs]);
-  const order = BREAKTHROUGHS.filter((b) => !taken.has(b.id))
-    .map((b) => ({ b, r: rand(s.seed + round * 977 + LIST.findIndex((x) => x.id === b.id) * 61) }))
-    .sort((x, y) => x.r - y.r).map((x) => x.b);
+  const round = s.lab.mine.length, size = offerSize(s), heavy = (s.levels.research_lab ?? 0) >= HEAVY_LAB;
+  const taken = new Set([...s.lab.mine, ...s.lab.theirs]), held = new Set(s.lab.mine.map((id) => breakDef(id).area));
+  const open = BREAKTHROUGHS.filter((b) => !taken.has(b.id));
+  const pool = open.filter((b) => heavy || !HEAVY.includes(b.id));
+  const roll = (b: Breakthrough) => rand(s.seed + round * 977 + s.lab.skips * 5471 + LIST.findIndex((x) => x.id === b.id) * 61);
+  const due = (b: Breakthrough) => (!held.has(b.area) && !s.lab.seen.includes(b.area) ? 0 : 1);
+  const order = [...(pool.length >= size ? pool : open)].sort((x, y) => due(x) - due(y) || roll(x) - roll(y));
   const picks: Breakthrough[] = [];
-  for (const b of order) if (picks.length < 3 && !picks.some((p) => p.area === b.area)) picks.push(b);
-  for (const b of order) if (picks.length < 3 && !picks.includes(b)) picks.push(b);
-  return picks.map((b) => b.id);
+  for (const b of order) if (picks.length < size && !picks.some((p) => p.area === b.area)) picks.push(b);
+  for (const b of order) if (picks.length < size && !picks.includes(b)) picks.push(b);
+  return picks.sort((x, y) => roll(x) - roll(y)).map((b) => b.id);
 }
 /** The Remnant takes what it wants most from what you leave. */
 export const remnantTakes = (offer: BreakId[], chosen: BreakId) => offer.find((x) => x !== chosen)!;

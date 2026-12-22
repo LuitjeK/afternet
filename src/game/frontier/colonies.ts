@@ -10,6 +10,7 @@ import type { Force } from "./combat";
 import type { FSave, Ships } from "./engine";
 import { friendHolds, friendlySystems, isCold } from "./factions";
 import { WARDEN_TURRETS, onPath } from "./paths";
+import { spec } from "./specs";
 import { planetAt, sector, systemName } from "./sector";
 
 export interface ColonyJob { id: string; work: ColonyWork; targetLevel: number; startedAt: number; finishesAt: number }
@@ -72,7 +73,13 @@ export function economyExtra(s: FSave): Extra {
     const i = roleIncome(s, c.coord, c.role, c.level);
     flat.metals += i.metals; flat.minerals += i.minerals; flat.data += i.data + (mine(s, "open_archives") ? 3 * c.level : 0);
   }
-  return { flat, mult: ownsSystem(s, 1) ? 1.15 : 1, cap: ownsSystem(s, 7) ? 1.5 : 1 };
+  const home = ownsSystem(s, 1) ? 1.15 : 1;
+  const mult = {
+    metals: home * (spec(s, "deep_core") ? 1.35 : spec(s, "foundry") ? 0.9 : 1),
+    minerals: home * (spec(s, "deep_core") ? 0.85 : 1),
+    data: home,
+  };
+  return { flat, mult, cap: ownsSystem(s, 7) ? 1.5 : 1 };
 }
 
 const working = (s: FSave, role: RoleId) => {
@@ -83,7 +90,8 @@ const levels = (cs: Colony[]) => cs.reduce((a, c) => a + c.level, 0);
 
 export function yardFactor(s: FSave) {
   const n = levels(working(s, "yard"));
-  return { time: (1 - Math.min(YARD_TIME_CAP, YARD_TIME * n)) * (ownsSystem(s, 2) ? 0.75 : 1), cost: 1 - Math.min(YARD_COST_CAP, YARD_COST * n) };
+  const own = spec(s, "mass_yard") ? { time: 0.6, cost: 0.75 } : spec(s, "elite_yard") ? { time: 1.3, cost: 1.2 } : { time: 1, cost: 1 };
+  return { time: (1 - Math.min(YARD_TIME_CAP, YARD_TIME * n)) * (ownsSystem(s, 2) ? 0.75 : 1) * own.time, cost: (1 - Math.min(YARD_COST_CAP, YARD_COST * n)) * own.cost };
 }
 export const listenHours = (s: FSave) => Math.min(LISTEN_CAP_H, levels(working(s, "listening")));
 export const quietScans = (s: FSave, coord: string) => ownsSystem(s, 4) || (s.factions?.camp === systemOf(coord) && !isCold(s, "drift")) || working(s, "listening").some((c) => near(systemOf(c.coord), systemOf(coord)));
@@ -93,7 +101,7 @@ export function turretsAt(s: FSave, coord: string) {
   const c = s.colonies[coord];
   if (!c) return 0;
   const cover = activeColonies(s).filter((f) => f.role === "fortress" && f.coord !== coord && near(systemOf(f.coord), systemOf(coord)));
-  return 1 + 2 * c.bulwark + (c.role === "fortress" ? 3 * c.level : 0) + levels(cover) + (ownsSystem(s, 6) ? 2 : 0) + (onPath(s, "warden") ? WARDEN_TURRETS : 0);
+  return (spec(s, "planet_net") ? 4 : spec(s, "flak_ring") ? 0 : 1) + 2 * c.bulwark + (c.role === "fortress" ? 3 * c.level : 0) + levels(cover) + (ownsSystem(s, 6) ? 2 : 0) + (onPath(s, "warden") ? WARDEN_TURRETS : 0);
 }
 
 export const isRole = (x: unknown): x is RoleId => ROLES.some((r) => r.id === x);

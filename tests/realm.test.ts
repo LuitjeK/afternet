@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
+import { start } from "./help";
 import { economyExtra, isSupplied, ownsSystem, turretsAt, type Colony } from "@/game/frontier/colonies";
 import { MAX_COLONIES, type RoleId } from "@/game/frontier/config";
 import { sector } from "@/game/frontier/sector";
@@ -7,7 +8,7 @@ import { sector } from "@/game/frontier/sector";
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 11, 21, 12);
 const rich = () => {
-  const s = F.newFrontier("tester", "", T0, 4242);
+  const s = start(T0, 4242);
   s.stock = { metals: 50_000, minerals: 50_000, data: 5_000 };
   s.ships = F.fleetSet({ escort: 60, striker: 40, lander: 10 });
   return s;
@@ -102,7 +103,7 @@ describe("Realm", () => {
     expect(() => F.nameSystem(s, 1, "Hearthlight", T0)).toThrow();
     for (const p of inSystem(s, 1)) s.colonies[p.coord] = colony(p.coord);
     expect(ownsSystem(s, 1)).toBe(true);
-    expect(economyExtra(s).mult).toBeCloseTo(1.15);
+    expect(economyExtra(s).mult.metals).toBeCloseTo(1.15);
     s = F.nameSystem(s, 1, "Hearthlight", T0);
     expect(s.systemNames[1]).toBe("Hearthlight");
     expect(() => F.nameSystem(s, 1, "<b>", T0)).toThrow();
@@ -171,16 +172,5 @@ describe("Realm", () => {
     expect(step.colonies).toEqual(jump.colonies);
     expect(step.levels).toEqual(jump.levels);
     expect(Math.abs(step.stock.metals - jump.stock.metals)).toBeLessThan(1);
-  });
-
-  it("a save from before the realm keeps everything and gains the new fields", () => {
-    const old = rich() as unknown as Record<string, unknown>;
-    old.version = 1;
-    delete old.colonies; delete old.systemNames; delete old.visit;
-    const s = F.advance(old as unknown as F.FSave, T0 + H);
-    expect(s.version).toBe(F.F_SAVE_VERSION);
-    expect(s.colonies).toEqual({});
-    expect(s.ships).toEqual(rich().ships);
-    expect(F.isFSave(old)).toBe(true);
   });
 });

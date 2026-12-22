@@ -8,12 +8,12 @@ import { rand } from "../rand";
 import { MAX_BREAKTHROUGHS, breakDef, makeOffer, mine, newLab, remnantTakes, studyCost, studySeconds, theirs, type BreakId, type Lab } from "./breakthroughs";
 import { battle, total, type BattleResult, type Force, type Mods, type RoundLog } from "./combat";
 import {
-  ALERT_DECAY_H, ALERT_DEFENCE, ALL_FBUILDINGS, BASE_MIN, F_START_LEVELS, F_START_SHIPS, F_START_STOCK, FRONTIER_TECHS, FUEL_PER_SHIP_JUMP,
+  ALERT_DECAY_H, ALERT_DEFENCE, ALL_FBUILDINGS, BASE_MIN, F_START_LEVELS, F_START_SHIPS, F_START_STOCK, FUEL_PER_SHIP_JUMP,
   HEAT_ATTACK_AT, HEAT_DECAY_PER_DAY, JUMP_MIN, LANDING_WAIT_H, MAX_ALERT, MAX_HEAT, MAX_SHIP_BATCH, RAID_ETA_MIN_H, RAID_ETA_PER_TECH_H,
   RAID_ETA_START_H, RAID_MAX_SHARE, REBUILD_H, REGROW_H, REINFORCE_BASE, REINFORCE_PER_ALERT, SALVAGE_PER_DRONE, SCAN_DATA_PER_JUMP,
   SCAN_MIN_PER_JUMP, COMMON_SHIPS, SHIP_IDS, UNITS, scanDef, shipDef, type ScanKind, type ShipId,
   COLONY_GRACE_H, COLONY_RAID_SHARE, COLONY_RAID_SIZE, HOLD_REMNANT_H, HOLD_WILD_H, MAX_BULWARK, MAX_COLONIES, MAX_ROLE_LEVEL, QUEUE_LENGTH,
-  STRIKE_BASE, baseCost, baseSeconds, YARD_POWER, YARD_SPEED, claimCost, roleDef, workCost, workSeconds, type ColonyWork, type RoleId,
+  STRIKE_BASE, LAB_SPEED, baseCost, baseSeconds, YARD_POWER, YARD_SPEED, claimCost, roleDef, workCost, workSeconds, type ColonyWork, type RoleId,
 } from "./config";
 import {
   activeColonies, economyExtra, isRole, listenHours, nameOfSystem, ownsSystem, quietScans, systemOf, turretsAt, yardFactor, type Colony,
@@ -22,16 +22,21 @@ import { PATHS, RANSACK_HEAT, TURN_DATA, TURN_H, TURN_SCAN_H, onPath, pathDef, t
 import { ALLY_HELP, DRIFT_WARNING_H, factionAt, factionDef, factionTick, isAlly, meetFactions, react, shiftTrust, type FactionId, type FactionsState } from "./factions";
 import { askTick, endAsk, fulfilledBy, keepPromise } from "./promises";
 import { JOINT_EVERY_H, JOINT_LEFT, JOINT_LOST, JOINT_WON, allShips, cutOf, jointBlocked, jointHush, partnerName, partnerShips, splitBattle, type Partner } from "./joint";
+import { buildingNeeds, flightNeeds, missing, roleNeeds, shipNeeds, studyNeeds, type Need } from "./needs";
+import { buildLanes, ofRace, perOrder, raceDef, type RaceId } from "./races";
+import { ACTS, actAt, actStart, type Season } from "./season";
+import { isSpecBuilding, spec, SPEC_AT, SPECS, type SpecBuilding, type SpecId } from "./specs";
 import { HOME_COORD, jumpsTo, planetAt, sector, type Owner, type PlanetDef } from "./sector";
 
-export const F_SAVE_VERSION = 8;
+/** Version 9 is the first with seasons. Runs from before that have ended. */
+export const F_SAVE_VERSION = 9;
 const H = 3_600_000;
 const DAY = 24 * H;
 
 export type Ships = Record<ShipId, number>;
 export type LandingOption = "plunder" | "ransack" | "salvage" | "archives" | "sabotage" | "leave" | "claim";
 
-export interface FQueue { id: string; kind: "building" | "research" | "ship"; target: string; targetLevel: number; count?: number; startedAt: number; finishesAt: number }
+export interface FQueue { id: string; kind: "building" | "ship"; target: string; targetLevel: number; count?: number; startedAt: number; finishesAt: number }
 export interface PlanetState { alert: number; alertAt: number; lostDrones: number; lostTurrets: number; lostAt: number; taken: number; takenAt: number; adapted: number }
 export interface Intel {
   surface?: { at: number; owner: Owner; loot: Required<Cost>; drones: [number, number]; turrets: [number, number] };
@@ -74,7 +79,7 @@ export interface Report {
   id: string; at: number; kind: "battle" | "raid" | "scan" | "landing" | "colony"; title: string; body: string;
   won?: boolean; coord?: string; lost?: Force; killed?: Force; loot?: Cost; rounds?: RoundLog[];
 }
-export interface LogEntry { id: number; kind: "event" | "battle" | "raid" | "system" | "objective" | "colony" | "faction"; text: string; at: number }
+export interface LogEntry { id: number; kind: "event" | "battle" | "raid" | "system" | "objective" | "colony" | "faction" | "season"; text: string; at: number }
 export interface Stats { scans: number; defenceScans: number; shipsBuilt: number; wins: number; losses: number; plundered: number; raidsSurvived: number; raidsRepelled: number; farthestWin: number; shipsLost: number; claimed?: number; liberated?: number; joint?: number }
 
 export interface FSave {
@@ -87,7 +92,6 @@ export interface FSave {
   stock: Amounts;
   stockAt: number;
   levels: Record<string, number>;
-  tech: Record<string, number>;
   queues: FQueue[];
   ships: Ships;
   planets: Record<string, PlanetState>;
@@ -121,6 +125,11 @@ export interface FSave {
   // v6
   /** The three factions, once you met them. */
   factions: FactionsState | null;
+  // v9
+  race: RaceId;
+  season: Season;
+  /** What your level 5 buildings became. */
+  specs: Partial<Record<SpecBuilding, SpecId>>;
 }
 
 export class GameError extends Error {}
@@ -143,38 +152,22 @@ export const shipCount = (sh: Partial<Ships>) => SHIP_IDS.reduce((a, k) => a + (
 
 export function isFSave(x: unknown): x is FSave {
   const s = x as FSave;
-  return !!s && typeof s === "object" && s.mode === "frontier" && typeof s.alias === "string" && typeof s.seed === "number" && !!s.stock && !!s.ships;
+  return !!s && typeof s === "object" && s.mode === "frontier" && s.version >= 9 && typeof s.alias === "string" && typeof s.seed === "number" && !!s.stock && !!s.ships;
 }
 
 const newOrders = (): Orders => ({ reinforce: "press", defend: false, arms: false });
 
-export function newFrontier(alias: string, homeName: string, now: number, seed = Math.floor(Math.random() * 2 ** 31)): FSave {
+export function newFrontier(alias: string, homeName: string, now: number, seed = Math.floor(Math.random() * 2 ** 31), race: RaceId = "hearthborn"): FSave {
   const s: FSave = {
     version: F_SAVE_VERSION, mode: "frontier", alias, homeName: homeName || "Hearth I", createdAt: now, seed,
-    stock: { ...F_START_STOCK }, stockAt: now, levels: { ...F_START_LEVELS }, tech: {}, queues: [], ships: { ...F_START_SHIPS },
+    stock: { ...F_START_STOCK }, stockAt: now, levels: { ...F_START_LEVELS }, queues: [], ships: { ...F_START_SHIPS },
     planets: {}, intel: {}, scans: [], fleets: [], heat: 0, heatAt: now, incoming: null, reports: [], unread: [], log: [], objectivesDone: [],
     stats: { scans: 0, defenceScans: 0, shipsBuilt: 0, wins: 0, losses: 0, plundered: 0, raidsSurvived: 0, raidsRepelled: 0, farthestWin: 0, shipsLost: 0 },
     lastVisit: now, nextId: 1, colonies: {}, systemNames: {}, visit: null, lab: newLab(), path: null, orders: newOrders(), factions: null,
+    race, season: { n: 1, act: 1 }, specs: {},
   };
-  log(s, "system", `${alias} took command at ${HOME_COORD}. The Remnant, the explorers who came before you, hold the rest of Sector 7. They have not noticed you yet.`, now);
+  log(s, "system", `${alias} took command at ${HOME_COORD}. You lead the ${raceDef(race).name}. The Remnant, the explorers who came before you, hold the rest of Sector 7. They have not noticed you yet.`, now);
   return s;
-}
-
-/** Bring an older run up to the current format. Everything earned so far is kept. */
-function migrate(s: FSave) {
-  if (s.version >= F_SAVE_VERSION) return;
-  s.colonies ??= {};
-  s.systemNames ??= {};
-  s.visit ??= null;
-  s.lab ??= newLab();
-  s.path ??= null;
-  s.orders ??= newOrders();
-  s.factions ??= null;
-  if (s.factions) { s.factions.ally ??= null; s.factions.betrayed ??= []; s.factions.asks ??= {}; }
-  s.ships = { ...noShips(), ...s.ships };
-  for (const f of s.fleets) f.ships = { ...noShips(), ...f.ships };
-  for (const c of Object.values(s.colonies)) c.guard = { ...noShips(), ...c.guard };
-  s.version = F_SAVE_VERSION;
 }
 
 // ---------- derived state ----------
@@ -203,7 +196,7 @@ export function garrisonNow(s: FSave, coord: string, at: number): { drones: numb
   const def = planetAt(s.seed, coord);
   if (!def || def.owner !== "remnant" || s.colonies[coord]) return { drones: 0, turrets: 0 };
   const p = peek(s, coord);
-  const mult = (1 + ALERT_DEFENCE * alertNow(s, coord, at)) * (1 + 0.1 * p.adapted);
+  const mult = (1 + ALERT_DEFENCE * alertNow(s, coord, at)) * (1 + 0.1 * p.adapted) * actAt(s, at).garrison;
   const left = Math.max(0, 1 - (at - p.lostAt) / rebuildMs(s));
   return {
     drones: Math.max(0, Math.round(def.drones * mult) - Math.round(p.lostDrones * left)),
@@ -231,14 +224,15 @@ export function reinforceChance(s: FSave, coord: string, at: number) {
 }
 
 export function heatNow(s: FSave, at: number) {
-  return Math.max(0, s.heat - (HEAT_DECAY_PER_DAY * (ownsSystem(s, 5) ? 2 : 1) * (theirs(s, "open_archives") ? 0.5 : 1) * Math.max(0, at - s.heatAt)) / DAY);
+  return Math.max(heatFloor(s, at), s.heat - (HEAT_DECAY_PER_DAY * (ownsSystem(s, 5) ? 2 : 1) * (theirs(s, "open_archives") ? 0.5 : 1) * Math.max(0, at - s.heatAt)) / DAY);
 }
+/** In the later acts the Remnant never calms down completely, but calm enough to hold off a raid. */
+export const heatFloor = (s: FSave, at: number) => Math.min(actAt(s, at).floor, heatLimit(s) - 1);
 
-export const techTotal = (tech: Record<string, number>) => Object.values(tech).reduce((a, b) => a + b, 0);
 /** Raids start slow and get faster with every breakthrough (Kevin: "lange ETA, die naarmate je vordert sneller kan"). */
-export const raidEtaHours = (s: Pick<FSave, "tech" | "lab">) => Math.max(RAID_ETA_MIN_H, RAID_ETA_START_H - RAID_ETA_PER_TECH_H * (techTotal(s.tech) + s.lab.mine.length));
+export const raidEtaHours = (s: Pick<FSave, "specs" | "lab">) => Math.max(RAID_ETA_MIN_H, RAID_ETA_START_H - RAID_ETA_PER_TECH_H * s.lab.mine.length) - (spec(s, "open_institute") ? 2 : 0);
 /** Hours between spotting a raid and its arrival, with everything that helps you see it sooner. */
-export const raidWarningHours = (s: FSave) => raidEtaHours(s) + listenHours(s) + (mine(s, "early_warning") ? 4 : 0) + (isAlly(s, "drift") ? DRIFT_WARNING_H : 0);
+export const raidWarningHours = (s: FSave) => raidEtaHours(s) + listenHours(s) + (mine(s, "early_warning") ? 4 : 0) + (spec(s, "deep_ear") ? 3 : 0) + (isAlly(s, "drift") ? DRIFT_WARNING_H : 0);
 /** The heat at which the Remnant sends a raid. */
 export const heatLimit = (s: FSave) => HEAT_ATTACK_AT - (theirs(s, "early_warning") ? 1 : 0);
 export const queueLength = (s: FSave) => (mine(s, "second_crew") ? 5 : QUEUE_LENGTH);
@@ -247,40 +241,41 @@ export const raidShare = (s: FSave) => (mine(s, "silent_vaults") ? 0.1 : theirs(
 const wreckValue = (s: FSave) => SALVAGE_PER_DRONE * (mine(s, "reclaimers") ? 2 : 1);
 const yardLevels = (s: FSave) => Math.max(0, (s.levels.shipyard ?? 1) - 1);
 
-export function travelMinutes(coord: string, ships: Partial<Ships>, tech: Record<string, number>) {
+export function travelMinutes(coord: string, ships: Partial<Ships>) {
   if (shipCount(ships) === 0) ships = { escort: 1 };
   const slowest = Math.max(...SHIP_IDS.filter((k) => (ships[k] ?? 0) > 0).map((k) => shipDef(k).speed));
-  return Math.round((BASE_MIN + JUMP_MIN * jumpsTo(coord)) * slowest * (1 - 0.1 * (tech.drives ?? 0)));
+  return Math.round((BASE_MIN + JUMP_MIN * jumpsTo(coord)) * slowest);
 }
 export const fuelCost = (coord: string, ships: Partial<Ships>): Cost => ({ minerals: FUEL_PER_SHIP_JUMP * shipCount(ships) * Math.max(1, jumpsTo(coord)) });
 
 /** Travel, fuel and ships as they are for this run, with system and shipyard bonuses. */
-export const fleetMinutes = (s: FSave, coord: string, ships: Partial<Ships>, tech = s.tech) => Math.round(travelMinutes(coord, ships, tech) * (1 - YARD_SPEED * yardLevels(s)) * (ownsSystem(s, 8) ? 0.85 : 1));
+export const fleetMinutes = (s: FSave, coord: string, ships: Partial<Ships>) => Math.round(travelMinutes(coord, ships) * (1 - YARD_SPEED * yardLevels(s)) * (ownsSystem(s, 8) ? 0.85 : 1));
 export const fleetFuel = (s: FSave, coord: string, ships: Partial<Ships>): Cost => ({ minerals: mine(s, "long_tanks") ? 0 : Math.ceil((fuelCost(coord, ships).minerals ?? 0) * (ownsSystem(s, 3) ? 0.5 : 1)) });
 export function shipsCost(s: FSave, id: ShipId, n: number): Cost {
   const c = shipDef(id).cost, f = yardFactor(s).cost * n;
   return { metals: Math.ceil((c.metals ?? 0) * f), minerals: Math.ceil((c.minerals ?? 0) * f), data: Math.ceil((c.data ?? 0) * f) };
 }
 export const shipsSeconds = (s: FSave, id: ShipId, n: number, levels = s.levels) => Math.round(shipSeconds(id, levels) * n * yardFactor(s).time);
-export const noticeChance = (s: FSave, kind: ScanKind, coord: string) => (mine(s, "ghost_signals") || quietScans(s, coord) ? 0 : alarmChance(kind, s.tech));
+export const noticeChance = (s: FSave, kind: ScanKind, coord: string) => (mine(s, "ghost_signals") || quietScans(s, coord) ? 0 : scanDef(kind).alarm * (spec(s, "deep_ear") ? 0.5 : 1));
 
 const scanEffort = (s: FSave) => (onPath(s, "shade") ? 0.5 : 1);
-export const scanCost = (s: FSave, kind: ScanKind, coord: string): Cost => ({ data: Math.ceil((scanDef(kind).data + SCAN_DATA_PER_JUMP * jumpsTo(coord)) * scanEffort(s)) });
+export const scanCost = (s: FSave, kind: ScanKind, coord: string): Cost => ({ data: Math.ceil((scanDef(kind).data + SCAN_DATA_PER_JUMP * jumpsTo(coord)) * scanEffort(s) * (kind === "surface" && spec(s, "wide_net") ? 2 : 1)) });
 export function scanMinutes(s: FSave, kind: ScanKind, coord: string, levels = s.levels) {
-  return Math.round(scanEffort(s) * (scanDef(kind).minutes + SCAN_MIN_PER_JUMP * jumpsTo(coord)) * (1 - 0.1 * Math.max(0, (levels.scanner_array ?? 1) - 1)));
+  return Math.round(scanEffort(s) * (spec(s, "deep_ear") ? 1.5 : 1) * (scanDef(kind).minutes + SCAN_MIN_PER_JUMP * jumpsTo(coord)) * (1 - 0.1 * Math.max(0, (levels.scanner_array ?? 1) - 1)));
 }
-export const alarmChance = (kind: ScanKind, tech: Record<string, number>) => scanDef(kind).alarm * Math.max(0, 1 - 0.35 * (tech.quiet_scanners ?? 0));
 
 export const shipSeconds = (id: ShipId, levels: Record<string, number>) => Math.round(shipDef(id).seconds * Math.max(0.3, 1 - 0.1 * ((levels.shipyard ?? 1) - 1)));
 /** What one ship of this type can carry home. */
-export const shipCargo = (s: FSave, id: ShipId) => Math.round((UNITS[id].cargo ?? 0) * (1 + 0.25 * (s.tech.cargo_holds ?? 0)) * (mine(s, "folded_holds") ? 2 : 1));
+export const shipCargo = (s: FSave, id: ShipId) => Math.round((UNITS[id].cargo ?? 0) * (mine(s, "folded_holds") ? 2 : 1));
 export const cargoRoom = (s: FSave, ships: Partial<Ships>) => SHIP_IDS.reduce((a, k) => a + (ships[k] ?? 0) * shipCargo(s, k), 0);
 /** Only Phantoms: nobody sees this fleet coming. */
 export const unseen = (ships: Partial<Ships>) => (ships.phantom ?? 0) > 0 && shipCount(ships) === ships.phantom;
 
-// Who fights how. Yours: Shipyard levels, earlier research, breakthroughs. Theirs: what they took from your offers.
+// Who fights how. Yours: Shipyard levels, its specialisation, breakthroughs. Theirs: what they took from your offers.
+/** How much harder your ships hit, and how much more they take, than fresh from a level 1 yard. */
+export const shipEdge = (s: FSave) => 1 + YARD_POWER * yardLevels(s) + (spec(s, "elite_yard") ? 0.25 : spec(s, "mass_yard") ? -0.1 : 0);
 const myMods = (s: FSave): Mods => ({
-  attack: 1 + 0.1 * (s.tech.targeting ?? 0) + YARD_POWER * yardLevels(s), hull: 1 + 0.1 * (s.tech.plating ?? 0) + YARD_POWER * yardLevels(s), shield: 0,
+  attack: shipEdge(s), hull: shipEdge(s), shield: 0,
   screen: mine(s, "shepherds") ? ["lander", "escort"] : undefined, vs: mine(s, "siege_lances") ? { escort: { turret: 1 } } : undefined,
 });
 const landingMods = (s: FSave): Mods => ({ ...myMods(s), first: mine(s, "cold_approach") });
@@ -292,7 +287,8 @@ const raidMods = (s: FSave): Mods => ({
 const groundMods = (s: FSave, adapted = 0): Mods => ({ attack: 1 + 0.1 * adapted, hull: 1, shield: 0, first: theirs(s, "early_guns") });
 
 /** Ships at home, as a force. */
-export const homeForce = (s: FSave): Force => ({ ...s.ships, turret: 2 * (s.levels.gun_platform ?? 0) });
+export const homeForce = (s: FSave): Force => ({ ...s.ships, turret: gunsPerLevel(s) * (s.levels.gun_platform ?? 0) });
+export const gunsPerLevel = (s: FSave) => (spec(s, "flak_ring") ? 3 : spec(s, "planet_net") ? 1 : 2);
 
 /** What a raid will run into: your base, or the colony it is heading for. */
 export function defenceAgainst(s: FSave, r: Raid): Force {
@@ -322,7 +318,7 @@ function addHeat(s: FSave, at: number, n: number) {
   // Raids look for colonies first, once those have had a day to settle.
   const open = activeColonies(s).filter((c) => at - c.since >= (theirs(s, "ghost_convoys") ? 0 : COLONY_GRACE_H) * H);
   const target = open.length && rand(s.seed + k * 41) < COLONY_RAID_SHARE ? open[Math.floor(rand(s.seed + k * 43) * open.length)].coord : undefined;
-  const size = (target ? COLONY_RAID_SIZE : 1) * (ownsSystem(s, 9) ? 0.75 : 1);
+  const size = actAt(s, at).raid * (target ? COLONY_RAID_SIZE : 1) * (ownsSystem(s, 9) ? 0.75 : 1);
   const drones = Math.max(1, Math.round((2 + heat * 1.2 + s.stats.wins * 0.4 + realm * 0.5) * (0.85 + rand(s.seed + k * 17) * 0.3) * size)) + (theirs(s, "decoys") && rand(s.seed + k * 59) < 1 / 3 ? 4 : 0);
   const raiders = Math.max(1, Math.round((2 + heat * 0.6 + realm * 0.15) * (0.85 + rand(s.seed + k * 29) * 0.3) * size));
   const eta = raidWarningHours(s);
@@ -513,6 +509,11 @@ function finishScan(s: FSave, j: ScanJob) {
   if (j.kind === "surface") {
     intel.surface = surfaceIntel(s, j.coord, at, j.seed);
     text = def.owner === "remnant" ? "Remnant-held. Defences estimated, loot measured." : "Unclaimed. Nothing guards it.";
+    if (spec(s, "wide_net")) {
+      const more = sector(s.seed).filter((p) => p.system === def.system && p.coord !== j.coord && p.owner !== "home" && !s.colonies[p.coord] && !factionAt(s, p.coord));
+      for (const [i, p] of more.entries()) s.intel[p.coord] = { ...s.intel[p.coord], surface: surfaceIntel(s, p.coord, at, j.seed + 17 * (i + 1)) };
+      if (more.length) text += ` The net also caught ${more.map((p) => p.name).join(", ")}.`;
+    }
   }
   if (j.kind === "defence" || deep) {
     s.stats.defenceScans++;
@@ -823,6 +824,7 @@ export const F_OBJECTIVES: FObjective[] = [
   { id: "f-scan", text: "Scan a planet", reward: { data: 60 }, done: (s) => s.stats.scans >= 1 },
   { id: "f-dscan", text: "Run a defence scan", reward: { data: 80 }, done: (s) => s.stats.defenceScans >= 1 },
   { id: "f-break", text: "Make your first breakthrough", reward: { metals: 400, data: 60 }, done: (s) => s.lab.mine.length >= 1 },
+  { id: "f-lab", text: "Raise the Research Lab to level 2", reward: { minerals: 300, data: 80 }, done: (s) => (s.levels.research_lab ?? 0) >= 2 },
   { id: "f-ships", text: "Build 5 ships", reward: { metals: 300, minerals: 200 }, done: (s) => s.stats.shipsBuilt >= 5 },
   { id: "f-win", text: "Win a landing on a Remnant planet", reward: { metals: 500 }, done: (s) => s.stats.wins >= 1 },
   { id: "f-plunder", text: "Bring home 3,000 resources", reward: { minerals: 600 }, done: (s) => s.stats.plundered >= 3000 },
@@ -834,6 +836,7 @@ export const F_OBJECTIVES: FObjective[] = [
   { id: "f-ally", text: "Seal an alliance with a faction", reward: { data: 250 }, done: (s) => !!s.factions?.ally },
   { id: "f-joint", text: "Win a battle together with a faction", reward: { metals: 600, minerals: 400 }, done: (s) => (s.stats.joint ?? 0) >= 1 },
   { id: "f-system", text: "Own every planet in one system", reward: { data: 300 }, done: (s) => Object.keys(s.colonies).some((c) => ownsSystem(s, systemOf(c))) },
+  { id: "f-spec", text: "Specialise a level 5 building", reward: { metals: 800, data: 150 }, done: (s) => Object.keys(s.specs).length >= 1 },
   { id: "f-guns", text: "Raise the Gun Platform to level 3", reward: { metals: 600 }, done: (s) => (s.levels.gun_platform ?? 0) >= 3 },
   { id: "f-raid", text: "Survive a Remnant raid", reward: { data: 200 }, done: (s) => s.stats.raidsSurvived >= 1 },
   { id: "f-repel", text: "Destroy every ship in a raid", reward: { metals: 1000, minerals: 600 }, done: (s) => s.stats.raidsRepelled >= 1 },
@@ -875,9 +878,15 @@ function nextEvent(s: FSave): Ev | null {
   }
   if (s.lab.study) { const at = s.lab.study.finishesAt; evs.push({ at, run: () => {
     s.lab.study = null;
-    s.lab.offer = makeOffer(s);
-    log(s, "system", "Your lab has three breakthroughs in reach. Pick one before the Remnant hears of it.", at);
+    s.lab.offer = s.lab.next ?? makeOffer(s);
+    s.lab.next = undefined;
+    s.lab.seen = s.lab.offer.map((id) => breakDef(id).area);
+    log(s, "system", `Your lab has ${s.lab.offer.length === 2 ? "two" : "three"} breakthroughs in reach. Pick one before the Remnant hears of it.`, at);
   } }); }
+  if (s.season.act < ACTS.length) {
+    const act = ACTS[s.season.act], at = actStart(s, act.id);
+    evs.push({ at, run: () => { coolTo(s, at); s.season.act = act.id; log(s, "season", `Act ${act.id}: ${act.name}. ${act.they}`, at); } });
+  }
   if (mine(s, "resistance")) for (const c of Object.values(s.colonies)) if (c.occupier) {
     const at = (c.fellAt ?? s.stockAt) + RESIST_H * H;
     evs.push({ at, run: () => {
@@ -924,18 +933,18 @@ const sumOf = (c: Cost) => (c.metals ?? 0) + (c.minerals ?? 0) + (c.data ?? 0);
 /** When the next thing happens (for the UI clock). */
 export function nextEventAt(s: FSave): number {
   const e = nextEvent(s);
-  const q = s.queues.filter((x) => x.kind !== "ship").map((x) => x.finishesAt);
+  const q = s.queues.filter((x) => x.kind === "building").map((x) => x.finishesAt);
   return Math.min(e?.at ?? Infinity, ...q);
 }
 
 function settleTo(s: FSave, at: number) {
   if (at < s.stockAt) return;
-  const jobs: Job[] = s.queues.filter((q) => q.kind !== "ship").map((q) => ({ id: q.id, kind: q.kind as Job["kind"], target: q.target, targetLevel: q.targetLevel, finishesAt: q.finishesAt }));
-  const { state, completed } = settle({ stock: s.stock, at: s.stockAt, levels: s.levels as never, tech: s.tech }, jobs, at, economyExtra(s));
-  s.stock = state.stock; s.stockAt = state.at; s.levels = state.levels; s.tech = state.tech;
+  const jobs: Job[] = s.queues.filter((q) => q.kind === "building").map((q) => ({ id: q.id, target: q.target, targetLevel: q.targetLevel, finishesAt: q.finishesAt }));
+  const { state, completed } = settle({ stock: s.stock, at: s.stockAt, levels: s.levels as never }, jobs, at, economyExtra(s));
+  s.stock = state.stock; s.stockAt = state.at; s.levels = state.levels;
   for (const c of completed) {
-    const name = (c.kind === "building" ? ALL_FBUILDINGS : FRONTIER_TECHS).find((x) => x.id === c.target)?.name;
-    log(s, "system", `${name} reached level ${c.targetLevel}.`, c.finishesAt);
+    const name = ALL_FBUILDINGS.find((x) => x.id === c.target)?.name;
+    log(s, "system", `${name} reached level ${c.targetLevel}.${isSpecBuilding(c.target) && c.targetLevel === SPEC_AT ? " Choose what it becomes on the Base screen." : ""}`, c.finishesAt);
   }
   const done = new Set(completed.map((c) => c.id));
   s.queues = s.queues.filter((q) => !done.has(q.id));
@@ -943,7 +952,6 @@ function settleTo(s: FSave, at: number) {
 
 export function advance(save: FSave, now: number): FSave {
   const s = clone(save);
-  migrate(s);
   for (let guard = 0; guard < 5000; guard++) {
     const ev = nextEvent(s);
     if (!ev || ev.at > now) break;
@@ -965,7 +973,19 @@ export function advance(save: FSave, now: number): FSave {
 const queued = (s: FSave, kind: FQueue["kind"]) => s.queues.filter((q) => q.kind === kind);
 /** Orders in a queue run one after the other; this is when the next one can start. */
 const freeAt = (jobs: { finishesAt: number }[], now: number) => Math.max(now, ...jobs.map((j) => j.finishesAt));
+const needs = (s: FSave, list: Need[]) => { const why = missing(s, list); if (why) throw new GameError(why); };
 const full = (s: FSave) => `The queue is full. ${queueLength(s)} orders at a time.`;
+
+/** What a level costs you, with a Foundry's discount. */
+export function buildCost(s: FSave, def: (typeof ALL_FBUILDINGS)[number], target: number): Cost {
+  const c = baseCost(def, target);
+  return spec(s, "foundry") ? { ...c, metals: Math.round((c.metals ?? 0) * 0.8) } : c;
+}
+/** When a new building order can start: once a crew is free, and after earlier levels of the same building. */
+function buildStart(s: FSave, id: string, now: number) {
+  const jobs = queued(s, "building"), ends = jobs.map((q) => q.finishesAt).sort((a, b) => b - a);
+  return Math.max(now, ends[buildLanes(s) - 1] ?? now, ...jobs.filter((q) => q.target === id).map((q) => q.finishesAt));
+}
 
 export function upgrade(save: FSave, id: string, now: number): FSave {
   const s = advance(save, now);
@@ -975,10 +995,12 @@ export function upgrade(save: FSave, id: string, now: number): FSave {
   const target = (s.levels[id] ?? 0) + queue.filter((q) => q.target === id).length + 1;
   if (target > maxLevel(def as never)) throw new GameError("Already at maximum level.");
   if (queue.length >= queueLength(s)) throw new GameError(full(s));
-  const cost = baseCost(def, target);
+  needs(s, buildingNeeds(s, id, target));
+  const cost = buildCost(s, def, target);
   if (!canPay(s.stock, cost)) throw new GameError("Not enough resources.");
   s.stock = pay(s.stock, cost);
-  s.queues.push({ id: uid(s, "q"), kind: "building", target: id, targetLevel: target, startedAt: freeAt(queue, now), finishesAt: freeAt(queue, now) + baseSeconds(def, target) * 1000 });
+  const start = buildStart(s, id, now);
+  s.queues.push({ id: uid(s, "q"), kind: "building", target: id, targetLevel: target, startedAt: start, finishesAt: start + baseSeconds(def, target) * 1000 });
   return s;
 }
 
@@ -987,8 +1009,45 @@ export function cancelBuilding(save: FSave, now: number): FSave {
   const s = advance(save, now);
   const last = queued(s, "building").at(-1);
   if (!last) throw new GameError("Nothing is queued.");
-  s.stock = add(s.stock, baseCost(ALL_FBUILDINGS.find((b) => b.id === last.target)!, last.targetLevel));
+  s.stock = add(s.stock, buildCost(s, ALL_FBUILDINGS.find((b) => b.id === last.target)!, last.targetLevel));
   s.queues = s.queues.filter((q) => q.id !== last.id);
+  return s;
+}
+
+/** Decide what a level 5 building becomes. There is no way back this season. */
+export function specialise(save: FSave, building: string, id: SpecId, now: number): FSave {
+  const s = advance(save, now);
+  if (!isSpecBuilding(building)) throw new GameError("This building can't specialise.");
+  const d = SPECS[building].find((x) => x.id === id);
+  if (!d) throw new GameError("Unknown choice.");
+  if (s.specs[building]) throw new GameError("This building already made its choice.");
+  if ((s.levels[building] ?? 0) < SPEC_AT) throw new GameError(`Needs level ${SPEC_AT}.`);
+  coolTo(s, now);
+  s.specs[building] = id;
+  log(s, "system", `${ALL_FBUILDINGS.find((b) => b.id === building)!.name} became a ${d.name}. ${d.good}`, now);
+  checkObjectives(s, now);
+  return s;
+}
+
+/** What the next study costs and how long it takes you. */
+export function nextStudy(s: FSave): { cost: Cost; seconds: number } {
+  const n = s.lab.mine.length, c = studyCost(n), f = spec(s, "black_lab") ? 1.5 : 1;
+  return {
+    cost: { metals: Math.round((c.metals ?? 0) * f), minerals: Math.round((c.minerals ?? 0) * f), data: Math.round((c.data ?? 0) * f) },
+    seconds: Math.round(studySeconds(n) * (1 - LAB_SPEED * Math.max(0, (s.levels.research_lab ?? 1) - 1)) * (spec(s, "open_institute") ? 0.6 : 1)),
+  };
+}
+/** Ixen: what the running or the next study will bring. */
+export const foresight = (s: FSave): BreakId[] | null => (!ofRace(s, "ixen") || s.lab.offer || s.lab.mine.length >= MAX_BREAKTHROUGHS ? null : s.lab.next ?? makeOffer(s));
+export const skipCost = (s: FSave): Cost => ({ data: Math.round((studyCost(s.lab.mine.length).data ?? 0) / 2) });
+/** Ixen: leave these ideas alone and listen for others, before the study starts. */
+export function lookFurther(save: FSave, now: number): FSave {
+  const s = advance(save, now);
+  if (!ofRace(s, "ixen")) throw new GameError("Only the Ixen can hear what a study will bring.");
+  if (s.lab.study || s.lab.offer) throw new GameError("Your lab is already on it.");
+  if (!canPay(s.stock, skipCost(s))) throw new GameError("Not enough Data.");
+  s.stock = pay(s.stock, skipCost(s));
+  s.lab.skips++;
   return s;
 }
 
@@ -998,10 +1057,12 @@ export function startStudy(save: FSave, now: number): FSave {
   if (s.lab.offer) throw new GameError("Choose a breakthrough first.");
   if (s.lab.study) throw new GameError("The lab is busy.");
   if (s.lab.mine.length >= MAX_BREAKTHROUGHS) throw new GameError("Your lab has done all it can.");
-  const n = s.lab.mine.length, cost = studyCost(n);
+  needs(s, studyNeeds(s.lab.mine.length));
+  const { cost, seconds } = nextStudy(s);
   if (!canPay(s.stock, cost)) throw new GameError("Not enough resources.");
   s.stock = pay(s.stock, cost);
-  s.lab.study = { startedAt: now, finishesAt: now + studySeconds(n) * 1000 };
+  s.lab.study = { startedAt: now, finishesAt: now + seconds * 1000 };
+  s.lab.next = makeOffer(s);
   return s;
 }
 
@@ -1010,7 +1071,8 @@ export function chooseBreakthrough(save: FSave, id: BreakId, now: number): FSave
   const s = advance(save, now);
   const offer = s.lab.offer;
   if (!offer?.includes(id)) throw new GameError("That breakthrough isn't on offer.");
-  const taken = remnantTakes(offer, id);
+  // A Black Lab lets something slip only every second time.
+  const taken = spec(s, "black_lab") && s.lab.mine.length % 2 === 1 ? null : remnantTakes(offer, id);
   // Fix what cools, rebuilds and grows back at the old pace before a new one applies.
   coolTo(s, now);
   for (const [coord, p] of Object.entries(s.planets)) {
@@ -1019,9 +1081,9 @@ export function chooseBreakthrough(save: FSave, id: BreakId, now: number): FSave
   }
   s.lab.offer = null;
   s.lab.mine.push(id);
-  s.lab.theirs.push(taken);
+  if (taken) s.lab.theirs.push(taken);
   if (id === "resistance") for (const c of Object.values(s.colonies)) if (c.occupier) c.fellAt = now;
-  log(s, "system", `Breakthrough: ${breakDef(id).name}. The Remnant got hold of ${breakDef(taken).name}.`, now);
+  log(s, "system", `Breakthrough: ${breakDef(id).name}. ${taken ? `The Remnant got hold of ${breakDef(taken).name}.` : "Nothing leaked out."}`, now);
   checkObjectives(s, now);
   return s;
 }
@@ -1047,13 +1109,13 @@ export function buildShips(save: FSave, id: ShipId, count: number, now: number):
   if (!SHIP_IDS.includes(id)) throw new GameError("Unknown ship.");
   if (!yardShips(s).includes(id)) throw new GameError("That ship belongs to another commander path.");
   if (n < 1 || n > MAX_SHIP_BATCH) throw new GameError(`Build 1 to ${MAX_SHIP_BATCH} at a time.`);
-  if ((s.levels.shipyard ?? 0) < 1) throw new GameError("Build a Shipyard first.");
+  needs(s, shipNeeds(id));
   const queue = queued(s, "ship");
   if (queue.length >= queueLength(s)) throw new GameError(full(s));
   const cost = shipsCost(s, id, n);
   if (!canPay(s.stock, cost)) throw new GameError("Not enough resources.");
   s.stock = pay(s.stock, cost);
-  s.queues.push({ id: uid(s, "q"), kind: "ship", target: id, targetLevel: 0, count: n, startedAt: freeAt(queue, now), finishesAt: freeAt(queue, now) + shipsSeconds(s, id, n) * 1000 });
+  s.queues.push({ id: uid(s, "q"), kind: "ship", target: id, targetLevel: 0, count: n * perOrder(s, id), startedAt: freeAt(queue, now), finishesAt: freeAt(queue, now) + shipsSeconds(s, id, n) * 1000 });
   return s;
 }
 
@@ -1085,6 +1147,7 @@ export function launch(save: FSave, coord: string, ships: Partial<Ships>, now: n
   if (order?.choice === "claim" && !isRole(order.role)) throw new GameError("Pick a role for the planet.");
   if (!def || def.owner === "home") throw new GameError("Pick another planet.");
   notTheirs(s, coord);
+  needs(s, flightNeeds(s, coord));
   const send = { ...noShips(), ...Object.fromEntries(SHIP_IDS.map((k) => [k, Math.max(0, Math.floor(ships[k] ?? 0))])) } as Ships;
   if (shipCount(send) === 0) throw new GameError("Pick at least one ship.");
   for (const k of SHIP_IDS) if (send[k] > s.ships[k]) throw new GameError(`Only ${s.ships[k]} ${k}${s.ships[k] === 1 ? "" : "s"} at home.`);
@@ -1175,7 +1238,7 @@ export function chooseLanding(save: FSave, id: string, choice: LandingOption, no
   const opt = landingOptions(s, f, now).find((o) => o.id === choice);
   if (!opt) throw new GameError("Unknown order.");
   if (!opt.ok) throw new GameError(opt.why ?? "Not possible.");
-  if (choice === "claim" && !isRole(role)) throw new GameError("Pick a role for the planet.");
+  if (choice === "claim") { if (!isRole(role)) throw new GameError("Pick a role for the planet."); needs(s, roleNeeds(role)); }
   carryOut(s, f, choice, now, role);
   checkObjectives(s, now);
   return s;
@@ -1186,8 +1249,9 @@ function followOrder(s: FSave, f: Fleet, at: number) {
   const { choice, role } = f.order!;
   f.order = undefined;
   const opt = landingOptions(s, f, at).find((o) => o.id === choice);
-  if (opt?.ok) carryOut(s, f, choice, at, role);
-  else log(s, "system", `Your fleet on ${f.coord} couldn't follow its order and waits. ${opt?.why ?? ""}`.trim(), at);
+  const why = choice === "claim" && role ? missing(s, roleNeeds(role)) : null;
+  if (opt?.ok && !why) carryOut(s, f, choice, at, role);
+  else log(s, "system", `Your fleet on ${f.coord} couldn't follow its order and waits. ${why ?? opt?.why ?? ""}`.trim(), at);
 }
 
 /** Carry out a landing order that was checked. */
@@ -1200,7 +1264,7 @@ function carryOut(s: FSave, f: Fleet, choice: LandingOption, now: number, role?:
     f.landing = "claim";
     f.landedAt = now;
     f.claim = { role: role!, until: now + hold };
-    if (strikes) f.claim.strike = { at: now + hold * 0.6, drones: 2 + Math.ceil(planetAt(s.seed, f.coord)!.drones * (0.4 + 0.4 * rand(f.seed + 5))) };
+    if (strikes) f.claim.strike = { at: now + hold * 0.6, drones: 2 + Math.ceil(planetAt(s.seed, f.coord)!.drones * actAt(s, now).garrison * (0.4 + 0.4 * rand(f.seed + 5))) };
     log(s, "colony", `Your fleet holds ${f.coord} while the outpost goes up.`, now);
     return;
   }
@@ -1262,6 +1326,7 @@ export function turnOption(s: FSave, coord: string, now: number): { cost: Cost; 
 export function turnWorld(save: FSave, coord: string, role: RoleId, now: number): FSave {
   const s = advance(save, now);
   if (!isRole(role)) throw new GameError("Pick a role for the planet.");
+  if (!s.colonies[coord]) needs(s, roleNeeds(role));
   const { cost, why } = turnOption(s, coord, now);
   if (why) throw new GameError(why);
   s.stock = pay(s.stock, cost);
@@ -1311,6 +1376,7 @@ export function changeRole(save: FSave, coord: string, role: RoleId, now: number
   if (!isRole(role) || role === c.role) throw new GameError("Pick another role.");
   if (c.occupier) throw new GameError("The Remnant holds this planet. Free it first.");
   if (c.queue.length) throw new GameError("Finish or cancel the work here first.");
+  needs(s, roleNeeds(role));
   c.role = role;
   c.level = 1;
   log(s, "colony", `${planetAt(s.seed, coord)!.name} is now a ${roleDef(role).name.toLowerCase()}.`, now);
