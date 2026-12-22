@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
 import * as D from "@/game/frontier/diplomacy";
-import { factionAt, factionTick, friendlySystems, isFriendly } from "@/game/frontier/factions";
+import { factionAt, factionTick, friendlySystems, isFriendly, react } from "@/game/frontier/factions";
 import { isSupplied, ownsSystem, type Colony } from "@/game/frontier/colonies";
 import { planetAt, sector } from "@/game/frontier/sector";
 
@@ -138,5 +138,89 @@ describe("Factions", () => {
     const s = F.advance(old, T0);
     expect(s.factions!.of.drift.trust).toBe(0);
     expect([s.stock, s.ships, s.stats]).toEqual([old.stock, old.ships, old.stats]);
+  });
+
+  describe("alliance", () => {
+    const allied = (id: "combine" | "clans" | "drift", seed = 4242) => {
+      const s = run(seed);
+      for (const f of Object.values(s.factions!.of)) f.trust = 50;
+      return D.sealAlliance(s, id, T0);
+    };
+    /** Heat 12 calls a raid as soon as a landing adds to it. */
+    const raided = (s: F.FSave) => {
+      s.heat = 11.5; s.heatAt = T0;
+      const c = sector(s.seed).find((p) => p.owner === "remnant" && p.system === 3 && !factionAt(s, p.coord))!.coord;
+      const t = F.launch(s, c, { escort: 40, striker: 30, lander: 2 }, T0, 3, { choice: "plunder" });
+      return F.advance(t, t.fleets[0].arrivesAt);
+    };
+
+    it("needs 50 trust, allows one ally, and cools the others", () => {
+      expect(() => D.sealAlliance(run(), "clans", T0)).toThrow(/50 trust/);
+      const s = allied("clans");
+      expect(Object.values(s.factions!.of).map((f) => f.trust)).toEqual([35, 50, 35]);
+      expect(() => D.sealAlliance(s, "drift", T0)).toThrow(/already/);
+      expect(D.giveGift(s, "drift", T0).factions!.of.drift.trust).toBe(39);
+    });
+
+    it("your ally thins out raids, and the Drift warns you earlier", () => {
+      const alone = raided(run()).incoming!, clans = raided(allied("clans")).incoming!, drift = raided(allied("drift")).incoming!;
+      expect(alone).toBeTruthy();
+      expect(clans.force.drone).toBeLessThan(drift.force.drone!);
+      expect(drift.force.drone).toBeLessThan(alone.force.drone!);
+      expect(drift.arrivesAt - drift.launchedAt - (alone.arrivesAt - alone.launchedAt)).toBe(4 * H);
+    });
+
+    it("the Combine pays back half of what raiders steal", () => {
+      const hit = (s: F.FSave) => {
+        s.ships = F.fleetSet({});
+        s.stock = { metals: 50_000, minerals: 50_000, data: 5_000 };
+        s.objectivesDone.push("f-friend", "f-ally"); // their Data would change the raiders' haul
+        s.incoming = { id: "x", launchedAt: T0, arrivesAt: T0, force: { drone: 30, raider: 20 }, seed: 5 };
+        return F.advance(s, T0);
+      };
+      const a = hit(run()), b = hit(allied("combine"));
+      const loot = a.reports[0].loot!.metals!;
+      expect(loot).toBeGreaterThan(0);
+      expect(b.stock.metals - a.stock.metals).toBe(Math.round(loot / 2));
+      expect(b.reports[0].body).toMatch(/paid back half/);
+    });
+
+    it("shares a scan every 12 hours, complete ones from the Drift", () => {
+      const a = F.advance(allied("clans"), T0 + 24 * H), b = F.advance(allied("drift"), T0 + 24 * H);
+      expect(Object.values(a.intel).filter((i) => i.surface)).toHaveLength(2);
+      expect(Object.values(a.intel).some((i) => i.defence)).toBe(false);
+      expect(Object.values(b.intel).filter((i) => i.surface && i.defence && i.activity)).toHaveLength(2);
+      expect(F.advance(run(), T0 + 24 * H).intel).toEqual({});
+    });
+
+    it("your ally leaves when trust runs out, and may come back", () => {
+      const s = allied("clans");
+      s.factions!.of.clans.trust = 19;
+      const t = F.advance(s, T0 + 12 * H);
+      expect(t.factions!.ally).toBeNull();
+      t.factions!.of.clans.trust = 50;
+      expect(D.sealAlliance(t, "clans", T0 + 12 * H).factions!.ally!.id).toBe("clans");
+    });
+
+    it("breaking it is final for that faction", () => {
+      const s = D.breakAlliance(allied("clans"), T0);
+      expect(s.factions!.ally).toBeNull();
+      expect(Object.values(s.factions!.of).map((f) => f.trust)).toEqual([25, -100, 25]);
+      expect(() => D.giveGift(s, "clans", T0)).toThrow(/unopened/);
+      expect(() => D.hireWarband(s, T0)).toThrow(/never deal/);
+      expect(() => D.sealAlliance(s, "clans", T0)).toThrow(/never trust/);
+      react(s, "raidBroken");
+      expect(s.factions!.of.clans.trust).toBe(-100);
+    });
+
+    it("a save with factions from before alliances keeps their trust", () => {
+      const old = run();
+      old.version = 6;
+      old.factions!.of.drift.trust = 42;
+      delete (old.factions as Partial<NonNullable<F.FSave["factions"]>>).ally;
+      delete (old.factions as Partial<NonNullable<F.FSave["factions"]>>).betrayed;
+      const s = F.advance(old, T0);
+      expect(s.factions).toMatchObject({ ally: null, betrayed: [], of: { drift: { trust: 42 } } });
+    });
   });
 });

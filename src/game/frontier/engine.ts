@@ -19,10 +19,10 @@ import {
   activeColonies, economyExtra, isRole, listenHours, nameOfSystem, ownsSystem, quietScans, systemOf, turretsAt, yardFactor, type Colony,
 } from "./colonies";
 import { PATHS, RANSACK_HEAT, TURN_DATA, TURN_H, TURN_SCAN_H, onPath, pathDef, type PathId, type PathState } from "./paths";
-import { factionAt, factionDef, factionTick, meetFactions, react, type FactionId, type FactionsState } from "./factions";
+import { ALLY_HELP, DRIFT_WARNING_H, factionAt, factionDef, factionTick, isAlly, meetFactions, react, type FactionId, type FactionsState } from "./factions";
 import { HOME_COORD, jumpsTo, planetAt, sector, type Owner, type PlanetDef } from "./sector";
 
-export const F_SAVE_VERSION = 6;
+export const F_SAVE_VERSION = 7;
 const H = 3_600_000;
 const DAY = 24 * H;
 
@@ -166,6 +166,7 @@ function migrate(s: FSave) {
   s.path ??= null;
   s.orders ??= newOrders();
   s.factions ??= null;
+  if (s.factions) { s.factions.ally ??= null; s.factions.betrayed ??= []; }
   s.ships = { ...noShips(), ...s.ships };
   for (const f of s.fleets) f.ships = { ...noShips(), ...f.ships };
   for (const c of Object.values(s.colonies)) c.guard = { ...noShips(), ...c.guard };
@@ -233,7 +234,7 @@ export const techTotal = (tech: Record<string, number>) => Object.values(tech).r
 /** Raids start slow and get faster with every breakthrough (Kevin: "lange ETA, die naarmate je vordert sneller kan"). */
 export const raidEtaHours = (s: Pick<FSave, "tech" | "lab">) => Math.max(RAID_ETA_MIN_H, RAID_ETA_START_H - RAID_ETA_PER_TECH_H * (techTotal(s.tech) + s.lab.mine.length));
 /** Hours between spotting a raid and its arrival, with everything that helps you see it sooner. */
-export const raidWarningHours = (s: FSave) => raidEtaHours(s) + listenHours(s) + (mine(s, "early_warning") ? 4 : 0);
+export const raidWarningHours = (s: FSave) => raidEtaHours(s) + listenHours(s) + (mine(s, "early_warning") ? 4 : 0) + (isAlly(s, "drift") ? DRIFT_WARNING_H : 0);
 /** The heat at which the Remnant sends a raid. */
 export const heatLimit = (s: FSave) => HEAT_ATTACK_AT - (theirs(s, "early_warning") ? 1 : 0);
 export const queueLength = (s: FSave) => (mine(s, "second_crew") ? 5 : QUEUE_LENGTH);
@@ -325,6 +326,13 @@ function addHeat(s: FSave, at: number, n: number) {
   s.heat = Math.max(0, s.heat - 3);
   const where = target ? `your colony ${planetAt(s.seed, target)?.name} (${target})` : s.homeName;
   log(s, "raid", `The Remnant is coming for ${where}: ${drones} drones and ${raiders} raiders, arriving in ${Math.round(eta)} h.`, at);
+  const ally = s.factions?.ally;
+  if (ally) {
+    const left = (n: number) => Math.max(1, Math.round(n * (1 - ALLY_HELP[ally.id])));
+    s.incoming.force = { drone: left(drones), raider: left(raiders) };
+    const gone = drones + raiders - left(drones) - left(raiders);
+    if (gone > 0) log(s, "faction", `Your allies met the raid on its way and destroyed ${gone} ship${gone === 1 ? "" : "s"}. ${left(drones)} drones and ${left(raiders)} raiders are left.`, at);
+  }
   if (s.orders.arms && onPath(s, "warden") && at >= s.path!.readyAt) rally(s, at);
   if (target && s.orders.defend) sendHelp(s, target, at);
 }
@@ -427,6 +435,9 @@ function resolveRaid(s: FSave, r: Raid) {
     stolen = { metals: Math.round(cap("metals") * f), minerals: Math.round(cap("minerals") * f), data: Math.round(cap("data") * f) };
     s.stock = add(s.stock, { metals: -stolen.metals, minerals: -stolen.minerals, data: -stolen.data });
   }
+  const refund: Required<Cost> = isAlly(s, "combine") ? { metals: Math.round(stolen.metals / 2), minerals: Math.round(stolen.minerals / 2), data: Math.round(stolen.data / 2) } : noCargo();
+  s.stock = add(s.stock, refund);
+  const paid = refund.metals + refund.minerals + refund.data > 0 ? " The Tessari Combine paid back half of it." : "";
   const repelled = total(res.attacker.end) === 0;
   const salvage = { metals: wreckValue(s) * ((res.attacker.lost.drone ?? 0) + (res.attacker.lost.raider ?? 0)) };
   s.stock = add(s.stock, salvage);
@@ -439,13 +450,47 @@ function resolveRaid(s: FSave, r: Raid) {
   const body = repelled
     ? `Every Remnant ship that came for ${s.homeName} was destroyed. You lost ${lostShips} ship${lostShips === 1 ? "" : "s"} and salvaged ${salvage.metals} Metals from the wrecks.`
     : took > 0
-      ? `${raiders} raider${raiders === 1 ? "" : "s"} got through and left with ${stolen.metals} Metals, ${stolen.minerals} Minerals and ${stolen.data} Data. You lost ${lostShips} ship${lostShips === 1 ? "" : "s"}. Your buildings are untouched.`
+      ? `${raiders} raider${raiders === 1 ? "" : "s"} got through and left with ${stolen.metals} Metals, ${stolen.minerals} Minerals and ${stolen.data} Data.${paid} You lost ${lostShips} ship${lostShips === 1 ? "" : "s"}. Your buildings are untouched.`
       : `The raiders broke off before they could land. You lost ${lostShips} ship${lostShips === 1 ? "" : "s"}.`;
   report(s, { at, kind: "raid", title, body, won: repelled, lost: res.defender.lost, killed: res.attacker.lost, loot: stolen, rounds: res.rounds });
   log(s, "raid", `${title}. ${body}`, at);
 }
 
 // ---------- scans (1.2, 1.3) ----------
+
+/** What a surface scan shows: loot measured, defences estimated. */
+function surfaceIntel(s: FSave, coord: string, at: number, seed: number): Intel["surface"] {
+  const { owner } = planetAt(s.seed, coord)!, g = garrisonNow(s, coord, at);
+  const spread = (n: number, k: number): [number, number] => {
+    if (n === 0) return [0, owner === "remnant" ? 2 : 0];
+    const a = 0.2 + 0.4 * rand(seed + k);
+    return [Math.max(0, Math.floor(n * (1 - a))), Math.ceil(n * (1 + (0.8 - a)))];
+  };
+  return { at, owner, loot: lootNow(s, coord, at), drones: spread(g.drones, 1), turrets: spread(g.turrets, 2) };
+}
+
+/** Everything about one planet, exactly. */
+export function fullIntel(s: FSave, coord: string, at: number): Intel {
+  const g = garrisonNow(s, coord, at);
+  return {
+    surface: { at, owner: planetAt(s.seed, coord)!.owner, loot: lootNow(s, coord, at), drones: [g.drones, g.drones], turrets: [g.turrets, g.turrets] },
+    defence: { at, ...g },
+    activity: { at, alert: alertNow(s, coord, at), reinforce: reinforceChance(s, coord, at) },
+  };
+}
+
+/** Your ally passes on a scan: the nearest planet you know nothing about, or else the one you saw longest ago. */
+function shareScan(s: FSave, at: number) {
+  const ally = s.factions?.ally;
+  if (!ally) return;
+  const open = sector(s.seed).filter((p) => p.system > 1 && !s.colonies[p.coord] && !factionAt(s, p.coord));
+  const seen = (p: PlanetDef) => s.intel[p.coord]?.surface?.at ?? -1;
+  const p = [...open].sort((a, b) => seen(a) - seen(b) || a.system - b.system)[0];
+  if (!p) return;
+  if (ally.id === "drift") s.intel[p.coord] = fullIntel(s, p.coord, at);
+  else s.intel[p.coord] = { ...s.intel[p.coord], surface: surfaceIntel(s, p.coord, at, s.seed + s.factions!.tick * 613) };
+  log(s, "faction", `Your allies shared a scan of ${p.name} (${p.coord}).`, at);
+}
 
 function finishScan(s: FSave, j: ScanJob) {
   s.scans = s.scans.filter((x) => x.id !== j.id);
@@ -457,12 +502,7 @@ function finishScan(s: FSave, j: ScanJob) {
   let text = "";
   const deep = j.kind === "surface" && mine(s, "deep_scan");
   if (j.kind === "surface") {
-    const spread = (n: number, k: number): [number, number] => {
-      if (n === 0) return [0, def.owner === "remnant" ? 2 : 0];
-      const a = 0.2 + 0.4 * rand(j.seed + k);
-      return [Math.max(0, Math.floor(n * (1 - a))), Math.ceil(n * (1 + (0.8 - a)))];
-    };
-    intel.surface = { at, owner: def.owner, loot: lootNow(s, j.coord, at), drones: spread(g.drones, 1), turrets: spread(g.turrets, 2) };
+    intel.surface = surfaceIntel(s, j.coord, at, j.seed);
     text = def.owner === "remnant" ? "Remnant-held. Defences estimated, loot measured." : "Unclaimed. Nothing guards it.";
   }
   if (j.kind === "defence" || deep) {
@@ -765,6 +805,7 @@ export const F_OBJECTIVES: FObjective[] = [
   { id: "f-path", text: "Choose your commander path", reward: { metals: 300, minerals: 300 }, done: (s) => !!s.path },
   { id: "f-realm", text: "Hold 3 colonies at once", reward: { metals: 800, minerals: 500 }, done: (s) => activeColonies(s).length >= 3 },
   { id: "f-friend", text: "Win the trust of a faction (30 or more)", reward: { data: 200 }, done: (s) => !!s.factions && Object.values(s.factions.of).some((f) => f.trust >= 30) },
+  { id: "f-ally", text: "Seal an alliance with a faction", reward: { data: 250 }, done: (s) => !!s.factions?.ally },
   { id: "f-system", text: "Own every planet in one system", reward: { data: 300 }, done: (s) => Object.keys(s.colonies).some((c) => ownsSystem(s, systemOf(c))) },
   { id: "f-guns", text: "Raise the Gun Platform to level 3", reward: { metals: 600 }, done: (s) => (s.levels.gun_platform ?? 0) >= 3 },
   { id: "f-raid", text: "Survive a Remnant raid", reward: { data: 200 }, done: (s) => s.stats.raidsSurvived >= 1 },
@@ -820,7 +861,7 @@ function nextEvent(s: FSave): Ev | null {
       log(s, "colony", `The people of ${planetAt(s.seed, c.coord)!.name} drove the Remnant out. The planet is yours again.`, at);
     } });
   }
-  if (s.factions) { const at = s.factions.nextTick; evs.push({ at, run: () => { coolTo(s, at); for (const text of factionTick(s)) log(s, "faction", text, at); } }); }
+  if (s.factions) { const at = s.factions.nextTick; evs.push({ at, run: () => { coolTo(s, at); for (const text of factionTick(s)) log(s, "faction", text, at); shareScan(s, at); } }); }
   if (s.path?.turning) evs.push({ at: s.path.turning.until, run: () => finishTurning(s) });
   for (const j of s.scans) evs.push({ at: j.finishesAt, run: () => finishScan(s, j) });
   for (const f of s.fleets) {

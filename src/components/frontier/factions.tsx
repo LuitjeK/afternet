@@ -7,7 +7,7 @@ import type { Stock } from "@/game/config";
 import * as F from "@/game/frontier/engine";
 import * as D from "@/game/frontier/diplomacy";
 import { nameOfSystem } from "@/game/frontier/colonies";
-import { FACTIONS, FRIENDLY, giftCost, isCold, isFriendly, type FactionDef } from "@/game/frontier/factions";
+import { ALLY_AT, ALLY_HELP, ALLY_LEAVES, FACTIONS, FRIENDLY, factionDef, giftCost, isAlly, isBetrayed, isCold, isFriendly, type FactionDef } from "@/game/frontier/factions";
 import { planetAt } from "@/game/frontier/sector";
 import { CostLine, PageHead, Panel, fmt, when } from "../ui";
 import { useFrontier } from "./state";
@@ -74,13 +74,40 @@ function Intel() {
   );
 }
 
+function Alliance({ f }: { f: FactionDef }) {
+  const g = useFrontier();
+  const [sure, setSure] = useState(false);
+  const w = g.save.factions!, trust = w.of[f.id].trust, mine = isAlly(g.save, f.id);
+  if (isBetrayed(g.save, f.id)) return null;
+  if (mine) {
+    return (
+      <div className="deal">
+        <p className={trust < ALLY_LEAVES + 10 ? "gold" : "muted"} style={{ fontSize: 13, margin: "0 0 8px" }}>Your ally since {when(w.ally!.since, g.now)}. They leave if trust drops below {ALLY_LEAVES}.</p>
+        {!sure ? <button className="btn sm" onClick={() => setSure(true)}>Break the alliance</button> : <>
+          <p className="danger-text" style={{ fontSize: 13, margin: "0 0 8px" }}>They will never trust you again in this run, and the others lose {D.BREAK_CHILL} trust in you.</p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button className="btn sm" onClick={() => setSure(false)}>Stay allies</button>
+            <button className="btn sm danger" onClick={() => { g.run((s, t) => D.breakAlliance(s, t), "The alliance is over."); setSure(false); }}>Break it for good</button>
+          </div></>}
+      </div>
+    );
+  }
+  if (w.ally) return null;
+  return (
+    <div className="deal" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <span className="muted" style={{ fontSize: 13, flex: "1 1 130px" }}>{trust < ALLY_AT ? `Alliance from ${ALLY_AT} trust.` : `The others lose ${D.ALLY_CHILL} trust.`}</span>
+      <button className="btn sm primary" disabled={trust < ALLY_AT} onClick={() => g.run((s, t) => D.sealAlliance(s, f.id, t), `You and ${F.theName(f.id)} stand together now.`)}>Seal an alliance</button>
+    </div>
+  );
+}
+
 function FactionCard({ f }: { f: FactionDef }) {
   const g = useFrontier();
   const s = g.save, w = s.factions!, me = w.of[f.id];
   const cost = giftCost(s, f.id), waiting = g.now < me.giftAt, full = me.trust >= D.GIFT_CAP, blocked = D.dealBlocked(s, f.id, g.now);
-  const mood = isFriendly(s, f.id) ? "friendly" : isCold(s, f.id) ? "cold" : "neutral";
+  const mood = isBetrayed(s, f.id) ? "betrayed" : isAlly(s, f.id) ? "ally" : isFriendly(s, f.id) ? "friendly" : isCold(s, f.id) ? "cold" : "neutral";
   return (
-    <Panel title={f.name} meta={<span className={mood === "friendly" ? "teal" : mood === "cold" ? "danger-text" : ""}>{mood} · {Math.round(me.trust)}</span>}>
+    <Panel title={f.name} meta={<span className={mood === "friendly" || mood === "ally" ? "teal" : mood === "cold" || mood === "betrayed" ? "danger-text" : ""}>{mood} · {Math.round(me.trust)}</span>}>
       <p style={{ margin: "0 0 10px", fontSize: 13 }}>{f.who}</p>
       <Trust value={me.trust} />
       <dl className="kv" style={{ margin: "12px 0" }}>
@@ -89,6 +116,7 @@ function FactionCard({ f }: { f: FactionDef }) {
         <dt>Likes</dt><dd className="say">{f.likes}</dd>
         <dt>Dislikes</dt><dd className="say">{f.dislikes}</dd>
         <dt>As a friend</dt><dd className="say teal">{f.friendly}</dd>
+        <dt>As your ally</dt><dd className="say teal">{f.ally}</dd>
       </dl>
       <div className="deal">
         {f.id === "combine" ? <Market /> : f.id === "clans" ? <Warband /> : <Intel />}
@@ -96,8 +124,9 @@ function FactionCard({ f }: { f: FactionDef }) {
       </div>
       <div className="deal" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <CostLine cost={cost} have={g.stock} />
-        <button className="btn sm" style={{ marginLeft: "auto" }} disabled={waiting || full || !g.canAfford(cost)} onClick={() => g.run((sv, t) => D.giveGift(sv, f.id, t), `They will remember it. Trust +${D.GIFT_TRUST}.`)}>{full ? "Only deeds count now" : waiting ? `Next gift ${when(me.giftAt, g.now)}` : `Send a gift (+${D.GIFT_TRUST})`}</button>
+        <button className="btn sm" style={{ marginLeft: "auto" }} disabled={waiting || full || isBetrayed(s, f.id) || !g.canAfford(cost)} onClick={() => g.run((sv, t) => D.giveGift(sv, f.id, t), `They will remember it. Trust +${D.giftTrust(s, f.id)}.`)}>{full ? "Only deeds count now" : waiting ? `Next gift ${when(me.giftAt, g.now)}` : `Send a gift (+${D.giftTrust(s, f.id)})`}</button>
       </div>
+      <Alliance f={f} />
     </Panel>
   );
 }
@@ -110,9 +139,11 @@ export function FactionsScreen() {
     <>
       <PageHead path="factions" title="Factions" sub="Three peoples live between you and the Remnant. They have their own plans, and they remember what you do." />
       {!s.factions ? <Panel title="Silence"><p className="muted" style={{ margin: 0, fontSize: 13 }}>Nobody answers yet. Win a landing or claim a planet, and they will notice you.</p></Panel> : <>
+        {s.factions.ally && <p className="teal" style={{ margin: "0 0 14px" }}>Your ally: {factionDef(s.factions.ally.id).name}.</p>}
         <div className="grid g3">{FACTIONS.map((f) => <FactionCard key={f.id} f={f} />)}</div>
-        <div className="grid g2" style={{ marginTop: 16 }}>
+        <div className="grid g3" style={{ marginTop: 16 }}>
           <Panel title="What friends are for"><p className="muted" style={{ margin: 0, fontSize: 13 }}>From {FRIENDLY} trust a faction is friendly. Your supply lines may run through the systems where they live, and their planets count when you complete a system. In the system where the Drift camps your scans go unnoticed, unless they are cold to you. A gift to one cools the other two by {D.GIFT_JEALOUSY}, and gifts stop working at {D.GIFT_CAP}: beyond that they look at what you do.</p></Panel>
+          <Panel title="One alliance"><p className="muted" style={{ margin: 0, fontSize: 13 }}>You can have one ally. They destroy part of every raid on its way to you (Korr Clans {ALLY_HELP.clans * 100}%, the others {ALLY_HELP.combine * 100}%) and share a scan every 12 h. The other two trust you less, and your gifts to them count half. Breaking your word is final.</p></Panel>
           <Panel title="Heard in the sector">
             {news.length === 0 && <div className="empty">Quiet so far.</div>}
             <div className="rows">{news.map((l) => <div key={l.id} className="row" style={{ fontSize: 13 }}><span className="grow">{l.text}</span><span className="muted mono" style={{ fontSize: 11 }}>{when(l.at, g.now)}</span></div>)}</div>

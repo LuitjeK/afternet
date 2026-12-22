@@ -39,3 +39,5 @@
 | 2026-12-22 | **Three AI factions** (Plan 4, 3.1): traders, warriors and wanderers with their own planets, plan and memory. Rule-based and seeded, no AI service | Free, works offline, and a long absence gives the same result as many short visits |
 | 2026-12-22 | A gift to one faction cools the other two, and gifts stop at 60 trust | In simulation daily gifts made all three love you within two weeks, so there was nothing to choose |
 | 2026-12-22 | Faction planets can't be attacked yet, and never replace a colony or target of yours. Save v6 adds `factions` | Small step first; the alliance and breaking it come next |
+| 2026-12-22 | **One alliance** (Plan 4, 3.2): from 50 trust, one at a time. Breaking it is final for that faction (Kevin's rule), but an ally who leaves over low trust can be won back | One ally makes it a choice. Only your own broken word is unforgivable |
+| 2026-12-22 | Your ally's help shrinks a raid when it is spotted, instead of joining the battle | You see at once what is left to defend against. Save v7 adds `ally` and `betrayed` |

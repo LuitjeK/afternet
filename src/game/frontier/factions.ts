@@ -9,11 +9,11 @@ import type { FSave } from "./engine";
 import { planetAt, sector, systemName } from "./sector";
 
 export type FactionId = "combine" | "clans" | "drift";
-export interface FactionDef { id: FactionId; name: string; who: string; goal: string; likes: string; dislikes: string; gift: Stock; giftBase: number; friendly: string }
+export interface FactionDef { id: FactionId; name: string; who: string; goal: string; likes: string; dislikes: string; gift: Stock; giftBase: number; friendly: string; ally: string }
 export const FACTIONS: FactionDef[] = [
-  { id: "combine", name: "Tessari Combine", who: "Traders. Everything has a price, and they know it.", goal: "Settle quiet worlds and keep the lanes open.", likes: "claiming planets, holding off raids", dislikes: "ransacking and plundering", gift: "minerals", giftBase: 400, friendly: "Market trades 2 for 1 instead of 4 for 1" },
-  { id: "clans", name: "Korr Clans", who: "Warriors. They have fought the Remnant for generations.", goal: "Take worlds back from the Remnant, one by one.", likes: "beating the Remnant, destroying raids", dislikes: "lost landings", gift: "metals", giftBase: 600, friendly: "Warbands cost a third less" },
-  { id: "drift", name: "The Drift", who: "Wanderers. No planet of their own, and they see everything.", goal: "Keep moving, keep watching, belong to nobody.", likes: "sabotage, copying archives, leaving planets untouched", dislikes: "plundering", gift: "data", giftBase: 120, friendly: "What they saw is free" },
+  { id: "combine", name: "Tessari Combine", who: "Traders. Everything has a price, and they know it.", goal: "Settle quiet worlds and keep the lanes open.", likes: "claiming planets, holding off raids", dislikes: "ransacking and plundering", gift: "minerals", giftBase: 400, friendly: "Market trades 2 for 1 instead of 4 for 1", ally: "Pays back half of what raiders steal" },
+  { id: "clans", name: "Korr Clans", who: "Warriors. They have fought the Remnant for generations.", goal: "Take worlds back from the Remnant, one by one.", likes: "beating the Remnant, destroying raids", dislikes: "lost landings", gift: "metals", giftBase: 600, friendly: "Warbands cost a third less", ally: "Destroys more of every raid than the others can" },
+  { id: "drift", name: "The Drift", who: "Wanderers. No planet of their own, and they see everything.", goal: "Keep moving, keep watching, belong to nobody.", likes: "sabotage, copying archives, leaving planets untouched", dislikes: "plundering", gift: "data", giftBase: 120, friendly: "What they saw is free", ally: "Raids are seen 4 h earlier, and shared scans are complete" },
 ];
 export const factionDef = (id: FactionId) => FACTIONS.find((f) => f.id === id)!;
 
@@ -25,11 +25,22 @@ export interface FactionsState {
   /** The system where the Drift camps now. */
   camp: number;
   of: Record<FactionId, FactionState>;
+  // v7
+  /** Your one ally, and since when. */
+  ally: { id: FactionId; since: number } | null;
+  /** Factions whose alliance you broke. They never trust you again. */
+  betrayed: FactionId[];
 }
 
 export const FRIENDLY = 30;
 export const COLD = -30;
 export const TICK_H = 12;
+/** An alliance needs this much trust, and your ally walks away below the second number. */
+export const ALLY_AT = 50;
+export const ALLY_LEAVES = 20;
+/** The part of every raid your ally destroys on the way. */
+export const ALLY_HELP: Record<FactionId, number> = { combine: 0.2, clans: 0.35, drift: 0.2 };
+export const DRIFT_WARNING_H = 4;
 export const MAX_FACTION_PLANETS = 3;
 
 /** What your actions mean to them. */
@@ -49,8 +60,15 @@ const FEELINGS: Record<Deed, Partial<Record<FactionId, number>>> = {
 export const clampTrust = (n: number) => Math.max(-100, Math.min(100, n));
 export function react(s: FSave, deed: Deed) {
   if (!s.factions) return;
-  for (const [id, d] of Object.entries(FEELINGS[deed]) as [FactionId, number][]) s.factions.of[id].trust = clampTrust(s.factions.of[id].trust + d);
+  for (const [id, d] of Object.entries(FEELINGS[deed]) as [FactionId, number][]) shiftTrust(s, id, d);
 }
+/** Every change of trust goes through here: a faction you betrayed stays at the bottom. */
+export function shiftTrust(s: FSave, id: FactionId, n: number) {
+  const f = s.factions!.of[id];
+  f.trust = isBetrayed(s, id) ? -100 : clampTrust(f.trust + n);
+}
+export const isBetrayed = (s: FSave, id: FactionId) => !!s.factions?.betrayed.includes(id);
+export const isAlly = (s: FSave, id: FactionId) => s.factions?.ally?.id === id;
 
 export const trustOf = (s: FSave, id: FactionId) => s.factions?.of[id].trust ?? 0;
 export const isFriendly = (s: FSave, id: FactionId) => trustOf(s, id) >= FRIENDLY;
@@ -76,6 +94,7 @@ export function meetFactions(s: FSave, at: number): FactionsState {
   return {
     metAt: at, nextTick: at + TICK_H * 3_600_000, tick: 0, camp: 2 + Math.floor(rand(s.seed + 37) * 4),
     of: { combine: state(a ? [a.coord] : []), clans: state(b ? [b.coord] : []), drift: state([]) },
+    ally: null, betrayed: [],
   };
 }
 
@@ -103,6 +122,10 @@ export function factionTick(s: FSave): string[] {
     const next = LANES.flatMap(([a, b]) => (a === w.camp ? [b] : b === w.camp ? [a] : [])).filter((x) => x > 1 && x < SYSTEM_COUNT);
     w.camp = pick(next, r(5)) ?? w.camp;
     news.push(`The Drift moved its camp to ${s.systemNames[w.camp] ?? systemName(w.camp)}.`);
+  }
+  if (w.ally && w.of[w.ally.id].trust < ALLY_LEAVES) {
+    news.push(`${factionDef(w.ally.id).name.replace(/^(?!The )/, "The ")} ended your alliance. They no longer recognise the commander they trusted.`);
+    w.ally = null;
   }
   return news;
 }
