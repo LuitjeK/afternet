@@ -8,6 +8,8 @@ import * as C from "@/game/frontier/colonies";
 import * as F from "@/game/frontier/engine";
 import { friendHolds, friendlySystems } from "@/game/frontier/factions";
 import { LANES, MAX_COLONIES, ROLES, SYSTEM_BONUS, SYSTEM_COUNT, roleDef, workCost, workSeconds, type ColonyWork, type RoleId } from "@/game/frontier/config";
+import { eventDef } from "@/game/frontier/events";
+import { planText } from "@/game/frontier/plans";
 import { planetAt, sector } from "@/game/frontier/sector";
 import type { Stock } from "@/game/config";
 import { PlanetArt } from "../art";
@@ -249,6 +251,9 @@ export function Briefing() {
     if (f.phase === "landed") todo.push({ text: `Your fleet on ${f.coord} waits for orders`, view: "command" });
     if (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer) todo.push({ text: `Reinforcements are heading for ${f.coord}`, view: "command", urgent: true });
   }
+  if (s.world?.event) todo.push({ text: eventDef(s.world.event.key).title, view: "command" });
+  if (s.world?.plan) todo.push({ text: s.world.plan.known ? `${planText(s, s.world.plan)}: that is their plan` : "The Remnant is planning something", view: "command" });
+  if (s.world?.unread) todo.push({ text: s.world.unread === 1 ? "A message for you" : `${s.world.unread} messages for you`, view: "factions" });
   if (!s.queues.some((q) => q.kind === "building")) todo.push({ text: "Nothing is being built at your base", view: "base" });
   if (s.lab.offer) todo.push({ text: "A breakthrough waits for your choice", view: "research" });
   else if (!s.lab.study && s.lab.mine.length < MAX_BREAKTHROUGHS) todo.push({ text: "The lab is idle", view: "research" });

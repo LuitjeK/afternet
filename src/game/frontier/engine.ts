@@ -26,6 +26,10 @@ import { buildingNeeds, flightNeeds, missing, roleNeeds, shipNeeds, studyNeeds, 
 import { buildLanes, ofRace, perOrder, raceDef, type RaceId } from "./races";
 import { ACTS, actAt, actStart, type Season } from "./season";
 import { isSpecBuilding, spec, SPEC_AT, SPECS, type SpecBuilding, type SpecId } from "./specs";
+import { endQuarrel, letItPass, raiseEvent } from "./events";
+import { hearLeaders } from "./leaders";
+import { STAGING_FORCE, carryOutPlan, learnPlan, makePlan, wonAt } from "./plans";
+import { newWorld, type World } from "./world";
 import { HOME_COORD, jumpsTo, planetAt, sector, type Owner, type PlanetDef } from "./sector";
 
 /** Version 9 is the first with seasons. Runs from before that have ended. */
@@ -82,7 +86,9 @@ export interface Report {
   sides?: { attacker: Force; defender: Force; you: "attacker" | "defender" };
 }
 export interface LogEntry { id: number; kind: "event" | "battle" | "raid" | "system" | "objective" | "colony" | "faction" | "season"; text: string; at: number }
-export interface Stats { scans: number; defenceScans: number; shipsBuilt: number; wins: number; losses: number; plundered: number; raidsSurvived: number; raidsRepelled: number; farthestWin: number; shipsLost: number; claimed?: number; liberated?: number; joint?: number }
+export interface Stats { scans: number; defenceScans: number; shipsBuilt: number; wins: number; losses: number; plundered: number; raidsSurvived: number; raidsRepelled: number; farthestWin: number; shipsLost: number; claimed?: number; liberated?: number; joint?: number;
+  /** What you did after landing, colonies you lost, Remnant plans you broke, and planets each faction lost. */
+  landings?: Partial<Record<LandingOption, number>>; fallen?: number; foiled?: number; factionLost?: Partial<Record<FactionId, number>> }
 
 export interface FSave {
   version: number;
@@ -132,6 +138,8 @@ export interface FSave {
   season: Season;
   /** What your level 5 buildings became. */
   specs: Partial<Record<SpecBuilding, SpecId>>;
+  /** Plans, events and messages. Missing in runs from before they existed; `advance` fills it in. */
+  world?: World;
 }
 
 export class GameError extends Error {}
@@ -170,6 +178,7 @@ export function newFrontier(alias: string, homeName: string, now: number, seed =
     lastVisit: now, nextId: 1, colonies: {}, systemNames: {}, visit: null, lab: newLab(), path: null, orders: newOrders(), factions: null,
     race, season: { n: 1, act: 1 }, specs: {},
   };
+  s.world = newWorld(s, now);
   log(s, "system", `${alias} took command at ${HOME_COORD}. You lead the ${raceDef(race).name}. The Remnant, the explorers who came before you, hold the rest of Sector 7. They have not noticed you yet.`, now);
   return s;
 }
@@ -200,7 +209,7 @@ export function garrisonNow(s: FSave, coord: string, at: number): { drones: numb
   const def = planetAt(s.seed, coord);
   if (!def || def.owner !== "remnant" || s.colonies[coord]) return { drones: 0, turrets: 0 };
   const p = peek(s, coord);
-  const mult = (1 + ALERT_DEFENCE * alertNow(s, coord, at)) * (1 + 0.1 * p.adapted) * actAt(s, at).garrison;
+  const mult = (1 + ALERT_DEFENCE * alertNow(s, coord, at)) * (1 + 0.1 * p.adapted) * actAt(s, at).garrison * (s.world?.plan?.staging === coord ? STAGING_FORCE : 1);
   const left = Math.max(0, 1 - (at - p.lostAt) / rebuildMs(s));
   return {
     drones: Math.max(0, Math.round(def.drones * mult) - Math.round(p.lostDrones * left)),
@@ -306,7 +315,7 @@ export function defenceAgainst(s: FSave, r: Raid): Force {
 /** Fix the heat at this moment, before something changes how fast it cools. */
 export function coolTo(s: FSave, at: number) { s.heat = heatNow(s, at); s.heatAt = at; }
 
-function addHeat(s: FSave, at: number, n: number) {
+export function addHeat(s: FSave, at: number, n: number) {
   s.heat = Math.max(0, Math.min(MAX_HEAT, heatNow(s, at) + n));
   s.heatAt = at;
   if (s.heat < heatLimit(s) || s.incoming) return;
@@ -316,18 +325,23 @@ function addHeat(s: FSave, at: number, n: number) {
     log(s, "raid", "A Remnant raid followed one of your decoys into empty space. It won't arrive.", at);
     return;
   }
-  const heat = s.heat;
+  sendRaid(s, at, { heat: s.heat });
+  s.heat = Math.max(0, s.heat - 3);
+}
+
+/** Ships leave for your base or a colony. Without a target they choose one themselves. */
+export function sendRaid(s: FSave, at: number, { heat, target: fixed, size: factor = 1 }: { heat: number; target?: string; size?: number }) {
+  const k = s.nextId;
   // A bigger realm draws bigger raids.
   const realm = Object.values(s.colonies).reduce((a, c) => a + c.level, 0);
   // Raids look for colonies first, once those have had a day to settle.
   const open = activeColonies(s).filter((c) => at - c.since >= (theirs(s, "ghost_convoys") ? 0 : COLONY_GRACE_H) * H);
-  const target = open.length && rand(s.seed + k * 41) < COLONY_RAID_SHARE ? open[Math.floor(rand(s.seed + k * 43) * open.length)].coord : undefined;
-  const size = actAt(s, at).raid * (target ? COLONY_RAID_SIZE : 1) * (ownsSystem(s, 9) ? 0.75 : 1);
+  const target = fixed ?? (open.length && rand(s.seed + k * 41) < COLONY_RAID_SHARE ? open[Math.floor(rand(s.seed + k * 43) * open.length)].coord : undefined);
+  const size = factor * actAt(s, at).raid * (target ? COLONY_RAID_SIZE : 1) * (ownsSystem(s, 9) ? 0.75 : 1);
   const drones = Math.max(1, Math.round((2 + heat * 1.2 + s.stats.wins * 0.4 + realm * 0.5) * (0.85 + rand(s.seed + k * 17) * 0.3) * size)) + (theirs(s, "decoys") && rand(s.seed + k * 59) < 1 / 3 ? 4 : 0);
   const raiders = Math.max(1, Math.round((2 + heat * 0.6 + realm * 0.15) * (0.85 + rand(s.seed + k * 29) * 0.3) * size));
   const eta = raidWarningHours(s);
   s.incoming = { id: uid(s, "x"), launchedAt: at, arrivesAt: at + eta * H, force: { drone: drones, raider: raiders }, seed: s.seed + k * 101, target };
-  s.heat = Math.max(0, s.heat - 3);
   const where = target ? `your colony ${planetAt(s.seed, target)?.name} (${target})` : s.homeName;
   log(s, "raid", `The Remnant is coming for ${where}: ${drones} drones and ${raiders} raiders, arriving in ${Math.round(eta)} h.`, at);
   const ally = s.factions?.ally;
@@ -404,6 +418,7 @@ function resolveColonyRaid(s: FSave, r: Raid, coord: string) {
     const hold = theirs(s, "resistance") ? 2 : 1;
     c.occupier = { drone: ((res.attacker.end.drone ?? 0) + 2) * hold, turret: 2 * hold };
     c.fellAt = at;
+    s.stats.fallen = (s.stats.fallen ?? 0) + 1;
     if (!mine(s, "deep_bunkers")) {
       c.level = Math.max(1, c.level - 1);
       c.bulwark = Math.max(0, c.bulwark - 1);
@@ -528,6 +543,7 @@ function finishScan(s: FSave, j: ScanJob) {
   if (j.kind === "activity" || deep) {
     intel.activity = { at, alert: alertNow(s, j.coord, at), reinforce: reinforceChance(s, j.coord, at) };
     text += ` Alert ${intel.activity.alert} of ${MAX_ALERT}, ${Math.round(intel.activity.reinforce * 100)}% chance they call for help.`;
+    if (def.owner === "remnant") learnPlan(s, at, "The scan caught their orders");
   }
   let noticed = false;
   if (def.owner === "remnant" && rand(j.seed ^ 0x2545f491) < noticeChance(s, j.kind, j.coord)) {
@@ -620,7 +636,7 @@ function arrive(s: FSave, f: Fleet) {
     if (won) s.stats.joint = (s.stats.joint ?? 0) + 1;
   }
   if (res.won && shipCount(f.ships) > 0) {
-    if (def.owner === "remnant") { coolTo(s, at); react(s, "win"); honour(s, "win", f.coord, at); s.stats.wins++; s.stats.farthestWin = Math.max(s.stats.farthestWin, def.system); p.adapted = Math.min(5, p.adapted + (theirs(s, "second_crew") ? 2 : 1)); }
+    if (def.owner === "remnant") { coolTo(s, at); react(s, "win"); honour(s, "win", f.coord, at); wonAt(s, f.coord, at); s.stats.wins++; s.stats.farthestWin = Math.max(s.stats.farthestWin, def.system); p.adapted = Math.min(5, p.adapted + (theirs(s, "second_crew") ? 2 : 1)); }
     f.phase = "landed";
     f.landedAt = at;
     const boarded = mine(s, "boarding_crews") ? Math.floor((res.defender.lost.drone ?? 0) / 4) : 0;
@@ -681,6 +697,7 @@ function settleColony(s: FSave, coord: string, role: RoleId, at: number) {
   coolTo(s, at);
   react(s, "claim");
   honour(s, "win", coord, at);
+  wonAt(s, coord, at);
   s.colonies[coord] = { coord, role, level: 1, bulwark: 0, since: at, guard: noShips(), queue: [], occupier: null };
   s.stats.claimed = (s.stats.claimed ?? 0) + 1;
 }
@@ -807,6 +824,7 @@ function land(s: FSave, f: Fleet, choice: LandingOption, at: number) {
     text = "Your fleet left without touching anything.";
   }
   f.landing = choice;
+  s.stats.landings = { ...s.stats.landings, [choice]: (s.stats.landings?.[choice] ?? 0) + 1 };
   if (remnant && (choice === "plunder" || choice === "ransack" || choice === "archives" || choice === "sabotage" || choice === "leave")) { coolTo(s, at); react(s, choice); }
   goHome(s, f, at);
   report(s, { at, kind: "landing", coord: f.coord, title: `${def.name}: ${choice === "leave" ? "left quietly" : choice}`, body: text, won: true, loot: f.cargo });
@@ -906,6 +924,13 @@ function nextEvent(s: FSave): Ev | null {
     const at = a.due ?? a.until;
     evs.push({ at, run: () => { coolTo(s, at); const text = endAsk(s, id as FactionId); if (text) log(s, "faction", text, at); } });
   }
+  const w = s.world!;
+  if (w.plan) { const at = w.plan.until; evs.push({ at, run: () => { coolTo(s, at); carryOutPlan(s, at); } }); }
+  else { const at = w.nextPlanAt; evs.push({ at, run: () => { coolTo(s, at); makePlan(s, at); } }); }
+  if (w.blockade) { const at = w.blockade.until, name = nameOfSystem(s, w.blockade.system); evs.push({ at, run: () => { w.blockade = null; log(s, "season", `The Remnant left the lanes to ${name}. Your convoys fly again.`, at); } }); }
+  if (w.event) { const at = w.event.until; evs.push({ at, run: () => letItPass(s, at) }); }
+  else { const at = w.nextEventAt; evs.push({ at, run: () => { coolTo(s, at); raiseEvent(s, at); } }); }
+  if (w.quarrel) { const at = w.quarrel.until; evs.push({ at, run: () => { coolTo(s, at); endQuarrel(s, at); } }); }
   if (s.path?.turning) evs.push({ at: s.path.turning.until, run: () => finishTurning(s) });
   for (const j of s.scans) evs.push({ at: j.finishesAt, run: () => finishScan(s, j) });
   for (const f of s.fleets) {
@@ -956,11 +981,13 @@ function settleTo(s: FSave, at: number) {
 
 export function advance(save: FSave, now: number): FSave {
   const s = clone(save);
+  s.world ??= newWorld(s, s.stockAt);
   for (let guard = 0; guard < 5000; guard++) {
     const ev = nextEvent(s);
     if (!ev || ev.at > now) break;
     settleTo(s, ev.at);
     ev.run();
+    hearLeaders(s, ev.at);
     s.fleets = s.fleets.filter((f) => f.phase !== "home");
   }
   settleTo(s, now);
@@ -969,6 +996,7 @@ export function advance(save: FSave, now: number): FSave {
     s.factions = meetFactions(s, now);
     log(s, "faction", "Three voices answer on the open channel: the Tessari Combine, the Korr Clans and the Drift. You are not alone in Sector 7.", now);
   }
+  hearLeaders(s, now);
   return s;
 }
 
@@ -1416,6 +1444,7 @@ export function nameSystem(save: FSave, system: number, name: string, now: numbe
   return s;
 }
 
+export function readMessages(save: FSave): FSave { const s = clone(save); if (s.world) s.world.unread = 0; return s; }
 export function markRead(save: FSave): FSave {
   return { ...save, unread: [] };
 }

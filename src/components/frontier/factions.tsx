@@ -13,6 +13,7 @@ import { BROKEN_TRUST, askText, keptTrust } from "@/game/frontier/promises";
 import { CostLine, Countdown, PageHead, Panel, RewardLine, fmt, when } from "../ui";
 import { Emblem } from "./ships";
 import { useFrontier } from "./state";
+import { Messages } from "./world";
 
 const label = (k: Stock) => `${k[0].toUpperCase()}${k.slice(1)}`;
 const STOCKS: Stock[] = ["metals", "minerals", "data"];
@@ -174,6 +175,7 @@ export function FactionsScreen() {
   return (
     <>
       <PageHead path="factions" title="Factions" sub="Three peoples live between you and the Remnant. They have their own plans, and they remember what you do." />
+      <Messages />
       {!s.factions ? <Panel title="Silence"><p className="muted" style={{ margin: 0, fontSize: 13 }}>Nobody answers yet. Win a landing or claim a planet, and they will notice you.</p></Panel> : <>
         {s.factions.ally && <p className="teal" style={{ margin: "0 0 14px" }}>Your ally: {factionDef(s.factions.ally.id).name}.</p>}
         <div className="grid g3">{FACTIONS.map((f) => <FactionCard key={f.id} f={f} />)}</div>

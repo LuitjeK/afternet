@@ -21,6 +21,7 @@ import { specOf } from "@/game/frontier/specs";
 import { Needs, SpecChoices, useLive } from "./needs";
 import { RaceCard, SeasonPanel } from "./season";
 import { SyncPanel } from "./sync";
+import { EventCard, NewMessage, PlanCard } from "./world";
 import { ForceLine, ShipPicker, orderText } from "./parts";
 import { RolePicker } from "./realm";
 import { BaseScene } from "./base";
@@ -139,6 +140,7 @@ function Decisions() {
   const g = useFrontier();
   return (
     <>
+      <EventCard />
       <OfferCard />
       {g.save.fleets.filter((f) => f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer).map((f) => <ReinforceCard key={f.id} f={f} />)}
       {g.save.fleets.filter((f) => f.phase === "landed").map((f) => <LandingCard key={f.id} f={f} />)}
@@ -251,6 +253,8 @@ export function CommandScreen() {
         <SeasonPanel />
         <Incoming />
         <Decisions />
+        <PlanCard />
+        <NewMessage />
         {!s.path && <PathCard />}
         <Panel title="Fleets" meta={`${F.shipCount(s.ships)} ships at home`} className="span2"><FleetRows /></Panel>
         <HeatMeter />
