@@ -9,14 +9,16 @@ import { FactionsScreen } from "./factions";
 import { ResearchScreen } from "./lab";
 import { Briefing, RealmScreen } from "./realm";
 import { FrontierProvider, useFrontier, type FView } from "./state";
+import { SectorScreen } from "./map";
 import { PlanetSheet } from "./planet";
+import { Emblem, PEOPLE_COLOR } from "./ships";
 import { SeasonStart } from "./season";
 import { JoinForm, SyncConflict } from "./sync";
 import { loadLink, storeLink } from "@/game/sync";
 import type { RaceId } from "@/game/frontier/races";
 import { actAt, dayNumber } from "@/game/frontier/season";
 import { specsOpen } from "@/game/frontier/specs";
-import { BaseScreen, CommandScreen, FleetScreen, ProfileScreen, ReportsScreen, SectorScreen, SpeedButtons } from "./screens";
+import { BaseScreen, CommandScreen, FleetScreen, ProfileScreen, ReportsScreen, SpeedButtons } from "./screens";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 const NAV: { id: FView; label: string; icon: Icon }[] = [
@@ -103,7 +105,7 @@ function Frame() {
   const tab = TABS.find((t) => t.views.includes(g.view));
   if (tab && last[tab.label] !== g.view) setLast({ ...last, [tab.label]: g.view });
   return (
-    <div className="shell frontier" data-act={actAt(s, g.now).id}>
+    <div className="shell frontier" data-act={actAt(s, g.now).id} style={{ ["--race" as string]: PEOPLE_COLOR[s.race] }}>
       <div className="sky" aria-hidden><div className="sky-stars" /><div className="sky-stars far" /><div className="sky-glow" /></div>
       <nav className="rail" aria-label="Main">
         <div className="brand"><img className="brand-mark" src="./icon.svg" alt="" /><b>AFTERNET</b><span>frontier</span></div>
@@ -114,7 +116,7 @@ function Frame() {
           </button>
         ))}
         <div className="rail-foot">
-          <div className="mono" style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="dot teal" />{s.alias}</div>
+          <div className="mono" style={{ display: "flex", alignItems: "center", gap: 8 }}><Emblem people={s.race} size={20} />{s.alias}</div>
           <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>Day {dayNumber(s, g.now)}, {actAt(s, g.now).name} · heat {F.heatNow(s, g.now).toFixed(1)}</div>
         </div>
       </nav>

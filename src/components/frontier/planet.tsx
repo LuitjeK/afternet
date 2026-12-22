@@ -15,6 +15,7 @@ import { flightNeeds, missing, roleNeeds } from "@/game/frontier/needs";
 import { Needs, useLive } from "./needs";
 import { ForceLine, ORDER_LABEL, ShipPicker } from "./parts";
 import { TurnWorld } from "./path";
+import { PEOPLE_COLOR } from "./ships";
 import { useFrontier } from "./state";
 
 function Sheet({ title, coord, meta, onClose, children }: { title: ReactNode; coord: string; meta?: ReactNode; onClose: () => void; children: ReactNode }) {
@@ -107,7 +108,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
   return (
     <Sheet title={p.name} coord={p.coord} meta={c ? (c.occupier ? "occupied" : "yours") : owner === "wild" ? "unclaimed" : owner ?? "unknown"} onClose={onDone}>
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <PlanetArt kind={p.kind} id={p.coord} size={72} hidden={!p.intel.surface && !p.colony && !p.faction && p.system !== 1} />
+        <PlanetArt kind={p.kind} id={p.coord} size={72} hidden={!p.intel.surface && !p.colony && !p.faction && p.system !== 1} role={c?.role} level={c?.level} lost={!!c?.occupier} tone={PEOPLE_COLOR[s.race]} />
         {c ? <dl className="kv" style={{ flex: "1 1 240px" }}>
           <dt>Role</dt><dd>{roleDef(c.role).name} {c.level}</dd>
           {c.occupier ? <><dt>Occupiers</dt><dd className="gold"><ForceLine force={c.occupier} /></dd></> : <><dt>Turrets</dt><dd>{turretsAt(s, coord)}</dd><dt>Guard</dt><dd><ForceLine force={c.guard} /></dd></>}

@@ -11,6 +11,7 @@ import { ALLY_AT, ALLY_HELP, ALLY_LEAVES, FACTIONS, FRIENDLY, factionDef, giftCo
 import { planetAt } from "@/game/frontier/sector";
 import { BROKEN_TRUST, askText, keptTrust } from "@/game/frontier/promises";
 import { CostLine, Countdown, PageHead, Panel, RewardLine, fmt, when } from "../ui";
+import { Emblem } from "./ships";
 import { useFrontier } from "./state";
 
 const label = (k: Stock) => `${k[0].toUpperCase()}${k.slice(1)}`;
@@ -139,7 +140,7 @@ function FactionCard({ f }: { f: FactionDef }) {
   const cost = giftCost(s, f.id), waiting = g.now < me.giftAt, full = me.trust >= D.GIFT_CAP, blocked = D.dealBlocked(s, f.id, g.now);
   const mood = isBetrayed(s, f.id) ? "betrayed" : isAlly(s, f.id) ? "ally" : isFriendly(s, f.id) ? "friendly" : isCold(s, f.id) ? "cold" : "neutral";
   return (
-    <Panel title={f.name} meta={<span className={mood === "friendly" || mood === "ally" ? "teal" : mood === "cold" || mood === "betrayed" ? "danger-text" : ""}>{mood} · {Math.round(me.trust)}</span>}
+    <Panel title={<span className="race-h"><Emblem people={f.id} size={22} />{f.name}</span>} meta={<span className={mood === "friendly" || mood === "ally" ? "teal" : mood === "cold" || mood === "betrayed" ? "danger-text" : ""}>{mood} · {Math.round(me.trust)}</span>}
       fold={`faction.${f.id}`} brief={<><Trust value={me.trust} /><AskBox id={f.id} /></>}>
       <p style={{ margin: "0 0 10px", fontSize: 13 }}>{f.who}</p>
       <Trust value={me.trust} />

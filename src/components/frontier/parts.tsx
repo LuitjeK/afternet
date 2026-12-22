@@ -3,6 +3,8 @@
 import type { Force } from "@/game/frontier/combat";
 import { COMMON_SHIPS, SHIP_IDS, UNITS, roleDef, type ShipId, type UnitId } from "@/game/frontier/config";
 import type { LandingOption, LandingOrder } from "@/game/frontier/engine";
+import { ShipArt } from "./ships";
+import { useFrontier } from "./state";
 import * as I from "../icons";
 
 export function ForceLine({ force, empty = "none" }: { force: Force; empty?: string }) {
@@ -11,11 +13,12 @@ export function ForceLine({ force, empty = "none" }: { force: Force; empty?: str
 }
 
 export function ShipPicker({ value, onChange, max }: { value: Record<ShipId, number>; onChange: (v: Record<ShipId, number>) => void; max: Record<ShipId, number> }) {
+  const { race } = useFrontier().save;
   return (
     <div className="ship-picker">
       {SHIP_IDS.filter((k) => COMMON_SHIPS.includes(k) || max[k] > 0).map((k) => (
         <label key={k}>
-          <span>{UNITS[k].name} <span className="muted">/ {max[k]}</span></span>
+          <span className="race-h"><ShipArt unit={k} people={race} size={34} /><span>{UNITS[k].name} <span className="muted">/ {max[k]}</span></span></span>
           <span className="stepper">
             <button type="button" className="btn sm" aria-label={`Fewer ${k}s`} onClick={() => onChange({ ...value, [k]: Math.max(0, value[k] - 1) })}><I.IconMinus /></button>
             <input className="field mono" inputMode="numeric" value={value[k]} onChange={(e) => onChange({ ...value, [k]: Math.max(0, Math.min(max[k], Number(e.target.value.replace(/\D/g, "")) || 0)) })} aria-label={`${k}s`} />

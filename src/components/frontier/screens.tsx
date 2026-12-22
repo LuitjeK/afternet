@@ -5,15 +5,13 @@
 import { Fragment, useEffect, useState } from "react";
 import { maxLevel, productionAt } from "@/game/config";
 import * as F from "@/game/frontier/engine";
-import { ECON_BUILDINGS, FRONTIER_BUILDINGS, MAX_HEAT, MAX_SHIP_BATCH, SCANS, COMMON_SHIPS, SHIP_IDS, SYSTEM_COUNT, UNITS, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
-import { nameOfSystem } from "@/game/frontier/colonies";
+import { ECON_BUILDINGS, FRONTIER_BUILDINGS, MAX_HEAT, MAX_SHIP_BATCH, SCANS, COMMON_SHIPS, SHIP_IDS, UNITS, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
 import { HOME_COORD, planetAt, systemName } from "@/game/frontier/sector";
 import { exportCode, importFrontierCode, badCodeMessage, readClipboard, wipeFrontier } from "@/game/storage";
 import { PlanetArt } from "../art";
-import { CostLine, Countdown, PageHead, Panel, Progress, RewardLine, duration, fmt, range, when } from "../ui";
+import { CostLine, Countdown, PageHead, Panel, Progress, RewardLine, duration, fmt, when } from "../ui";
 import { useFrontier } from "./state";
 import { ExchangePanel, OfferCard } from "./lab";
-import { factionDef } from "@/game/frontier/factions";
 import { allShips, partnerName } from "@/game/frontier/joint";
 import { Promises } from "./factions";
 import { CallToArms, PathCard } from "./path";
@@ -25,6 +23,9 @@ import { RaceCard, SeasonPanel } from "./season";
 import { SyncPanel } from "./sync";
 import { ForceLine, ShipPicker, orderText } from "./parts";
 import { RolePicker } from "./realm";
+import { BaseScene } from "./base";
+import { WatchButton } from "./replay";
+import { ShipArt } from "./ships";
 import * as I from "../icons";
 
 const H = 3_600_000;
@@ -114,7 +115,8 @@ function LandingCard({ f }: { f: F.Fleet }) {
         <PlanetArt kind={p.kind} id={p.coord} size={56} />
         <div style={{ fontSize: 13 }}>Your fleet holds the surface: <ForceLine force={f.ships} />. Orders expire in <Countdown endsAt={(f.landedAt ?? f.arrivesAt) + 12 * H} now={g.now} />, then your commander plunders if possible.{f.partner?.cut ? ` ${partnerName(f.partner)} takes ${Math.round(f.partner.cut * 100)}% of the loot and wrecks.` : ""}</div>
       </div>
-      <div className="rows">
+      <WatchButton report={g.save.reports.find((r) => r.kind === "battle" && r.coord === f.coord && r.at === f.landedAt)} />
+      <div className="rows" style={{ marginTop: 6 }}>
         {opts.map((o) => (
           <div key={o.id} className="row" style={{ alignItems: "flex-start" }}>
             <span className="grow" style={{ fontSize: 13 }}><b style={{ fontWeight: 600, opacity: o.ok ? 1 : 0.5 }}>{o.label}</b><div className={o.ok ? "muted" : "muted dim"}>{o.ok ? o.text : o.why}</div>{o.id === "claim" && <CostLine cost={price} have={g.stock} />}</span>
@@ -306,7 +308,7 @@ function Shipyard() {
           <div className="seg" role="group" aria-label="Ship type" style={{ width: "100%", marginBottom: 8 }}>
             {F.yardShips(g.save).map((k) => <button key={k} style={{ flex: 1 }} aria-pressed={type === k} onClick={() => setType(k)}>{UNITS[k].name}</button>)}
           </div>
-          <p className="muted" style={{ fontSize: 12, margin: "0 0 8px" }}>{UNITS[type].blurb}</p>
+          <div style={{ display: "flex", gap: 12, alignItems: "center", margin: "0 0 8px" }}><ShipArt unit={type} people={g.save.race} size={64} /><p className="muted" style={{ fontSize: 12, margin: 0 }}>{UNITS[type].blurb}</p></div>
           <dl className="kv" style={{ marginBottom: 10 }}>
             <dt>Attack / hull</dt><dd>{UNITS[type].attack} / {UNITS[type].hull}{edge !== 1 && <span className={edge > 1 ? "teal" : "gold"}> {edge > 1 ? "+" : "−"}{Math.round(Math.abs(edge - 1) * 100)}%</span>}</dd>
             {UNITS[type].cargo && <><dt>Cargo</dt><dd>{F.shipCargo(g.save, type)}</dd></>}
@@ -338,6 +340,7 @@ export function BaseScreen() {
   return (
     <>
       <PageHead path={`base/${HOME_COORD}`} title={s.homeName} sub="The heart of your realm. The Remnant can rob it, but never take it." />
+      <BaseScene />
       <div className="grid g3" style={{ marginBottom: 16 }}>
         <SpecChoices />
         <Shipyard />
@@ -389,42 +392,6 @@ export function BaseScreen() {
   );
 }
 
-// ---------- Sector ----------
-
-export function SectorScreen() {
-  const g = useFrontier();
-  const all = F.planets(g.save);
-  return (
-    <>
-      <PageHead path="sector/7" title="Sector 7" sub="Nine systems. The further out, the richer and the better guarded. Scan before you send ships: estimates can be wrong, and scans can be noticed." />
-      <div className="grid g3">
-        {Array.from({ length: SYSTEM_COUNT }, (_, i) => i + 1).map((sys) => (
-          <Panel key={sys} title={<>{nameOfSystem(g.save, sys)} <span className="muted mono" style={{ fontSize: 12 }}>7:{sys}</span></>} meta={sys === 1 ? "home" : `${g.save.factions?.camp === sys ? "Drift camp · " : ""}distance ${sys - 1}`}>
-            <div className="rows">
-              {all.filter((p) => p.system === sys).map((p) => {
-                const owner = p.owner === "home" ? "home" : p.colony ? "yours" : p.intel.surface?.owner ?? (sys === 1 ? "wild" : null);
-                return (
-                  <button key={p.coord} className={`row planet-row ${g.target === p.coord ? "on" : ""}`} disabled={p.owner === "home"} onClick={() => g.setTarget(p.coord)}>
-                    <PlanetArt kind={p.kind} id={p.coord} size={30} hidden={!p.intel.surface && !p.colony && !p.faction && sys !== 1} />
-                    <span className="grow" style={{ textAlign: "left" }}>
-                      <span className="mono" style={{ fontSize: 12 }}>{p.coord}</span> {p.owner === "home" ? g.save.homeName : p.name}
-                      <div className="muted" style={{ fontSize: 11 }}>
-                        {owner === "home" ? "your base" : p.colony ? <span className={p.colony.occupier ? "danger-text" : "teal"}>{p.colony.occupier ? "occupied by the Remnant" : `yours · ${roleDef(p.colony.role).name} ${p.colony.level}`}</span> : p.faction ? <span className="blue-text">{factionDef(p.faction).name}</span> : owner === "remnant" ? `Remnant${p.defence ? ` · ${range(p.defence.drones)}D ${range(p.defence.turrets)}T` : ""}` : owner === "wild" ? "unclaimed" : "unknown"}
-                      </div>
-                    </span>
-                    {p.scanning.length > 0 && <span className="chip blue">scan</span>}
-                    {p.fleet && <span className="chip gold">fleet</span>}
-                  </button>
-                );
-              })}
-            </div>
-          </Panel>
-        ))}
-      </div>
-    </>
-  );
-}
-
 // ---------- Fleet ----------
 
 export function FleetScreen() {
@@ -448,6 +415,7 @@ export function FleetScreen() {
           <div className="rows">
             {([...F.yardShips(s), "drone", "turret", "raider"] as UnitId[]).map((k) => (
               <div key={k} className="row" style={{ alignItems: "flex-start", fontSize: 13 }}>
+                <ShipArt unit={k} people={k === "drone" || k === "turret" || k === "raider" ? "remnant" : s.race} />
                 <span style={{ minWidth: 70 }}><b style={{ fontWeight: 600 }}>{UNITS[k].name}</b><div className="muted mono" style={{ fontSize: 11 }}>{UNITS[k].attack}/{UNITS[k].hull}</div></span>
                 <span className="grow muted">{UNITS[k].blurb}</span>
               </div>
@@ -484,6 +452,7 @@ export function ReportsScreen() {
               {open === r.id && (
                 <div style={{ fontSize: 13 }}>
                   <p style={{ margin: "4px 0 8px" }}>{r.body}</p>
+                  <WatchButton report={r} />
                   <dl className="kv">
                     {r.lost && <><dt>{r.kind === "raid" ? "You lost" : "Your losses"}</dt><dd><ForceLine force={r.lost} /></dd></>}
                     {r.killed && <><dt>Destroyed</dt><dd><ForceLine force={r.killed} /></dd></>}

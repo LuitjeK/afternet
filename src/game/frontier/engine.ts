@@ -78,6 +78,8 @@ export interface Raid { id: string; launchedAt: number; arrivesAt: number; force
 export interface Report {
   id: string; at: number; kind: "battle" | "raid" | "scan" | "landing" | "colony"; title: string; body: string;
   won?: boolean; coord?: string; lost?: Force; killed?: Force; loot?: Cost; rounds?: RoundLog[];
+  /** Who stood on both sides, to play the battle back. */
+  sides?: { attacker: Force; defender: Force; you: "attacker" | "defender" };
 }
 export interface LogEntry { id: number; kind: "event" | "battle" | "raid" | "system" | "objective" | "colony" | "faction" | "season"; text: string; at: number }
 export interface Stats { scans: number; defenceScans: number; shipsBuilt: number; wins: number; losses: number; plundered: number; raidsSurvived: number; raidsRepelled: number; farthestWin: number; shipsLost: number; claimed?: number; liberated?: number; joint?: number }
@@ -139,6 +141,8 @@ const clone = (s: FSave): FSave => structuredClone(s);
 const log = (s: FSave, kind: LogEntry["kind"], text: string, at: number) => { s.log.unshift({ id: s.nextId++, kind, text, at }); s.log = s.log.slice(0, 200); };
 export const addLog = log;
 const report = (s: FSave, r: Omit<Report, "id">) => { const id = uid(s, "r"); s.reports.unshift({ id, ...r }); s.reports = s.reports.slice(0, 60); s.unread.push(id); };
+const some = (f: Force): Force => Object.fromEntries(Object.entries(f).filter(([, n]) => (n ?? 0) > 0));
+const sides = (r: BattleResult, you: "attacker" | "defender"): Report["sides"] => ({ attacker: some(r.attacker.start), defender: some(r.defender.start), you });
 const add = (stock: Amounts, c: Cost): Amounts => ({
   metals: Math.max(0, stock.metals + (c.metals ?? 0)),
   minerals: Math.max(0, stock.minerals + (c.minerals ?? 0)),
@@ -412,7 +416,7 @@ function resolveColonyRaid(s: FSave, r: Raid, coord: string) {
   const body = fallen
     ? `The Remnant broke through at ${coord} and took the planet. ${mine(s, "deep_bunkers") ? "Its levels are safe, but it" : "It lost one level and"} sends nothing home. Beat the ${c.occupier!.drone} drones and ${c.occupier!.turret} turrets there to get it back.`
     : `The raid on ${coord} was beaten off. You lost ${lostShips} ship${lostShips === 1 ? "" : "s"} and salvaged ${salvage.metals} Metals.`;
-  report(s, { at, kind: "raid", coord, title, body, won: !fallen, lost: res.defender.lost, killed: res.attacker.lost, rounds: res.rounds });
+  report(s, { at, kind: "raid", coord, title, body, won: !fallen, lost: res.defender.lost, killed: res.attacker.lost, rounds: res.rounds, sides: sides(res, "defender") });
   log(s, "raid", `${title}. ${body}`, at);
 }
 
@@ -452,7 +456,7 @@ function resolveRaid(s: FSave, r: Raid) {
     : took > 0
       ? `${raiders} raider${raiders === 1 ? "" : "s"} got through and left with ${stolen.metals} Metals, ${stolen.minerals} Minerals and ${stolen.data} Data.${paid} You lost ${lostShips} ship${lostShips === 1 ? "" : "s"}. Your buildings are untouched.`
       : `The raiders broke off before they could land. You lost ${lostShips} ship${lostShips === 1 ? "" : "s"}.`;
-  report(s, { at, kind: "raid", title, body, won: repelled, lost: res.defender.lost, killed: res.attacker.lost, loot: stolen, rounds: res.rounds });
+  report(s, { at, kind: "raid", title, body, won: repelled, lost: res.defender.lost, killed: res.attacker.lost, loot: stolen, rounds: res.rounds, sides: sides(res, "defender") });
   log(s, "raid", `${title}. ${body}`, at);
 }
 
@@ -558,7 +562,7 @@ function arriveColony(s: FSave, f: Fleet, c: Colony) {
     const lost = shipCount(gone);
     s.stats.shipsLost += lost;
     const freed = res.won && shipCount(f.ships) > 0;
-    const facts = { at, coord: f.coord, lost: gone, killed: res.defender.lost, rounds: res.rounds };
+    const facts = { at, coord: f.coord, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: sides(res, "attacker") };
     if (!freed) {
       s.stats.losses++;
       if (total(res.defender.end) > 0) c.occupier = res.defender.end;
@@ -622,7 +626,7 @@ function arrive(s: FSave, f: Fleet) {
     const boarded = mine(s, "boarding_crews") ? Math.floor((res.defender.lost.drone ?? 0) / 4) : 0;
     f.ships.escort += boarded;
     const body = total(defender) === 0 ? `Your fleet touched down on ${def.name} unopposed. Decide what to do there.` : `The defenders of ${def.name} are down. ${lostTxt}${boarded ? ` Your crews took over ${boarded} drone${boarded === 1 ? "" : "s"}: they fly as escorts now.` : ""} Your fleet is on the surface: decide what to do there.`;
-    report(s, { at, kind: "battle", coord: f.coord, title: `Victory at ${f.coord}`, body, won: true, lost: gone, killed: res.defender.lost, rounds: res.rounds });
+    report(s, { at, kind: "battle", coord: f.coord, title: `Victory at ${f.coord}`, body, won: true, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: sides(res, "attacker") });
     if (total(defender) > 0) log(s, "battle", `Victory at ${f.coord} (${def.name}). ${lostTxt}`, at);
     if (f.order) followOrder(s, f, at);
   } else {
@@ -638,7 +642,7 @@ function arrive(s: FSave, f: Fleet) {
     const body = left
       ? `${def.name} held. ${lostTxt} ${left} ship${left === 1 ? " is" : "s are"} limping home.${extra ? ` ${extra} reinforcement drones joined the defence.` : ""}`
       : `${def.name} held, and none of your ships made it out.${extra ? ` ${extra} reinforcement drones joined the defence.` : ""}`;
-    report(s, { at, kind: "battle", coord: f.coord, title: `Defeat at ${f.coord}`, body, won: false, lost: gone, killed: res.defender.lost, rounds: res.rounds });
+    report(s, { at, kind: "battle", coord: f.coord, title: `Defeat at ${f.coord}`, body, won: false, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: sides(res, "attacker") });
     log(s, "battle", `Defeat at ${f.coord} (${def.name}). ${lostTxt}`, at);
   }
 }
@@ -668,7 +672,7 @@ function counterattack(s: FSave, f: Fleet) {
   const body = held
     ? `${drones} drones tried to throw you off ${name}. You lost ${lost} ship${lost === 1 ? "" : "s"} and still hold the planet.`
     : `${drones} drones hit your fleet on ${name}. Without a lander the outpost can't be finished, so the claim is lost.`;
-  report(s, { at, kind: "battle", coord: f.coord, title: held ? `Counterattack beaten at ${f.coord}` : `Claim lost at ${f.coord}`, body, won: held, lost: res.defender.lost, killed: res.attacker.lost, rounds: res.rounds });
+  report(s, { at, kind: "battle", coord: f.coord, title: held ? `Counterattack beaten at ${f.coord}` : `Claim lost at ${f.coord}`, body, won: held, lost: res.defender.lost, killed: res.attacker.lost, rounds: res.rounds, sides: sides(res, "defender") });
   log(s, "battle", body, at);
   if (!held) { f.claim = undefined; goHome(s, f, at); }
 }

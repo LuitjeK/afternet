@@ -140,6 +140,15 @@ Three peoples answer after your first win or claim. Everything is rule-based and
 - A planet opens as a panel over the current screen (`planet.tsx`), from below on a phone and at the side on a desktop. Setting `target` is all it takes to open it.
 - `Panel` takes a `fold` key: on a phone it can be closed and stays that way.
 
+## What you see (Plan 5, 1.1 and 6.1–6.4)
+
+- **Map**: `map.ts` decides who holds what, which lanes are supply, front or Remnant, and how far each fleet is. `components/frontier/map.tsx` draws it: wide on a desktop, home at the bottom on a phone. Planets you never scanned stay open circles, and their system counts as Remnant space until you know better. The list is the second view.
+- **Raids** leave from the farthest system the Remnant still holds and fly along the lanes, so you see them coming.
+- **Base** (`base.tsx`): every building stands there, grows with its level, and has a crane while it is being worked on.
+- **Planets** show their role and level (`PlanetArt`), and turn red when occupied.
+- **Peoples** (`ships.tsx`): each race, faction and the Remnant has a colour, an emblem and its own ship shape. Teal stays the colour of "good", gold of "price", whatever your race.
+- **Replay** (`replay.tsx`): a battle report keeps both starting forces in `sides`; the rounds do the rest. Reports from before this have no replay.
+
 ## Devices (`src/game/sync.ts`)
 
 Profile gives a link code of 16 characters; typing it on another device links it. A linked game is compared with the server on opening, on returning, every 30 s while visible and shortly after every action. The table and its functions are in `supabase/migrations`.

@@ -16,6 +16,7 @@ import { missing, roleNeeds } from "@/game/frontier/needs";
 import { specsOpen } from "@/game/frontier/specs";
 import { Needs, useLive } from "./needs";
 import { ForceLine } from "./parts";
+import { PEOPLE_COLOR } from "./ships";
 import { useFrontier, type FView } from "./state";
 
 const income = (i: { metals: number; minerals: number; data: number }) =>
@@ -125,7 +126,7 @@ function ColonyCard({ c }: { c: C.Colony }) {
     <Panel title={<>{p.name} <span className="muted mono" style={{ fontSize: 12 }}>{c.coord}</span></>} meta={<span className={c.occupier || raid ? "danger-text" : supplied ? "teal" : "gold"}>{status}</span>} className={c.occupier || raid ? "danger-panel" : ""}
       fold={`colony.${c.coord}`} open={!!c.occupier || raid} brief={<div className="brief"><span>{roleDef(c.role).name} {c.level} · Bulwark {c.bulwark}</span><span className="muted">{c.queue[0] ? <>building, <Countdown endsAt={c.queue[0].finishesAt} now={g.now} /></> : c.occupier ? "" : "nothing building"}</span></div>}>
       <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 10 }}>
-        <PlanetArt kind={p.kind} id={p.coord} size={52} />
+        <PlanetArt kind={p.kind} id={p.coord} size={72} role={c.role} level={c.level} lost={!!c.occupier} tone={PEOPLE_COLOR[s.race]} />
         <div style={{ fontSize: 13 }}>
           <b style={{ fontWeight: 600 }}>{roleDef(c.role).name}</b>
           <div className="mono" style={{ fontSize: 12 }}>{roleLine(s, c.coord, c.role, c.level)}</div>
