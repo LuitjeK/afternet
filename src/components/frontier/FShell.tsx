@@ -11,6 +11,8 @@ import { Briefing, RealmScreen } from "./realm";
 import { FrontierProvider, useFrontier, type FView } from "./state";
 import { PlanetSheet } from "./planet";
 import { SeasonStart } from "./season";
+import { JoinForm, SyncConflict } from "./sync";
+import { loadLink, storeLink } from "@/game/sync";
 import type { RaceId } from "@/game/frontier/races";
 import { actAt, dayNumber } from "@/game/frontier/season";
 import { specsOpen } from "@/game/frontier/specs";
@@ -45,7 +47,12 @@ const gameNow = (c: Clock) => c.gameAnchor + (Date.now() - c.realAnchor) * c.spe
 
 export function FrontierRoot() {
   const [state, setState] = useState(() => loadFrontier());
-  if (!state.save) return <Start ended={state.ended} onStart={(alias, home, race) => setState({ save: F.newFrontier(alias, home, gameNow(state.clock), undefined, race), clock: state.clock })} onImport={(t) => setState({ save: t.save, clock: fclockFor(t) })} />;
+  if (!state.save) return <Start ended={state.ended} onStart={(alias, home, race) => {
+    // On a linked device the new season takes over everywhere.
+    const l = loadLink();
+    if (l) storeLink({ ...l, dirty: true });
+    setState({ save: F.newFrontier(alias, home, gameNow(state.clock), undefined, race), clock: state.clock });
+  }} onImport={(t) => setState({ save: t.save, clock: fclockFor(t) })} />;
   return (
     <FrontierProvider save={F.advance(state.save, Math.max(state.save.stockAt, gameNow(state.clock)))} clock={state.clock}>
       <Frame />
@@ -62,9 +69,14 @@ function Start({ ended, onStart, onImport }: { ended?: { alias: string; home: st
       <div className={`auth-card ${importing ? "" : "wide"}`}>
         <div className="brand" style={{ padding: "0 0 22px" }}><img className="brand-mark" src="./icon.svg" alt="" /><b>AFTERNET</b><span>frontier</span></div>
         <section className="panel" style={{ padding: 22 }}>
-          {!importing ? <SeasonStart alias={ended?.alias} home={ended?.home} ended={!!ended} onStart={onStart} onImport={() => setImporting(true)} /> : (
+          {!importing ? <>
+            <SeasonStart alias={ended?.alias} home={ended?.home} ended={!!ended} onStart={onStart} />
+            <h2 style={{ fontSize: 14, margin: "24px 0 8px" }}>Already playing on another device?</h2>
+            <JoinForm note="Get the code there, in Profile." onJoin={(l, t) => { storeLink(l); onImport(t); }} />
+            <p className="muted" style={{ fontSize: 13, margin: "14px 0 0" }}><button type="button" className="teal linkish" onClick={() => setImporting(true)}>Load a save code</button></p>
+          </> : (
             <form onSubmit={async (e) => { e.preventDefault(); const t = await importFrontierCode(code); if (t) onImport(t); else setError(badCodeMessage(code)); }}>
-              <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Load a save</h1>
+              <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Load a save code</h1>
               <label htmlFor="fcode">Save code</label>
               <textarea id="fcode" className="field mono" rows={5} value={code} onChange={(e) => { setCode(e.target.value); setError(""); }} style={{ fontSize: 12 }} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
               <button type="button" className="btn" style={{ width: "100%", marginTop: 8 }} onClick={async () => { const c = await readClipboard(); if (c) setCode(c); else setError("Couldn't read the clipboard. Long-press the box and choose Paste."); }}>Paste from clipboard</button>
@@ -118,6 +130,7 @@ function Frame() {
         </main>
       </div>
       <PlanetSheet />
+      <SyncConflict />
       {g.toast && <div role="status" className={`toast ${g.toast.tone}`} onClick={() => g.setToast(null)}>{g.toast.text}</div>}
       <nav className="tabbar" aria-label="Main">
         {TABS.map((t) => {

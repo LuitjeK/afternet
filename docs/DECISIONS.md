@@ -51,3 +51,5 @@
 | 2026-12-22 | Heat gets a floor in the last two acts, one below the raid level at most | War should feel like war, but a raid always follows something you did |
 | 2026-12-22 | Ixen may pay Data to look for other breakthroughs, on top of seeing them (Plan 5, 4.3) | Seeing without being able to act on it is no advantage |
 | 2026-12-22 | Requirements ask for an area and offers favour areas you miss | A requirement must be a plan, never a gamble |
+| 2026-12-22 | **Devices stay level through a link code** (Plan 5, Kevin): the save goes to one Supabase table, no accounts | Free, no sign-up. The code is 80 random bits and only its hash is stored; three functions are the only way in, so the public key in the page opens nothing by itself |
+| 2026-12-22 | The browser save stays leading; the server only passes it on. If both devices acted without contact, the player chooses | The game must work when the free project is paused, and merging two games would invent things nobody did |

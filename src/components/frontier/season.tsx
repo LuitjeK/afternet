@@ -67,7 +67,7 @@ export function RaceCard() {
 }
 
 /** Start of a season. */
-export function SeasonStart({ alias: was = "", home: base = "", ended, onStart, onImport }: { alias?: string; home?: string; ended?: boolean; onStart: (alias: string, home: string, race: RaceId) => void; onImport: () => void }) {
+export function SeasonStart({ alias: was = "", home: base = "", ended, onStart }: { alias?: string; home?: string; ended?: boolean; onStart: (alias: string, home: string, race: RaceId) => void }) {
   const [alias, setAlias] = useState(was);
   const [home, setHome] = useState(base);
   const [race, setRace] = useState<RaceId | null>(null);
@@ -84,7 +84,6 @@ export function SeasonStart({ alias: was = "", home: base = "", ended, onStart, 
       <h2 style={{ fontSize: 14, margin: "18px 0 8px" }}>Who are your people?</h2>
       <RacePicker value={race} onChange={setRace} />
       <button className="btn primary" style={{ width: "100%", marginTop: 14 }} disabled={!valid || !race}>{!race ? "Choose your people" : !valid ? "Enter an alias" : `Lead the ${raceDef(race).name}`}</button>
-      <p className="muted" style={{ fontSize: 13, marginTop: 14 }}><button type="button" className="teal linkish" onClick={onImport}>Load a save code</button></p>
     </form>
   );
 }

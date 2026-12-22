@@ -8,6 +8,7 @@ import { hourlyRates, storageCap, type Cost, type Stock } from "@/game/config";
 import { settle, type Amounts, type Job } from "@/game/economy";
 import * as F from "@/game/frontier/engine";
 import { economyExtra } from "@/game/frontier/colonies";
+import { useDeviceSync } from "./sync";
 import { fclockFor, gameTime, persistFrontier, setSpeed as clockSpeed, type Clock, type FTransfer } from "@/game/storage";
 
 export type FView = "command" | "base" | "realm" | "factions" | "research" | "sector" | "fleet" | "reports" | "profile";
@@ -89,28 +90,6 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
     return () => clearTimeout(id);
   }, [toast]);
 
-  const run = useCallback((fn: (s: F.FSave, now: number) => F.FSave, okText?: string) => {
-    const t = gameTime(clockRef.current);
-    try {
-      const next = fn(saveRef.current, t);
-      saveRef.current = next;
-      setSave(next);
-      setNow(t);
-      if (okText) setToast({ text: okText, tone: "ok" });
-      return true;
-    } catch (e) {
-      setToast({ text: e instanceof F.GameError ? e.message : "Something went wrong. Nothing was spent.", tone: "error" });
-      if (!(e instanceof F.GameError)) console.error(e);
-      return false;
-    }
-  }, []);
-
-  const setSpeed = useCallback((speed: number) => {
-    const t = Date.now();
-    setSave(F.advance(saveRef.current, gameTime(clockRef.current, t)));
-    setClock((c) => clockSpeed(c, speed, t));
-  }, []);
-
   const replaceSave = useCallback((t: FTransfer) => {
     const c = fclockFor(t);
     clockRef.current = c;
@@ -118,6 +97,35 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
     const next = F.advance(t.save, gameTime(c));
     saveRef.current = next;
     setSave(next);
+    setNow(gameTime(c));
+    const b = briefingFor(next, t.save.visit, gameTime(c));
+    if (b) setBriefing(b);
+  }, []);
+
+  const sync = useDeviceSync(saveRef, clockRef, replaceSave);
+  const { acted } = sync;
+
+  const run = useCallback((fn: (s: F.FSave, now: number) => F.FSave, okText?: string) => {
+    const t = gameTime(clockRef.current);
+    try {
+      const next = fn(saveRef.current, t);
+      saveRef.current = next;
+      setSave(next);
+      setNow(t);
+      acted();
+      if (okText) setToast({ text: okText, tone: "ok" });
+      return true;
+    } catch (e) {
+      setToast({ text: e instanceof F.GameError ? e.message : "Something went wrong. Nothing was spent.", tone: "error" });
+      if (!(e instanceof F.GameError)) console.error(e);
+      return false;
+    }
+  }, [acted]);
+
+  const setSpeed = useCallback((speed: number) => {
+    const t = Date.now();
+    setSave(F.advance(saveRef.current, gameTime(clockRef.current, t)));
+    setClock((c) => clockSpeed(c, speed, t));
   }, []);
 
   // Live values between engine steps.
@@ -132,7 +140,7 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
   const canAfford = (c: Cost) => (Object.keys(c) as Stock[]).every((k) => live.stock[k] >= (c[k] ?? 0));
   const queue = (kind: F.FQueue["kind"]) => save.queues.filter((q) => q.kind === kind && q.finishesAt > now);
 
-  return { save, now, view, setView, target, setTarget, toast, setToast, stock: live.stock, levels, rates, cap, canAfford, queue, briefing, setBriefing, run, speed: clock.speed, setSpeed, replaceSave };
+  return { save, now, view, setView, target, setTarget, toast, setToast, stock: live.stock, levels, rates, cap, canAfford, queue, briefing, setBriefing, run, speed: clock.speed, setSpeed, replaceSave, sync };
 }
 
 type Frontier = ReturnType<typeof useFrontierState>;

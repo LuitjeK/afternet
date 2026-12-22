@@ -140,6 +140,10 @@ Three peoples answer after your first win or claim. Everything is rule-based and
 - A planet opens as a panel over the current screen (`planet.tsx`), from below on a phone and at the side on a desktop. Setting `target` is all it takes to open it.
 - `Panel` takes a `fold` key: on a phone it can be closed and stays that way.
 
+## Devices (`src/game/sync.ts`)
+
+Profile gives a link code of 16 characters; typing it on another device links it. A linked game is compared with the server on opening, on returning, every 30 s while visible and shortly after every action. The table and its functions are in `supabase/migrations`.
+
 ## Next
 
 Plan 5: a living sector, and a real ending.
