@@ -152,7 +152,7 @@ export const shipCount = (sh: Partial<Ships>) => SHIP_IDS.reduce((a, k) => a + (
 
 export function isFSave(x: unknown): x is FSave {
   const s = x as FSave;
-  return !!s && typeof s === "object" && s.mode === "frontier" && s.version >= 9 && typeof s.alias === "string" && typeof s.seed === "number" && !!s.stock && !!s.ships;
+  return !!s && typeof s === "object" && s.mode === "frontier" && s.version >= 9 && s.version <= F_SAVE_VERSION && typeof s.alias === "string" && typeof s.seed === "number" && !!s.stock && !!s.ships;
 }
 
 const newOrders = (): Orders => ({ reinforce: "press", defend: false, arms: false });

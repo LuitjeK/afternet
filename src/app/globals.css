@@ -486,3 +486,11 @@ details.fold[open] > summary::after { content: "▴"; }
 .shell[data-act="4"] { --sky: #6e2b34; }
 .season { grid-column: 1 / -1; }
 .g3 { grid-auto-flow: row dense; }
+.join { display: flex; gap: 8px; }
+.join .field { flex: 1; text-transform: uppercase; }
+.join .field::placeholder { color: var(--line-2); }
+.join .btn { min-height: 44px; }
+.link-code { font-size: 20px; letter-spacing: .06em; padding: 12px; text-align: center; border: 1px dashed var(--line-2); border-radius: 8px; user-select: all; }
+/* A choice that comes before everything else. */
+.over { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: #04070be0; overflow-y: auto; }
+.over > .panel { width: 100%; max-width: 640px; background: var(--panel); }

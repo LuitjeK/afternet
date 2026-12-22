@@ -22,6 +22,7 @@ import { buildLanes, perOrder, raceDef } from "@/game/frontier/races";
 import { specOf } from "@/game/frontier/specs";
 import { Needs, SpecChoices, useLive } from "./needs";
 import { RaceCard, SeasonPanel } from "./season";
+import { SyncPanel } from "./sync";
 import { ForceLine, ShipPicker, orderText } from "./parts";
 import { RolePicker } from "./realm";
 import * as I from "../icons";
@@ -544,7 +545,7 @@ export function ProfileScreen() {
   const load = async (text: string) => {
     const t = await importFrontierCode(text);
     if (!t) { g.setToast({ text: badCodeMessage(text), tone: "error" }); return; }
-    g.replaceSave(t); setIncoming(""); g.setToast({ text: `Loaded ${t.save.alias}'s run.`, tone: "ok" });
+    g.replaceSave(t); g.sync.acted(); setIncoming(""); g.setToast({ text: `Loaded ${t.save.alias}'s run.`, tone: "ok" });
   };
   return (
     <>
@@ -563,8 +564,9 @@ export function ProfileScreen() {
             <dt>Farthest win</dt><dd>{s.stats.farthestWin ? systemName(s.stats.farthestWin) : "none yet"}</dd>
           </dl>
         </Panel>
-        <Panel title="Save code" className="span2">
-          <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>Move this run to another device.</p>
+        <SyncPanel />
+        <Panel fold="code" title="Save code" className="span2">
+          <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>A copy of your game as text: a backup, or a way to move it without linking.</p>
           <button className="btn" onClick={copy}>Copy save code</button>
           {code && <textarea className="field mono" rows={3} readOnly value={code} onFocus={(e) => e.currentTarget.select()} style={{ fontSize: 11, marginTop: 8 }} />}
           <textarea className="field mono" rows={2} placeholder="Paste a save code" value={incoming} onChange={(e) => setIncoming(e.target.value)} style={{ fontSize: 11, marginTop: 10 }} />
@@ -575,8 +577,8 @@ export function ProfileScreen() {
         </Panel>
         <TestSpeed />
         <Panel title="Start over" className="span2">
-          <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>A new run replaces this one. Copy your save code first if you want to keep it.</p>
-          {!confirm ? <button className="btn" onClick={() => setConfirm(true)}>Start a new run</button> : <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="btn gold" onClick={() => { wipeFrontier(); location.hash = ""; location.reload(); }}>Yes, delete this run</button><button className="btn" onClick={() => setConfirm(false)}>Keep it</button></span>}
+          <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>A new season replaces this one{g.sync.link ? ", on your linked devices too" : ""}. Copy your save code first if you want to keep it.</p>
+          {!confirm ? <button className="btn" onClick={() => setConfirm(true)}>Start a new season</button> : <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="btn gold" onClick={() => { wipeFrontier(); location.hash = ""; location.reload(); }}>Yes, end this season</button><button className="btn" onClick={() => setConfirm(false)}>Keep it</button></span>}
         </Panel>
       </div>
     </>
