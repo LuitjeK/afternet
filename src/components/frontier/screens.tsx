@@ -15,7 +15,8 @@ import { CostLine, Countdown, PageHead, Panel, Progress, RewardLine, duration, f
 import { useFrontier, type FView } from "./state";
 import { switchRun } from "./FShell";
 import { ExchangePanel, OfferCard } from "./lab";
-import { factionDef, isFriendly } from "@/game/frontier/factions";
+import { FACTIONS, factionDef, isFriendly, type FactionId } from "@/game/frontier/factions";
+import { JOINT_EVERY_H, JOINT_TRAIT, allShips, cutOf, jointBlocked, partnerName, partnerShips } from "@/game/frontier/joint";
 import { Promises } from "./factions";
 import { CallToArms, PathCard, TurnWorld } from "./path";
 import { ForceLine } from "./parts";
@@ -80,7 +81,7 @@ function ReinforceCard({ f }: { f: F.Fleet }) {
     <Panel title={<span className="gold">Reinforcements at {f.coord}</span>} meta={<>arrive in <Countdown endsAt={f.arrivesAt} now={g.now} /></>} className="span2 event-card">
       <p style={{ margin: "0 0 8px" }}>{r.drones} Remnant drones are racing to defend {f.coord}. They will be there when your fleet lands.</p>
       <dl className="kv" style={{ marginBottom: 10 }}>
-        <dt>Your fleet</dt><dd><ForceLine force={f.ships} /></dd>
+        <dt>Your fleet</dt><dd><ForceLine force={allShips(f)} />{f.partner && <span className="muted"> with {partnerName(f.partner)}</span>}</dd>
         <dt>Extra drones</dt><dd className="gold">+{r.drones}</dd>
       </dl>
       <div className="choices">
@@ -109,7 +110,7 @@ function LandingCard({ f }: { f: F.Fleet }) {
     <Panel title={<span className="teal">Landed on {p.name}</span>} meta={f.coord} className="span2 event-card">
       <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 10 }}>
         <PlanetArt kind={p.kind} id={p.coord} size={56} />
-        <div style={{ fontSize: 13 }}>Your fleet holds the surface: <ForceLine force={f.ships} />. Orders expire in <Countdown endsAt={(f.landedAt ?? f.arrivesAt) + 12 * H} now={g.now} />, then your commander plunders if possible.</div>
+        <div style={{ fontSize: 13 }}>Your fleet holds the surface: <ForceLine force={f.ships} />. Orders expire in <Countdown endsAt={(f.landedAt ?? f.arrivesAt) + 12 * H} now={g.now} />, then your commander plunders if possible.{f.partner?.cut ? ` ${partnerName(f.partner)} takes ${Math.round(f.partner.cut * 100)}% of the loot and wrecks.` : ""}</div>
       </div>
       <div className="rows">
         {opts.map((o) => (
@@ -199,7 +200,7 @@ function FleetRows() {
         return (
           <div className="row" key={f.id} style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
-              <span><b style={{ fontWeight: 500 }}>{label}</b>{f.reinforce?.seen && f.phase === "out" && <span className="chip gold" style={{ marginLeft: 6 }}>+{f.reinforce.drones} drones</span>}<div><ForceLine force={f.ships} /></div>{f.phase === "out" && f.order && <div className="muted" style={{ fontSize: 12 }}>On landing: {orderText(f.order)}</div>}</span>
+              <span><b style={{ fontWeight: 500 }}>{label}</b>{f.reinforce?.seen && f.phase === "out" && <span className="chip gold" style={{ marginLeft: 6 }}>+{f.reinforce.drones} drones</span>}<div><ForceLine force={f.ships} /></div>{f.phase === "out" && f.partner && <div className="blue-text" style={{ fontSize: 12 }}>With {partnerName(f.partner)}: <ForceLine force={f.partner.ships} /></div>}{f.phase === "out" && f.order && <div className="muted" style={{ fontSize: 12 }}>On landing: {orderText(f.order)}</div>}</span>
               <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <Countdown endsAt={end} now={g.now} />
                 {f.phase === "out" && <button className="btn sm" onClick={() => g.run((s, t) => F.recall(s, f.id, t), "Fleet turned back.")}>Recall</button>}
@@ -434,7 +435,10 @@ function PlanetDetail({ coord }: { coord: string }) {
   const busy = p.fleet && p.fleet.phase !== "back";
   const theirLo = c?.occupier ? F.power(c.occupier) : p.defence ? F.power({ drone: p.defence.drones[0], turret: p.defence.turrets[0] }) : null;
   const theirHi = c?.occupier ? theirLo : p.defence ? F.power({ drone: p.defence.drones[1], turret: p.defence.turrets[1] }) : null;
-  const mine = F.power(send);
+  const [wish, setWish] = useState<FactionId | "">("");
+  const partner = wish && !c && !jointBlocked(s, wish, g.now) ? wish : "";
+  const along = partner ? partnerShips(s, partner, send) : null;
+  const mine = F.power(send) + (along ? F.power(along) : 0);
   if (p.faction) {
     const f = factionDef(p.faction);
     return (
@@ -492,13 +496,22 @@ function PlanetDetail({ coord }: { coord: string }) {
           <dl className="kv" style={{ margin: "10px 0" }}>
             <dt>Travel</dt><dd>{duration(mins * 60_000)} each way</dd>
             <dt>Fuel</dt><dd>{fuel.minerals} Minerals</dd>
-            <dt>Your power</dt><dd className="teal">{mine}</dd>
+            <dt>{along ? "Power together" : "Your power"}</dt><dd className="teal">{mine}</dd>
             {(!c || c.occupier) && <><dt>Their power</dt><dd>{theirLo === null ? (owner === "wild" ? "0" : "unknown") : theirLo === theirHi ? theirLo : `${theirLo}–${theirHi}`}{p.defence && !p.defence.exact ? " (estimate)" : ""}</dd></>}
             {!c && <><dt>Cargo</dt><dd>{F.cargoRoom(s, send)}</dd></>}
           </dl>
           {!c && send.lander === 0 && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.cargoRoom(s, send) > 0 ? "No landers: you can win and plunder, but not claim the planet." : "No landers: you can win the fight, but not claim or plunder the planet."}</p>}
+          {!c && s.factions && (
+            <label className="order-pick">Attack together
+              <select className="field" value={partner} onChange={(e) => setWish(e.target.value as FactionId | "")}>
+                <option value="">On my own</option>
+                {FACTIONS.map((f) => { const why = jointBlocked(s, f.id, g.now); return <option key={f.id} value={f.id} disabled={!!why}>{f.name}{why ? ` (${why})` : ""}</option>; })}
+              </select>
+            </label>
+          )}
+          {partner && along && <p className="muted" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.shipCount(along) ? <>They bring <ForceLine force={along} /> and take {Math.round(cutOf(partner, send, along) * 100)}% of the loot.</> : "Pick your ships: the more you send, the more they bring."} {JOINT_TRAIT[partner]} Once every {JOINT_EVERY_H} h.</p>}
           {!c && <OrderPicker value={order} onChange={setOrder} />}
-          <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : parseOrder(order)), `Fleet launched to ${coord}.`)) setSend(F.fleetSet({})); }}>Launch to {coord}</button>
+          <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : parseOrder(order), partner || undefined), `Fleet launched to ${coord}.`)) setSend(F.fleetSet({})); }}>Launch to {coord}</button>
         </>
       )}
     </Panel>

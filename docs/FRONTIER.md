@@ -92,12 +92,20 @@ Three peoples answer after your first win or claim. Everything is rule-based and
 - **Kept**: +12 trust (also above the gift limit) and a reward. **Broken**: −15 trust, −3 with the other two, and each later promise to that faction is worth 3 less, down to 4.
 - The Clans never take a planet that a request is about.
 
+## Joint attacks (Plan 4, step 3d)
+
+- A friendly faction (30+ trust) can fly along on an attack, each once every 48 h. You pick it when you launch, and arrive together.
+- They bring ships in proportion to yours: the Clans 80% of your power, the Combine 50%, the Drift 40%, and your ally 30 points more. So a planet that is too heavy for you alone comes within reach.
+- Losses are split per ship type. Loot and wrecks are split by the power each side brought. The Combine takes only half its part, and the Drift halves the chance of a call for help. Archives can be copied by both, and a planet you claim is yours alone.
+- Winning together gives +5 trust, losing costs 4, and turning back on the way costs 4.
+- In code the partner is a second set of ships on the same fleet (`joint.ts`), so another player could take that place in multiplayer.
+
 ## Code
 
-- `src/game/frontier/` — pure engine (`engine.ts`), units and numbers (`config.ts`), colonies and supply (`colonies.ts`), factions (`factions.ts`, `promises.ts`, `diplomacy.ts`), sector generation (`sector.ts`), battles (`combat.ts`).
+- `src/game/frontier/` — pure engine (`engine.ts`), units and numbers (`config.ts`), colonies and supply (`colonies.ts`), factions (`factions.ts`, `promises.ts`, `joint.ts`, `diplomacy.ts`), sector generation (`sector.ts`), battles (`combat.ts`).
 - `src/components/frontier/` — its own shell and screens. Storage keys `afternet.frontier.v1`, `afternet.frontier.clock.v1`, `afternet.mode.v1`.
 - Production buildings and the economy (`economy.ts`, `hourlyRates`) are shared with First Contact.
 
 ## Next (Plan 4)
 
-Rest of step 3: joint attacks. Then visuals, in a plan of their own. A final boss in The Bastion (Plan 3, 5.2) is "later".
+Step 3 is complete. Next: visuals, in a plan of their own. A final boss in The Bastion (Plan 3, 5.2) is "later".

@@ -121,6 +121,7 @@ export function breakAlliance(save: FSave, now: number): FSave {
   w.ally = null;
   w.betrayed.push(id);
   delete w.asks[id];
+  for (const f of s.fleets) if (f.phase === "out" && f.partner?.id === id) f.partner = undefined;
   shiftTrust(s, id, 0);
   chill(s, id, BREAK_CHILL);
   addLog(s, "faction", `You broke your alliance with ${theName(id)}. They will never trust you again.`, now);
