@@ -59,3 +59,4 @@
 | 2026-12-22 | Strength at The Bastion is one list of shares (`readiness`), shown to the player from day one | Allies and promises only count if you can see that they count |
 | 2026-12-22 | Grand projects stand on a colony and fall silent with it | A big reward should be something you must also defend |
 | 2026-12-22 | The arm of the sector is part of the seed; the hall of honour gives no power (Plan 5, 2.4) | Every season is a fair start, and no save field can disagree with the map |
+| 2026-12-22 | GitHub asks the save server something three times a day (Kevin) | Supabase pauses a free project after a week with little database use. The questions are for links that do not exist, so nothing is read or stored |
