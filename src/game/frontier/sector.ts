@@ -22,12 +22,21 @@ export interface PlanetDef {
 }
 
 const KINDS = ["Barren", "Desert", "Ice moon", "Iron world", "Ocean world", "Molten", "Gas giant", "Storm world", "Layered rock", "Glass plains", "Twilight world", "Dense core"];
-const SYSTEM_NAMES = ["Hearth", "Talon", "Mirel", "Okun", "Vash", "Teyra", "Grell", "Ombra", "The Bastion"];
+/** Every season plays in another arm of the sector. The seed says which: whole multiples of ARM. */
+export const ARM = 2 ** 31;
+const ARMS: { name: string; systems: string[] }[] = [
+  { name: "Sector 7", systems: ["Hearth", "Talon", "Mirel", "Okun", "Vash", "Teyra", "Grell", "Ombra", "The Bastion"] },
+  { name: "Sector 7, the Sable arm", systems: ["Harrow", "Sable", "Quill", "Nerith", "Dusk", "Corrin", "Ashk", "Tamsin", "The Bastion"] },
+  { name: "Sector 7, the Lantern arm", systems: ["Lantern", "Ferrow", "Isk", "Marrow", "Velm", "Sorrel", "Kest", "Undine", "The Bastion"] },
+  { name: "Sector 7, the Winter arm", systems: ["Winter", "Brask", "Ellin", "Forge", "Thessaly", "Rook", "Oriel", "Cinder", "The Bastion"] },
+];
+const armOf = (seed: number) => ARMS[Math.floor(seed / ARM) % ARMS.length];
+export const armName = (seed: number) => armOf(seed).name;
 const ROMAN = ["I", "II", "III", "IV", "V", "VI"];
 
 export const HOME_COORD = `${SECTOR}:1:1`;
 export const coordOf = (system: number, slot: number) => `${SECTOR}:${system}:${slot}`;
-export const systemName = (system: number) => SYSTEM_NAMES[system - 1] ?? `System ${system}`;
+export const systemName = (seed: number, system: number) => armOf(seed).systems[system - 1] ?? `System ${system}`;
 export const jumpsTo = (coord: string) => Math.max(0, Number(coord.split(":")[1]) - 1);
 
 const cache = new Map<number, PlanetDef[]>();
@@ -44,7 +53,7 @@ export function sector(seed: number): PlanetDef[] {
     for (let slot = 1; slot <= count; slot++) {
       const coord = coordOf(sys, slot);
       const kind = KINDS[Math.floor(r() * KINDS.length)];
-      const name = `${systemName(sys)} ${ROMAN[slot - 1]}`;
+      const name = `${systemName(seed, sys)} ${ROMAN[slot - 1]}`;
       if (sys === 1 && slot === 1) {
         out.push({ coord, system: sys, slot, name, kind: "colony", owner: "home", drones: 0, turrets: 0, loot: { metals: 0, minerals: 0, data: 0 } });
         continue;

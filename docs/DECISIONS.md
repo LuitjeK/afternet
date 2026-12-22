@@ -53,3 +53,9 @@
 | 2026-12-22 | Requirements ask for an area and offers favour areas you miss | A requirement must be a plan, never a gamble |
 | 2026-12-22 | **Devices stay level through a link code** (Plan 5, Kevin): the save goes to one Supabase table, no accounts | Free, no sign-up. The code is 80 random bits and only its hash is stored; three functions are the only way in, so the public key in the page opens nothing by itself |
 | 2026-12-22 | The browser save stays leading; the server only passes it on. If both devices acted without contact, the player chooses | The game must work when the free project is paused, and merging two games would invent things nobody did |
+| 2026-12-22 | The Remnant plans in the open once a scan finds it (Plan 5, 1.2), and factions never lose their last world | A threat you can act on beats a dice roll, and a sector without neighbours is dead |
+| 2026-12-22 | An event nobody answers takes its safe option (Plan 5, 1.5) | Being away a day may cost a chance, never a disaster |
+| 2026-12-22 | **The siege has a 36 hour pause between rings** (Plan 5, 2.2) | In simulation a strong fleet ended the last act in five hours. Now it lasts most of the week |
+| 2026-12-22 | Strength at The Bastion is one list of shares (`readiness`), shown to the player from day one | Allies and promises only count if you can see that they count |
+| 2026-12-22 | Grand projects stand on a colony and fall silent with it | A big reward should be something you must also defend |
+| 2026-12-22 | The arm of the sector is part of the seed; the hall of honour gives no power (Plan 5, 2.4) | Every season is a fair start, and no save field can disagree with the map |

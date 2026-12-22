@@ -24,13 +24,15 @@ import { askTick, endAsk, fulfilledBy, keepPromise } from "./promises";
 import { JOINT_EVERY_H, JOINT_LEFT, JOINT_LOST, JOINT_WON, allShips, cutOf, jointBlocked, jointHush, partnerName, partnerShips, splitBattle, type Partner } from "./joint";
 import { buildingNeeds, flightNeeds, missing, roleNeeds, shipNeeds, studyNeeds, type Need } from "./needs";
 import { buildLanes, ofRace, perOrder, raceDef, type RaceId } from "./races";
-import { ACTS, actAt, actStart, type Season } from "./season";
+import { ACTS, actAt, actStart, seasonEnd, type Season } from "./season";
 import { isSpecBuilding, spec, SPEC_AT, SPECS, type SpecBuilding, type SpecId } from "./specs";
 import { endQuarrel, letItPass, raiseEvent } from "./events";
 import { hearLeaders } from "./leaders";
 import { STAGING_FORCE, carryOutPlan, learnPlan, makePlan, wonAt } from "./plans";
 import { newWorld, type World } from "./world";
-import { HOME_COORD, jumpsTo, planetAt, sector, type Owner, type PlanetDef } from "./sector";
+import { LAST_RAID_H, arriveSiege, endSeason, lastRaid, type Ending, type Honour } from "./finale";
+import { finishPhase, newWar, projectOn, type War } from "./war";
+import { ARM, HOME_COORD, armName, jumpsTo, planetAt, sector, type Owner, type PlanetDef } from "./sector";
 
 /** Version 9 is the first with seasons. Runs from before that have ended. */
 export const F_SAVE_VERSION = 9;
@@ -76,6 +78,8 @@ export interface Fleet {
   helper?: boolean;
   /** A faction flying along (3.4). */
   partner?: Partner;
+  /** On its way to The Bastion in the last act (finale.ts). */
+  siege?: boolean;
   claim?: { role: RoleId; until: number; strike?: { at: number; drones: number } };
 }
 export interface Raid { id: string; launchedAt: number; arrivesAt: number; force: Force; seed: number; /** a colony; empty = your base */ target?: string; /** Warden: turrets doubled for this fight */ rally?: boolean }
@@ -140,6 +144,11 @@ export interface FSave {
   specs: Partial<Record<SpecBuilding, SpecId>>;
   /** Plans, events and messages. Missing in runs from before they existed; `advance` fills it in. */
   world?: World;
+  /** The stockpile, grand projects and the siege. Filled in like `world`. */
+  war?: War;
+  ending?: Ending;
+  /** Seasons you finished. They carry over, and give no power. */
+  honours?: Honour[];
 }
 
 export class GameError extends Error {}
@@ -148,9 +157,13 @@ const uid = (s: FSave, p: string) => `${p}${s.nextId++}`;
 const clone = (s: FSave): FSave => structuredClone(s);
 const log = (s: FSave, kind: LogEntry["kind"], text: string, at: number) => { s.log.unshift({ id: s.nextId++, kind, text, at }); s.log = s.log.slice(0, 200); };
 export const addLog = log;
+export const payable = (s: FSave, c: Cost) => canPay(s.stock, c);
+export const takeId = uid;
 const report = (s: FSave, r: Omit<Report, "id">) => { const id = uid(s, "r"); s.reports.unshift({ id, ...r }); s.reports = s.reports.slice(0, 60); s.unread.push(id); };
 const some = (f: Force): Force => Object.fromEntries(Object.entries(f).filter(([, n]) => (n ?? 0) > 0));
 const sides = (r: BattleResult, you: "attacker" | "defender"): Report["sides"] => ({ attacker: some(r.attacker.start), defender: some(r.defender.start), you });
+export const addReport = report;
+export const battleSides = sides;
 const add = (stock: Amounts, c: Cost): Amounts => ({
   metals: Math.max(0, stock.metals + (c.metals ?? 0)),
   minerals: Math.max(0, stock.minerals + (c.minerals ?? 0)),
@@ -169,17 +182,19 @@ export function isFSave(x: unknown): x is FSave {
 
 const newOrders = (): Orders => ({ reinforce: "press", defend: false, arms: false });
 
-export function newFrontier(alias: string, homeName: string, now: number, seed = Math.floor(Math.random() * 2 ** 31), race: RaceId = "hearthborn"): FSave {
+export function newFrontier(alias: string, homeName: string, now: number, seed = Math.floor(Math.random() * 2 ** 31), race: RaceId = "hearthborn", carry: { n: number; honours: Honour[] } = { n: 1, honours: [] }): FSave {
+  // The seed also carries which arm of the sector this is, so later seasons have other names.
+  seed = (seed % ARM) + (carry.n - 1) * ARM;
   const s: FSave = {
     version: F_SAVE_VERSION, mode: "frontier", alias, homeName: homeName || "Hearth I", createdAt: now, seed,
     stock: { ...F_START_STOCK }, stockAt: now, levels: { ...F_START_LEVELS }, queues: [], ships: { ...F_START_SHIPS },
     planets: {}, intel: {}, scans: [], fleets: [], heat: 0, heatAt: now, incoming: null, reports: [], unread: [], log: [], objectivesDone: [],
     stats: { scans: 0, defenceScans: 0, shipsBuilt: 0, wins: 0, losses: 0, plundered: 0, raidsSurvived: 0, raidsRepelled: 0, farthestWin: 0, shipsLost: 0 },
     lastVisit: now, nextId: 1, colonies: {}, systemNames: {}, visit: null, lab: newLab(), path: null, orders: newOrders(), factions: null,
-    race, season: { n: 1, act: 1 }, specs: {},
+    race, season: { n: carry.n, act: 1 }, specs: {}, war: newWar(), honours: carry.honours,
   };
   s.world = newWorld(s, now);
-  log(s, "system", `${alias} took command at ${HOME_COORD}. You lead the ${raceDef(race).name}. The Remnant, the explorers who came before you, hold the rest of Sector 7. They have not noticed you yet.`, now);
+  log(s, "system", `${alias} took command at ${HOME_COORD}. You lead the ${raceDef(race).name}. The Remnant, the explorers who came before you, hold the rest of ${armName(seed)}. They have not noticed you yet.`, now);
   return s;
 }
 
@@ -262,7 +277,7 @@ export function travelMinutes(coord: string, ships: Partial<Ships>) {
 export const fuelCost = (coord: string, ships: Partial<Ships>): Cost => ({ minerals: FUEL_PER_SHIP_JUMP * shipCount(ships) * Math.max(1, jumpsTo(coord)) });
 
 /** Travel, fuel and ships as they are for this run, with system and shipyard bonuses. */
-export const fleetMinutes = (s: FSave, coord: string, ships: Partial<Ships>) => Math.round(travelMinutes(coord, ships) * (1 - YARD_SPEED * yardLevels(s)) * (ownsSystem(s, 8) ? 0.85 : 1));
+export const fleetMinutes = (s: FSave, coord: string, ships: Partial<Ships>) => Math.round(travelMinutes(coord, ships) * (1 - YARD_SPEED * yardLevels(s)) * (ownsSystem(s, 8) ? 0.85 : 1) * (projectOn(s, "jump_gate") ? 0.5 : 1));
 export const fleetFuel = (s: FSave, coord: string, ships: Partial<Ships>): Cost => ({ minerals: mine(s, "long_tanks") ? 0 : Math.ceil((fuelCost(coord, ships).minerals ?? 0) * (ownsSystem(s, 3) ? 0.5 : 1)) });
 export function shipsCost(s: FSave, id: ShipId, n: number): Cost {
   const c = shipDef(id).cost, f = yardFactor(s).cost * n;
@@ -291,8 +306,8 @@ const myMods = (s: FSave): Mods => ({
   attack: shipEdge(s), hull: shipEdge(s), shield: 0,
   screen: mine(s, "shepherds") ? ["lander", "escort"] : undefined, vs: mine(s, "siege_lances") ? { escort: { turret: 1 } } : undefined,
 });
-const landingMods = (s: FSave): Mods => ({ ...myMods(s), first: mine(s, "cold_approach") });
-const guardMods = (s: FSave, shielded: boolean): Mods => ({ ...myMods(s), first: mine(s, "early_guns"), shield: shielded ? 0.1 * (s.levels.shield_generator ?? 0) : 0 });
+export const landingMods = (s: FSave): Mods => ({ ...myMods(s), first: mine(s, "cold_approach") });
+const guardMods = (s: FSave, shielded: boolean): Mods => ({ ...myMods(s), first: mine(s, "early_guns"), shield: (shielded ? 0.1 * (s.levels.shield_generator ?? 0) : 0) + (projectOn(s, "sector_shield") ? 0.15 : 0) });
 const raidMods = (s: FSave): Mods => ({
   attack: 1, hull: 1, shield: theirs(s, "shared_shield") ? 0.15 : 0, first: theirs(s, "cold_approach"),
   screen: theirs(s, "shepherds") ? ["raider", "drone"] : undefined, vs: theirs(s, "siege_lances") ? { drone: { turret: 1 } } : undefined,
@@ -318,7 +333,7 @@ export function coolTo(s: FSave, at: number) { s.heat = heatNow(s, at); s.heatAt
 export function addHeat(s: FSave, at: number, n: number) {
   s.heat = Math.max(0, Math.min(MAX_HEAT, heatNow(s, at) + n));
   s.heatAt = at;
-  if (s.heat < heatLimit(s) || s.incoming) return;
+  if (s.heat < heatLimit(s) || s.incoming || s.ending || s.war?.talks) return;
   const k = s.nextId;
   if (mine(s, "decoys") && rand(s.seed + k * 53) < 1 / 3) {
     s.heat = Math.max(0, s.heat - 3);
@@ -330,14 +345,14 @@ export function addHeat(s: FSave, at: number, n: number) {
 }
 
 /** Ships leave for your base or a colony. Without a target they choose one themselves. */
-export function sendRaid(s: FSave, at: number, { heat, target: fixed, size: factor = 1 }: { heat: number; target?: string; size?: number }) {
+export function sendRaid(s: FSave, at: number, { heat, target: fixed, size: factor = 1, home }: { heat: number; target?: string; size?: number; home?: boolean }) {
   const k = s.nextId;
   // A bigger realm draws bigger raids.
   const realm = Object.values(s.colonies).reduce((a, c) => a + c.level, 0);
   // Raids look for colonies first, once those have had a day to settle.
   const open = activeColonies(s).filter((c) => at - c.since >= (theirs(s, "ghost_convoys") ? 0 : COLONY_GRACE_H) * H);
-  const target = fixed ?? (open.length && rand(s.seed + k * 41) < COLONY_RAID_SHARE ? open[Math.floor(rand(s.seed + k * 43) * open.length)].coord : undefined);
-  const size = factor * actAt(s, at).raid * (target ? COLONY_RAID_SIZE : 1) * (ownsSystem(s, 9) ? 0.75 : 1);
+  const target = home ? undefined : fixed ?? (open.length && rand(s.seed + k * 41) < COLONY_RAID_SHARE ? open[Math.floor(rand(s.seed + k * 43) * open.length)].coord : undefined);
+  const size = factor * actAt(s, at).raid * (target ? COLONY_RAID_SIZE : 1) * (ownsSystem(s, 9) ? 0.75 : 1) * (projectOn(s, "sector_shield") ? 0.75 : 1);
   const drones = Math.max(1, Math.round((2 + heat * 1.2 + s.stats.wins * 0.4 + realm * 0.5) * (0.85 + rand(s.seed + k * 17) * 0.3) * size)) + (theirs(s, "decoys") && rand(s.seed + k * 59) < 1 / 3 ? 4 : 0);
   const raiders = Math.max(1, Math.round((2 + heat * 0.6 + realm * 0.15) * (0.85 + rand(s.seed + k * 29) * 0.3) * size));
   const eta = raidWarningHours(s);
@@ -558,7 +573,7 @@ const scanName = (k: ScanKind) => scanDef(k).name;
 // ---------- fleets (2.2, 3.1, 3.2, 3.3) ----------
 
 /** Take the losses of a landing. With Lifeboats one in three lost ships makes it back. Returns what is really gone. */
-function surviveBattle(s: FSave, f: Fleet, res: BattleResult): Ships {
+export function surviveBattle(s: FSave, f: Fleet, res: BattleResult): Ships {
   const gone = noShips();
   for (const k of SHIP_IDS) {
     const lost = res.attacker.lost[k] ?? 0, saved = mine(s, "lifeboats") ? Math.round(lost / 3) : 0;
@@ -600,6 +615,7 @@ function arriveColony(s: FSave, f: Fleet, c: Colony) {
 }
 
 function arrive(s: FSave, f: Fleet) {
+  if (f.siege) return arriveSiege(s, f);
   if (s.colonies[f.coord]) return arriveColony(s, f, s.colonies[f.coord]);
   const at = f.arrivesAt;
   const def = planetAt(s.seed, f.coord)!;
@@ -663,7 +679,7 @@ function arrive(s: FSave, f: Fleet) {
   }
 }
 
-function goHome(s: FSave, f: Fleet, at: number) {
+export function goHome(s: FSave, f: Fleet, at: number) {
   const back = Math.round(Math.max(0, f.arrivesAt - f.launchedAt) * (onPath(s, "privateer") ? 0.5 : 1));
   f.phase = shipCount(f.ships) > 0 ? "back" : "home";
   f.backAt = at;
@@ -864,6 +880,8 @@ export const F_OBJECTIVES: FObjective[] = [
   { id: "f-repel", text: "Destroy every ship in a raid", reward: { metals: 1000, minerals: 600 }, done: (s) => s.stats.raidsRepelled >= 1 },
   { id: "f-deep", text: "Win a landing in system 5 or further", reward: { data: 400 }, done: (s) => s.stats.farthestWin >= 5 },
   { id: "f-bastion", text: "Win a landing in The Bastion (system 9)", reward: { metals: 3000, minerals: 2000, data: 600 }, done: (s) => s.stats.farthestWin >= 9 },
+  { id: "f-project", text: "Finish a grand project", reward: { minerals: 3000 }, done: (s) => !!s.war?.projects.some((p) => p.done >= 3) },
+  { id: "f-ring", text: "Break the first ring of The Bastion, in the last act", reward: { metals: 5000, minerals: 5000 }, done: (s) => (s.war?.siege.ring ?? 0) >= 1 },
 ];
 
 function checkObjectives(s: FSave, at: number) {
@@ -925,10 +943,20 @@ function nextEvent(s: FSave): Ev | null {
     evs.push({ at, run: () => { coolTo(s, at); const text = endAsk(s, id as FactionId); if (text) log(s, "faction", text, at); } });
   }
   const w = s.world!;
-  if (w.plan) { const at = w.plan.until; evs.push({ at, run: () => { coolTo(s, at); carryOutPlan(s, at); } }); }
+  const war = s.war!;
+  for (const p of war.projects) if (p.until) { const at = p.until; evs.push({ at, run: () => finishPhase(s, p, at) }); }
+  if (!s.ending) {
+    const end = seasonEnd(s), last = Math.max(end - LAST_RAID_H * H, s.incoming ? s.incoming.arrivesAt : 0);
+    if (war.talks) { const at = war.talks.until; evs.push({ at, run: () => endSeason(s, "peace", at) }); }
+    else if (!war.last && last < end) evs.push({ at: last, run: () => { coolTo(s, last); lastRaid(s, last); } });
+    evs.push({ at: end, run: () => endSeason(s, "held", end) });
+  }
+  if (s.ending) { /* nothing new begins after the end */ }
+  else if (w.plan) { const at = w.plan.until; evs.push({ at, run: () => { coolTo(s, at); carryOutPlan(s, at); } }); }
   else { const at = w.nextPlanAt; evs.push({ at, run: () => { coolTo(s, at); makePlan(s, at); } }); }
   if (w.blockade) { const at = w.blockade.until, name = nameOfSystem(s, w.blockade.system); evs.push({ at, run: () => { w.blockade = null; log(s, "season", `The Remnant left the lanes to ${name}. Your convoys fly again.`, at); } }); }
-  if (w.event) { const at = w.event.until; evs.push({ at, run: () => letItPass(s, at) }); }
+  if (s.ending) { /* the same */ }
+  else if (w.event) { const at = w.event.until; evs.push({ at, run: () => letItPass(s, at) }); }
   else { const at = w.nextEventAt; evs.push({ at, run: () => { coolTo(s, at); raiseEvent(s, at); } }); }
   if (w.quarrel) { const at = w.quarrel.until; evs.push({ at, run: () => { coolTo(s, at); endQuarrel(s, at); } }); }
   if (s.path?.turning) evs.push({ at: s.path.turning.until, run: () => finishTurning(s) });
@@ -982,6 +1010,7 @@ function settleTo(s: FSave, at: number) {
 export function advance(save: FSave, now: number): FSave {
   const s = clone(save);
   s.world ??= newWorld(s, s.stockAt);
+  s.war ??= newWar();
   for (let guard = 0; guard < 5000; guard++) {
     const ev = nextEvent(s);
     if (!ev || ev.at > now) break;

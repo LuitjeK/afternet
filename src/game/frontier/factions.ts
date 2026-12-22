@@ -127,7 +127,7 @@ export function factionTick(s: FSave): string[] {
   if (n % 6 === 0) {
     const next = LANES.flatMap(([a, b]) => (a === w.camp ? [b] : b === w.camp ? [a] : [])).filter((x) => x > 1 && x < SYSTEM_COUNT);
     w.camp = pick(next, r(5)) ?? w.camp;
-    news.push(`The Drift moved its camp to ${s.systemNames[w.camp] ?? systemName(w.camp)}.`);
+    news.push(`The Drift moved its camp to ${s.systemNames[w.camp] ?? systemName(s.seed, w.camp)}.`);
   }
   if (w.ally && w.of[w.ally.id].trust < ALLY_LEAVES) {
     news.push(`${factionDef(w.ally.id).name.replace(/^(?!The )/, "The ")} ended your alliance. They no longer recognise the commander they trusted.`);

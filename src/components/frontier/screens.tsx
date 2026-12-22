@@ -7,7 +7,7 @@ import { maxLevel, productionAt } from "@/game/config";
 import * as F from "@/game/frontier/engine";
 import { ECON_BUILDINGS, FRONTIER_BUILDINGS, MAX_HEAT, MAX_SHIP_BATCH, SCANS, COMMON_SHIPS, SHIP_IDS, UNITS, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
 import { HOME_COORD, planetAt, systemName } from "@/game/frontier/sector";
-import { exportCode, importFrontierCode, badCodeMessage, readClipboard, wipeFrontier } from "@/game/storage";
+import { exportCode, importFrontierCode, badCodeMessage, readClipboard } from "@/game/storage";
 import { PlanetArt } from "../art";
 import { CostLine, Countdown, PageHead, Panel, Progress, RewardLine, duration, fmt, when } from "../ui";
 import { useFrontier } from "./state";
@@ -20,6 +20,8 @@ import { buildLanes, perOrder, raceDef } from "@/game/frontier/races";
 import { specOf } from "@/game/frontier/specs";
 import { Needs, SpecChoices, useLive } from "./needs";
 import { RaceCard, SeasonPanel } from "./season";
+import { HallOfHonour, NewSeason, SeasonOver } from "./ending";
+import { SiegePanel } from "./war";
 import { SyncPanel } from "./sync";
 import { EventCard, NewMessage, PlanCard } from "./world";
 import { ForceLine, ShipPicker, orderText } from "./parts";
@@ -183,7 +185,7 @@ function FleetRows() {
         return (
           <div className="row" key={f.id} style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
-              <span><b style={{ fontWeight: 500 }}>{label}</b>{f.reinforce?.seen && f.phase === "out" && <span className="chip gold" style={{ marginLeft: 6 }}>+{f.reinforce.drones} drones</span>}<div><ForceLine force={f.ships} /></div>{f.phase === "out" && f.partner && <div className="blue-text" style={{ fontSize: 12 }}>With {partnerName(f.partner)}: <ForceLine force={f.partner.ships} /></div>}{f.phase === "out" && f.order && <div className="muted" style={{ fontSize: 12 }}>On landing: {orderText(f.order)}</div>}</span>
+              <span><b style={{ fontWeight: 500 }}>{label}</b>{f.reinforce?.seen && f.phase === "out" && <span className="chip gold" style={{ marginLeft: 6 }}>+{f.reinforce.drones} drones</span>}<div><ForceLine force={f.ships} /></div>{f.siege && <div className="danger-text" style={{ fontSize: 12 }}>The siege of The Bastion</div>}{f.phase === "out" && f.partner && <div className="blue-text" style={{ fontSize: 12 }}>With {partnerName(f.partner)}: <ForceLine force={f.partner.ships} /></div>}{f.phase === "out" && f.order && <div className="muted" style={{ fontSize: 12 }}>On landing: {orderText(f.order)}</div>}</span>
               <span style={{ display: "flex", gap: 8, alignItems: "center", flex: "none" }}>
                 <Countdown endsAt={end} now={g.now} />
                 {f.phase === "out" && <button className="btn sm" onClick={() => g.run((s, t) => F.recall(s, f.id, t), "Fleet turned back.")}>Recall</button>}
@@ -227,7 +229,7 @@ function Objectives() {
   const open = F.F_OBJECTIVES.filter((o) => !g.save.objectivesDone.includes(o.id));
   return (
     <Panel fold="objectives" open title="Objectives" meta={`${g.save.objectivesDone.length}/${F.F_OBJECTIVES.length}`}>
-      {open.length === 0 && <div className="empty">Sector 7 has nothing left to prove to you. The heart of the Bastion comes in a later update.</div>}
+      {open.length === 0 && <div className="empty">There is nothing left to prove. What remains is how this season ends.</div>}
       <div className="rows">
         {open.slice(0, 4).map((o, i) => (
           <div key={o.id} className="row" style={{ alignItems: "flex-start" }}>
@@ -250,7 +252,9 @@ export function CommandScreen() {
       <PageHead path={`command/${HOME_COORD}`} title={<>Commander <span className="teal">{s.alias}</span></>}
         sub={away > 15 * 60_000 ? `You were away for ${duration(away)}. ${s.homeName} kept working.` : `${s.homeName} · ${raceDef(s.race).name} · Sector 7`} />
       <div className="grid g3">
+        <SeasonOver />
         <SeasonPanel />
+        <SiegePanel />
         <Incoming />
         <Decisions />
         <PlanCard />
@@ -534,7 +538,7 @@ export function ProfileScreen() {
             <dt>Raids survived</dt><dd>{s.stats.raidsSurvived}</dd>
             <dt>Raids repelled</dt><dd>{s.stats.raidsRepelled}</dd>
             <dt>Ships lost</dt><dd>{s.stats.shipsLost}</dd>
-            <dt>Farthest win</dt><dd>{s.stats.farthestWin ? systemName(s.stats.farthestWin) : "none yet"}</dd>
+            <dt>Farthest win</dt><dd>{s.stats.farthestWin ? systemName(s.seed, s.stats.farthestWin) : "none yet"}</dd>
           </dl>
         </Panel>
         <SyncPanel />
@@ -549,9 +553,11 @@ export function ProfileScreen() {
           </div>
         </Panel>
         <TestSpeed />
-        <Panel title="Start over" className="span2">
-          <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>A new season replaces this one{g.sync.link ? ", on your linked devices too" : ""}. Copy your save code first if you want to keep it.</p>
-          {!confirm ? <button className="btn" onClick={() => setConfirm(true)}>Start a new season</button> : <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="btn gold" onClick={() => { wipeFrontier(); location.hash = ""; location.reload(); }}>Yes, end this season</button><button className="btn" onClick={() => setConfirm(false)}>Keep it</button></span>}
+        <HallOfHonour />
+        <Panel title="Start over">
+          <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>A new season replaces this one{g.sync.link ? ", on your linked devices too" : ""}. Your hall of honour stays. Copy your save code first if you want to keep the rest.</p>
+          <button className="btn" onClick={() => setConfirm(true)}>Start a new season</button>
+          {confirm && <NewSeason onClose={() => setConfirm(false)} />}
         </Panel>
       </div>
     </>
