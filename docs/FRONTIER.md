@@ -77,6 +77,13 @@ Three peoples answer after your first win or claim. Everything is rule-based and
 - **Friendly (30+)**: your supply runs through their systems, and their planets count for a whole system if one there is yours. **Cold (−30)**: no service.
 - Your scans go unnoticed in the system where the Drift camps, unless they are cold to you.
 
+## One alliance (Plan 4, step 3b)
+
+- From 50 trust you can seal an alliance with one faction. The other two lose 15 trust, and gifts to them count half.
+- Your ally destroys part of every raid as it sets out (Korr Clans 35%, the others 20%) and shares a scan every 12 h, of a planet you know least about.
+- Extra per ally: the Combine pays back half of what raiders steal, the Drift sees raids 4 h earlier and shares complete scans.
+- An ally whose trust drops below 20 leaves, and can come back. If **you** break it, that faction stays at −100 for the rest of the run and the others lose 10.
+
 ## Code
 
 - `src/game/frontier/` — pure engine (`engine.ts`), units and numbers (`config.ts`), colonies and supply (`colonies.ts`), factions (`factions.ts`, `diplomacy.ts`), sector generation (`sector.ts`), battles (`combat.ts`).
@@ -85,4 +92,4 @@ Three peoples answer after your first win or claim. Everything is rule-based and
 
 ## Next (Plan 4)
 
-Rest of step 3: one alliance, promises and joint attacks. Then visuals, in a plan of their own. A final boss in The Bastion (Plan 3, 5.2) is "later".
+Rest of step 3: promises and joint attacks. Then visuals, in a plan of their own. A final boss in The Bastion (Plan 3, 5.2) is "later".

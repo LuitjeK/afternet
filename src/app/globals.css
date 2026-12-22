@@ -507,3 +507,4 @@ details.fold[open] > summary::after { content: "▴"; }
 .deal { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
 .supply .node.friend circle:not(.touch) { stroke: var(--blue); }
 .k-friend { background: var(--blue); }
+.btn.danger { color: var(--danger); border-color: var(--danger); }

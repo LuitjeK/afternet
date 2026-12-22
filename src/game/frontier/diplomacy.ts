@@ -1,9 +1,9 @@
-// What you can do with the three factions: gifts and one service each (Plan 4, 3.1).
+// What you can do with the three factions: gifts, one service each, and one alliance (Plan 4, 3.1 and 3.2).
 
 import type { Cost, Stock } from "../config";
 import { canPay, pay } from "../economy";
-import { GameError, addLog, advance, coolTo, garrisonNow, lootNow, alertNow, reinforceChance, type FSave } from "./engine";
-import { clampTrust, factionAt, factionDef, giftCost, isCold, isFriendly, type FactionId } from "./factions";
+import { GameError, addLog, advance, coolTo, fullIntel, theName, type FSave } from "./engine";
+import { ALLY_AT, FACTIONS, factionAt, factionDef, giftCost, isBetrayed, isCold, isFriendly, shiftTrust, type FactionId } from "./factions";
 import { planetAt } from "./sector";
 
 const H = 3_600_000;
@@ -24,20 +24,24 @@ const hours = (ms: number) => Math.max(1, Math.ceil(ms / H));
 /** Their service is closed while they are cold to you, or until it is ready again. */
 export function dealBlocked(s: FSave, id: FactionId, now: number): string | null {
   const w = met(s);
+  if (isBetrayed(s, id)) return "You broke your alliance. They will never deal with you again.";
   if (isCold(s, id)) return `The ${factionDef(id).name.replace(/^The /, "")} won't deal with you. Win back some trust first.`;
   return now < w.of[id].dealAt ? `Ready again in ${hours(w.of[id].dealAt - now)} h.` : null;
 }
 const need = (s: FSave, id: FactionId, now: number) => { const why = dealBlocked(s, id, now); if (why) throw new GameError(why); };
 
+/** Someone else's ally is harder to charm. */
+export const giftTrust = (s: FSave, id: FactionId) => (s.factions?.ally && s.factions.ally.id !== id ? GIFT_TRUST / 2 : GIFT_TRUST);
 export function giveGift(save: FSave, id: FactionId, now: number): FSave {
   const s = advance(save, now);
   const f = met(s).of[id], cost = giftCost(s, id);
+  if (isBetrayed(s, id)) throw new GameError("They send your gift back unopened.");
   if (now < f.giftAt) throw new GameError(`They accept another gift in ${hours(f.giftAt - now)} h.`);
   if (f.trust >= GIFT_CAP) throw new GameError("They have enough gifts. From here only what you do counts.");
   if (!canPay(s.stock, cost)) throw new GameError("Not enough resources.");
   coolTo(s, now);
   s.stock = pay(s.stock, cost);
-  f.trust = Math.min(GIFT_CAP, clampTrust(f.trust + GIFT_TRUST));
+  f.trust = Math.min(GIFT_CAP, f.trust + giftTrust(s, id));
   for (const other of Object.values(s.factions!.of)) if (other !== f && other.trust > 0) other.trust = Math.max(0, other.trust - GIFT_JEALOUSY);
   f.gifts++;
   f.giftAt = now + GIFT_EVERY_H * H;
@@ -81,12 +85,41 @@ export function buyIntel(save: FSave, coord: string, now: number): FSave {
   if (!def || def.owner === "home" || s.colonies[coord] || factionAt(s, coord)) throw new GameError("Pick another planet.");
   if (!canPay(s.stock, cost)) throw new GameError("Not enough Data.");
   s.stock = pay(s.stock, cost);
-  const g = garrisonNow(s, coord, now);
-  s.intel[coord] = {
-    surface: { at: now, owner: def.owner, loot: lootNow(s, coord, now), drones: [g.drones, g.drones], turrets: [g.turrets, g.turrets] },
-    defence: { at: now, ...g },
-    activity: { at: now, alert: alertNow(s, coord, now), reinforce: reinforceChance(s, coord, now) },
-  };
+  s.intel[coord] = fullIntel(s, coord, now);
   s.factions!.of.drift.dealAt = now + INTEL_EVERY_H * H;
+  return s;
+}
+
+// ---------- the alliance (3.2) ----------
+
+/** What sealing or breaking an alliance costs you with the others. */
+export const ALLY_CHILL = 15;
+export const BREAK_CHILL = 10;
+const chill = (s: FSave, id: FactionId, n: number) => { for (const f of FACTIONS) if (f.id !== id) shiftTrust(s, f.id, -n); };
+
+/** One ally at a time. */
+export function sealAlliance(save: FSave, id: FactionId, now: number): FSave {
+  const s = advance(save, now), w = met(s);
+  if (w.ally) throw new GameError("You already have an ally.");
+  if (isBetrayed(s, id)) throw new GameError("They will never trust you again.");
+  if (w.of[id].trust < ALLY_AT) throw new GameError(`They want ${ALLY_AT} trust first.`);
+  coolTo(s, now);
+  w.ally = { id, since: now };
+  chill(s, id, ALLY_CHILL);
+  addLog(s, "faction", `You sealed an alliance with ${theName(id)}. The other two took note.`, now);
+  return s;
+}
+
+/** Breaking your word is final: that faction never trusts you again in this run. */
+export function breakAlliance(save: FSave, now: number): FSave {
+  const s = advance(save, now), w = met(s);
+  if (!w.ally) throw new GameError("You have no ally.");
+  const { id } = w.ally;
+  coolTo(s, now);
+  w.ally = null;
+  w.betrayed.push(id);
+  shiftTrust(s, id, 0);
+  chill(s, id, BREAK_CHILL);
+  addLog(s, "faction", `You broke your alliance with ${theName(id)}. They will never trust you again.`, now);
   return s;
 }
