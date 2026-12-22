@@ -7,6 +7,7 @@ import { SEASON_DAYS, ACTS, actAt, actStart, dayNumber, dayOf, seasonEnd } from 
 import { RACES, raceDef, type RaceId } from "@/game/frontier/races";
 import { factionDef, type FactionId } from "@/game/frontier/factions";
 import { duration, Panel } from "../ui";
+import { Emblem, ShipArt } from "./ships";
 import { useFrontier } from "./state";
 
 const plural = (id: FactionId, verb: string) => `The ${factionDef(id).name.replace(/^The /, "")} ${verb}${id === "clans" ? "" : "s"}`;
@@ -43,7 +44,7 @@ export function RacePicker({ value, onChange }: { value: RaceId | null; onChange
     <div className="races" role="radiogroup" aria-label="Your people">
       {RACES.map((r) => (
         <button key={r.id} type="button" role="radio" aria-checked={value === r.id} className={`role-opt ${value === r.id ? "on" : ""}`} style={{ ["--race" as string]: r.color }} onClick={() => onChange(r.id)}>
-          <b style={{ color: r.color, fontSize: 16 }}>{r.name}</b>
+          <b className="race-h" style={{ color: r.color }}><Emblem people={r.id} size={30} /><span>{r.name}</span><ShipArt unit="escort" people={r.id} size={34} /><ShipArt unit="striker" people={r.id} size={40} /></b>
           <span className="muted">{r.who}</span>
           <span><span className="teal">Gift: </span>{r.gift}</span>
           <span><span className="gold">Price: </span>{r.price}</span>
@@ -58,7 +59,7 @@ export function RacePicker({ value, onChange }: { value: RaceId | null; onChange
 export function RaceCard() {
   const r = raceDef(useFrontier().save.race);
   return (
-    <Panel title={<span style={{ color: r.color }}>{r.name}</span>}>
+    <Panel title={<span className="race-h" style={{ color: r.color }}><Emblem people={r.id} />{r.name}</span>}>
       <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>{r.who}</p>
       <p style={{ margin: "0 0 4px", fontSize: 13 }}><span className="teal">Gift: </span>{r.gift}</p>
       <p style={{ margin: 0, fontSize: 13 }}><span className="gold">Price: </span>{r.price}</p>
