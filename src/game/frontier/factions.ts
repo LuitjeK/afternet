@@ -6,6 +6,7 @@ import { rand } from "../missions";
 import type { Cost, Stock } from "../config";
 import { LANES, SYSTEM_COUNT } from "./config";
 import type { FSave } from "./engine";
+import type { Ask } from "./promises";
 import { planetAt, sector, systemName } from "./sector";
 
 export type FactionId = "combine" | "clans" | "drift";
@@ -17,7 +18,7 @@ export const FACTIONS: FactionDef[] = [
 ];
 export const factionDef = (id: FactionId) => FACTIONS.find((f) => f.id === id)!;
 
-export interface FactionState { /** −100 to 100 */ trust: number; planets: string[]; /** when they accept the next gift, and when their service is available again */ giftAt: number; dealAt: number; gifts: number }
+export interface FactionState { /** −100 to 100 */ trust: number; planets: string[]; /** when they accept the next gift, and when their service is available again */ giftAt: number; dealAt: number; gifts: number; /** promises */ kept?: number; broken?: number }
 export interface FactionsState {
   metAt: number;
   nextTick: number;
@@ -30,6 +31,9 @@ export interface FactionsState {
   ally: { id: FactionId; since: number } | null;
   /** Factions whose alliance you broke. They never trust you again. */
   betrayed: FactionId[];
+  // v8
+  /** What each faction asks of you, or what you promised it. */
+  asks: Partial<Record<FactionId, Ask>>;
 }
 
 export const FRIENDLY = 30;
@@ -79,22 +83,22 @@ export const friendlySystems = (s: FSave) => FACTIONS.filter((f) => isFriendly(s
 export const friendHolds = (s: FSave, coord: string) => { const f = factionAt(s, coord); return !!f && isFriendly(s, f); };
 
 const free = (s: FSave, coord: string) =>
-  !s.colonies[coord] && !factionAt(s, coord) && s.path?.turning?.coord !== coord && !s.fleets.some((f) => f.coord === coord && f.phase !== "back" && f.phase !== "home");
+  !s.colonies[coord] && !factionAt(s, coord) && !Object.values(s.factions?.asks ?? {}).some((a) => "coord" in a && a.coord === coord) && s.path?.turning?.coord !== coord && !s.fleets.some((f) => f.coord === coord && f.phase !== "back" && f.phase !== "home");
 /** Open planets they may settle or take. Never in your home system or The Bastion. */
-const targets = (s: FSave, owner: "wild" | "remnant") => sector(s.seed).filter((p) => p.owner === owner && p.system > 1 && p.system < SYSTEM_COUNT && free(s, p.coord));
+export const openPlanets = (s: FSave, owner: "wild" | "remnant") => sector(s.seed).filter((p) => p.owner === owner && p.system > 1 && p.system < SYSTEM_COUNT && free(s, p.coord));
 const pick = <T,>(list: T[], r: number) => list[Math.floor(r * list.length)] as T | undefined;
 
 /** First contact: they get a home that nobody uses, so it never takes anything from you. */
 export function meetFactions(s: FSave, at: number): FactionsState {
   const state = (planets: string[]): FactionState => ({ trust: 0, planets, giftAt: at, dealAt: at, gifts: 0 });
-  const all = [...targets(s, "wild"), ...targets(s, "remnant")];
-  const calm = all.filter((p) => p.system <= 4), far = targets(s, "remnant").filter((p) => p.system >= 4 && p.system <= 7);
+  const all = [...openPlanets(s, "wild"), ...openPlanets(s, "remnant")];
+  const calm = all.filter((p) => p.system <= 4), far = openPlanets(s, "remnant").filter((p) => p.system >= 4 && p.system <= 7);
   const a = calm[0] ?? all[0];
   const b = pick(far.filter((p) => p !== a), rand(s.seed + 31)) ?? all.find((p) => p !== a);
   return {
     metAt: at, nextTick: at + TICK_H * 3_600_000, tick: 0, camp: 2 + Math.floor(rand(s.seed + 37) * 4),
     of: { combine: state(a ? [a.coord] : []), clans: state(b ? [b.coord] : []), drift: state([]) },
-    ally: null, betrayed: [],
+    ally: null, betrayed: [], asks: {},
   };
 }
 
@@ -105,14 +109,14 @@ export function factionTick(s: FSave): string[] {
   w.nextTick += TICK_H * 3_600_000;
   const nameOf = (c: string) => planetAt(s.seed, c)!.name;
   if (n % 4 === 0 && w.of.combine.planets.length < MAX_FACTION_PLANETS) {
-    const p = pick(targets(s, "wild"), r(1));
+    const p = pick(openPlanets(s, "wild"), r(1));
     if (p) { w.of.combine.planets.push(p.coord); news.push(`The Tessari Combine opened a trading post on ${p.name}.`); }
   }
   if (n % 3 === 0) {
     const mine = w.of.clans.planets, lost = mine.length > 1 && r(2) < 0.25 ? mine.pop()! : null;
     if (lost) news.push(`The Remnant drove the Korr Clans off ${nameOf(lost)}.`);
     else if (mine.length < MAX_FACTION_PLANETS) {
-      const near = targets(s, "remnant").filter((p) => mine.some((c) => { const a = planetAt(s.seed, c)!.system; return a === p.system || LANES.some(([x, y]) => (x === a && y === p.system) || (y === a && x === p.system)); }));
+      const near = openPlanets(s, "remnant").filter((p) => mine.some((c) => { const a = planetAt(s.seed, c)!.system; return a === p.system || LANES.some(([x, y]) => (x === a && y === p.system) || (y === a && x === p.system)); }));
       const p = pick(near, r(3));
       if (p && r(4) < 0.5) { mine.push(p.coord); news.push(`The Korr Clans took ${p.name} from the Remnant.`); }
       else if (p) news.push(`The Korr Clans attacked ${p.name} and were thrown back.`);

@@ -7,9 +7,10 @@ import type { Stock } from "@/game/config";
 import * as F from "@/game/frontier/engine";
 import * as D from "@/game/frontier/diplomacy";
 import { nameOfSystem } from "@/game/frontier/colonies";
-import { ALLY_AT, ALLY_HELP, ALLY_LEAVES, FACTIONS, FRIENDLY, factionDef, giftCost, isAlly, isBetrayed, isCold, isFriendly, type FactionDef } from "@/game/frontier/factions";
+import { ALLY_AT, ALLY_HELP, ALLY_LEAVES, FACTIONS, FRIENDLY, factionDef, giftCost, isAlly, isBetrayed, isCold, isFriendly, type FactionDef, type FactionId } from "@/game/frontier/factions";
 import { planetAt } from "@/game/frontier/sector";
-import { CostLine, PageHead, Panel, fmt, when } from "../ui";
+import { BROKEN_TRUST, askText, keptTrust } from "@/game/frontier/promises";
+import { CostLine, Countdown, PageHead, Panel, RewardLine, fmt, when } from "../ui";
 import { useFrontier } from "./state";
 
 const label = (k: Stock) => `${k[0].toUpperCase()}${k.slice(1)}`;
@@ -74,6 +75,37 @@ function Intel() {
   );
 }
 
+/** What a faction asks, or what you promised it. */
+export function AskBox({ id, named }: { id: FactionId; named?: boolean }) {
+  const g = useFrontier();
+  const s = g.save, a = s.factions?.asks[id];
+  if (!a) return null;
+  const handOver = a.kind === "ships" || a.kind === "goods";
+  const short = a.kind === "ships" ? s.ships[a.ship] < a.n : a.kind === "goods" ? g.stock[a.stock] < a.n : false;
+  return (
+    <div className="ask">
+      <div className="queue-line"><span className={a.due ? "gold" : "muted"}>{named ? `${factionDef(id).name} · ` : ""}{a.due ? "You promised" : "They ask"}</span><Countdown endsAt={a.due ?? a.until} now={g.now} /></div>
+      <p style={{ margin: "4px 0 8px", fontSize: 14 }}>{askText(s, a)}.</p>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 12 }}>
+        <span className="teal">+{keptTrust(s, id)} trust</span><RewardLine reward={a.reward} />
+        <span style={{ marginLeft: "auto" }}>
+          {!a.due ? <button className="btn sm" onClick={() => g.run((sv, t) => D.promise(sv, id, t), `You gave your word. You have ${a.hours} h.`)}>Promise, {a.hours} h</button>
+            : handOver ? <button className="btn sm primary" disabled={short} onClick={() => g.run((sv, t) => D.deliver(sv, id, t), "Promise kept.")}>{short ? "Not enough yet" : "Deliver"}</button>
+            : "coord" in a && <button className="btn sm" onClick={() => { g.setTarget(a.coord); g.setView("sector"); }}>Show planet</button>}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** On Command: everything factions ask and everything you promised. */
+export function Promises() {
+  const s = useFrontier().save;
+  const open = FACTIONS.filter((f) => s.factions?.asks[f.id]);
+  if (!open.length) return null;
+  return <Panel title="Promises"><div className="asks">{open.map((f) => <AskBox key={f.id} id={f.id} named />)}</div></Panel>;
+}
+
 function Alliance({ f }: { f: FactionDef }) {
   const g = useFrontier();
   const [sure, setSure] = useState(false);
@@ -115,9 +147,11 @@ function FactionCard({ f }: { f: FactionDef }) {
         <dt>{f.id === "drift" ? "Camp" : "Planets"}</dt><dd>{f.id === "drift" ? `${nameOfSystem(s, w.camp)} (7:${w.camp})` : me.planets.map((c) => planetAt(s.seed, c)?.name).join(", ")}</dd>
         <dt>Likes</dt><dd className="say">{f.likes}</dd>
         <dt>Dislikes</dt><dd className="say">{f.dislikes}</dd>
+        {(me.kept || me.broken) ? <><dt>Your word</dt><dd className="say">{me.kept ?? 0} kept, <span className={me.broken ? "danger-text" : ""}>{me.broken ?? 0} broken</span></dd></> : null}
         <dt>As a friend</dt><dd className="say teal">{f.friendly}</dd>
         <dt>As your ally</dt><dd className="say teal">{f.ally}</dd>
       </dl>
+      <AskBox id={f.id} />
       <div className="deal">
         {f.id === "combine" ? <Market /> : f.id === "clans" ? <Warband /> : <Intel />}
         {blocked && <p className="gold" style={{ fontSize: 12, margin: "6px 0 0" }}>{blocked}</p>}
@@ -141,9 +175,10 @@ export function FactionsScreen() {
       {!s.factions ? <Panel title="Silence"><p className="muted" style={{ margin: 0, fontSize: 13 }}>Nobody answers yet. Win a landing or claim a planet, and they will notice you.</p></Panel> : <>
         {s.factions.ally && <p className="teal" style={{ margin: "0 0 14px" }}>Your ally: {factionDef(s.factions.ally.id).name}.</p>}
         <div className="grid g3">{FACTIONS.map((f) => <FactionCard key={f.id} f={f} />)}</div>
-        <div className="grid g3" style={{ marginTop: 16 }}>
+        <div className="grid g2" style={{ marginTop: 16 }}>
           <Panel title="What friends are for"><p className="muted" style={{ margin: 0, fontSize: 13 }}>From {FRIENDLY} trust a faction is friendly. Your supply lines may run through the systems where they live, and their planets count when you complete a system. In the system where the Drift camps your scans go unnoticed, unless they are cold to you. A gift to one cools the other two by {D.GIFT_JEALOUSY}, and gifts stop working at {D.GIFT_CAP}: beyond that they look at what you do.</p></Panel>
-          <Panel title="One alliance"><p className="muted" style={{ margin: 0, fontSize: 13 }}>You can have one ally. They destroy part of every raid on its way to you (Korr Clans {ALLY_HELP.clans * 100}%, the others {ALLY_HELP.combine * 100}%) and share a scan every 12 h. The other two trust you less, and your gifts to them count half. Breaking your word is final.</p></Panel>
+          <Panel title="One alliance"><p className="muted" style={{ margin: 0, fontSize: 13 }}>You can have one ally. They destroy part of every raid on its way to you (Korr Clans {ALLY_HELP.clans * 100}%, the others {ALLY_HELP.combine * 100}%) and share a scan every 12 h. The other two trust you less, and your gifts to them count half. Breaking an alliance is final.</p></Panel>
+          <Panel title="Promises"><p className="muted" style={{ margin: 0, fontSize: 13 }}>Factions ask for help now and then. Saying nothing is fine. Once you promise, the deadline counts: a broken promise costs {BROKEN_TRUST} trust, a little with the others too, and every later promise to that faction is worth less.</p></Panel>
           <Panel title="Heard in the sector">
             {news.length === 0 && <div className="empty">Quiet so far.</div>}
             <div className="rows">{news.map((l) => <div key={l.id} className="row" style={{ fontSize: 13 }}><span className="grow">{l.text}</span><span className="muted mono" style={{ fontSize: 11 }}>{when(l.at, g.now)}</span></div>)}</div>

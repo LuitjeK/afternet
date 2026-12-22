@@ -16,6 +16,7 @@ import { useFrontier, type FView } from "./state";
 import { switchRun } from "./FShell";
 import { ExchangePanel, OfferCard } from "./lab";
 import { factionDef, isFriendly } from "@/game/frontier/factions";
+import { Promises } from "./factions";
 import { CallToArms, PathCard, TurnWorld } from "./path";
 import { ForceLine } from "./parts";
 import { RolePicker } from "./realm";
@@ -270,6 +271,7 @@ export function CommandScreen() {
         {!s.path && <PathCard />}
         <Panel title="Fleets" meta={`${F.shipCount(s.ships)} ships at home`} className="span2"><FleetRows /></Panel>
         <HeatMeter />
+        <Promises />
         {s.path && <PathCard />}
         <Panel title="Running" className="span2"><Running /></Panel>
         <Objectives />
@@ -687,7 +689,7 @@ export function MoreScreen() {
   const g = useFrontier();
   const items: { id: FView; label: string; sub: string; icon: typeof I.IconCommand }[] = [
     { id: "reports", label: `Reports${g.save.unread.length ? ` (${g.save.unread.length})` : ""}`, sub: "Battles, raids, landings, scans", icon: I.IconComms },
-    { id: "factions", label: "Factions", sub: "Trust, trade, warbands, intel", icon: I.IconSignal },
+    { id: "factions", label: "Factions", sub: "Trust, promises, trade and an ally", icon: I.IconSignal },
     { id: "research", label: "Research", sub: "Studies and breakthroughs", icon: I.IconResearch },
     { id: "profile", label: "Profile", sub: "Record, save code, switch run", icon: I.IconProfile },
   ];

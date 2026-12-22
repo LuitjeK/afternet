@@ -1,9 +1,11 @@
-// What you can do with the three factions: gifts, one service each, and one alliance (Plan 4, 3.1 and 3.2).
+// What you can do with the three factions: gifts, one service each, and one alliance (Plan 4, 3.1 and 3.2),
+// and giving and keeping your word (3.3).
 
 import type { Cost, Stock } from "../config";
 import { canPay, pay } from "../economy";
 import { GameError, addLog, advance, coolTo, fullIntel, theName, type FSave } from "./engine";
 import { ALLY_AT, FACTIONS, factionAt, factionDef, giftCost, isBetrayed, isCold, isFriendly, shiftTrust, type FactionId } from "./factions";
+import { keepPromise } from "./promises";
 import { planetAt } from "./sector";
 
 const H = 3_600_000;
@@ -118,8 +120,36 @@ export function breakAlliance(save: FSave, now: number): FSave {
   coolTo(s, now);
   w.ally = null;
   w.betrayed.push(id);
+  delete w.asks[id];
   shiftTrust(s, id, 0);
   chill(s, id, BREAK_CHILL);
   addLog(s, "faction", `You broke your alliance with ${theName(id)}. They will never trust you again.`, now);
+  return s;
+}
+
+// ---------- promises (3.3) ----------
+
+/** Give your word. From now on the deadline counts. */
+export function promise(save: FSave, id: FactionId, now: number): FSave {
+  const s = advance(save, now), a = met(s).asks[id];
+  if (!a) throw new GameError("That offer is gone.");
+  if (a.due) throw new GameError("You already gave your word.");
+  a.due = now + a.hours * H;
+  return s;
+}
+
+/** Hand over the ships or goods you promised. */
+export function deliver(save: FSave, id: FactionId, now: number): FSave {
+  const s = advance(save, now), a = met(s).asks[id];
+  if (!a?.due) throw new GameError("You promised them nothing.");
+  if (a.kind === "ships") {
+    if (s.ships[a.ship] < a.n) throw new GameError("Not enough ships at home.");
+    s.ships[a.ship] -= a.n;
+  } else if (a.kind === "goods") {
+    if (s.stock[a.stock] < a.n) throw new GameError("Not enough resources.");
+    s.stock = { ...s.stock, [a.stock]: s.stock[a.stock] - a.n };
+  } else throw new GameError("This promise keeps itself once you did what you said.");
+  coolTo(s, now);
+  addLog(s, "faction", keepPromise(s, id), now);
   return s;
 }

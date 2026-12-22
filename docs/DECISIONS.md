@@ -41,3 +41,5 @@
 | 2026-12-22 | Faction planets can't be attacked yet, and never replace a colony or target of yours. Save v6 adds `factions` | Small step first; the alliance and breaking it come next |
 | 2026-12-22 | **One alliance** (Plan 4, 3.2): from 50 trust, one at a time. Breaking it is final for that faction (Kevin's rule), but an ally who leaves over low trust can be won back | One ally makes it a choice. Only your own broken word is unforgivable |
 | 2026-12-22 | Your ally's help shrinks a raid when it is spotted, instead of joining the battle | You see at once what is left to defend against. Save v7 adds `ally` and `betrayed` |
+| 2026-12-22 | **Promises** (Plan 4, 3.3): only a promise you gave can be broken, ignoring a request is free | Being away for a day must not cost trust. The risk is one you choose |
+| 2026-12-22 | What factions ask for in goods grows with the square of your extractor level | A use for the Metals that pile up late in a run. Save v8 adds `asks`, and `kept` and `broken` per faction |
