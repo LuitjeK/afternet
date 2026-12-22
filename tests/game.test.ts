@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildingCost, hourlyRates, storageCap, BUILDINGS, type Levels } from "@/game/config";
 import { accrue, settle, pay, type EconState } from "@/game/economy";
-import { checkLaunch, jumps, missionMinutes, resolve, kkey } from "@/game/missions";
 
 const H = 3_600_000;
-const levels = (l: Partial<Levels> = {}): Levels => ({ metal_extractor: 0, mineral_refinery: 0, solar_array: 0, data_uplink: 0, storage_depot: 0, probe_bay: 0, trade_post: 0, deep_array: 0, decoder_lab: 0, relay_beacon: 0, ...l });
+const levels = (l: Partial<Levels> = {}): Levels => ({ metal_extractor: 0, mineral_refinery: 0, solar_array: 0, data_uplink: 0, storage_depot: 0, ...l });
 const state = (l: Partial<Levels> = {}, stock = { metals: 0, minerals: 0, data: 0 }): EconState => ({ stock, at: 0, levels: levels(l), tech: {} });
 
 describe("production", () => {
@@ -58,53 +57,5 @@ describe("settle", () => {
   it("refuses to spend more than you have", () => {
     const cost = buildingCost(BUILDINGS[0], 1);
     expect(() => pay({ metals: 0, minerals: 0, data: 0 }, cost)).toThrow();
-  });
-});
-
-describe("missions", () => {
-  const start = 0;
-  it("computes jumps over the lane graph", () => {
-    expect(jumps("halcyon", "halcyon")).toBe(0);
-    expect(jumps("halcyon", "vey")).toBe(2);
-  });
-
-  it("only allows scanning detected systems", () => {
-    const k = { [kkey("system", "kessel")]: "detected" as const };
-    expect("error" in checkLaunch("scan", "vey", k, {}, start, 0)).toBe(true);
-    expect(checkLaunch("scan", "kessel", k, {}, start, 0)).toMatchObject({ systemId: "kessel" });
-  });
-
-  it("gates signals on Signal Analysis and on time", () => {
-    const k = { [kkey("signal", "s-choir")]: "detected" as const };
-    expect(checkLaunch("investigate", "s-choir", k, { signal_analysis: 1 }, start, 0)).toMatchObject({ error: "Needs Signal Analysis 2." });
-    expect(checkLaunch("investigate", "s-choir", k, { signal_analysis: 2 }, start, 0)).toMatchObject({ targetId: "s-choir" });
-    expect(checkLaunch("investigate", "s-choir", k, { signal_analysis: 2 }, start, 9 * 86_400_000)).toMatchObject({ error: "The signal has gone silent." });
-  });
-
-  it("is deterministic for the same seed", () => {
-    const m = { kind: "survey" as const, targetId: "vey-3", systemId: "vey", seed: 42, arrivesAt: 0 };
-    const ctx = { tech: {}, knowledge: {}, universeStart: 0, meridianRevealed: false };
-    expect(resolve(m, ctx)).toEqual(resolve(m, ctx));
-  });
-
-  it("loses the probe at hazards without shielding", () => {
-    const m = { kind: "survey" as const, targetId: "lir-4", systemId: "lir", seed: 1, arrivesAt: 0 };
-    expect(resolve(m, { tech: {}, knowledge: {}, universeStart: 0, meridianRevealed: false }).probeLost).toBe(true);
-    expect(resolve(m, { tech: { probe_shielding: 1 }, knowledge: {}, universeStart: 0, meridianRevealed: false }).probeLost).toBe(false);
-  });
-
-  it("scanning reveals planets, active signals and neighbours, but not the hidden system", () => {
-    const out = resolve({ kind: "scan", targetId: "corva", systemId: "corva", seed: 3, arrivesAt: 2 * 86_400_000 }, { tech: {}, knowledge: {}, universeStart: 0, meridianRevealed: false });
-    const keys = out.knowledge.map((k) => `${k.type}:${k.id}`);
-    expect(keys).toContain("planet:corva-1");
-    expect(keys).toContain("signal:s-corva");
-    expect(keys).toContain("system:sorrow");
-    expect(keys).not.toContain("system:meridian");
-  });
-
-  it("durations follow the design table", () => {
-    expect(missionMinutes("scan", 1)).toBe(25);
-    expect(missionMinutes("survey", 2, { optics: 1 })).toBe(54);
-    expect(missionMinutes("investigate", 1, { strength: 2, storm: true })).toBe(180);
   });
 });

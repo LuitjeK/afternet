@@ -69,7 +69,7 @@ function Intel() {
       <p className="muted" style={{ fontSize: 13, margin: "0 0 8px" }}>Intel: loot, defences and alert of one planet, at once and unnoticed. Every {D.INTEL_EVERY_H} h.</p>
       <div className="exchange">
         <label>Planet<select className="field" value={target} onChange={(e) => setCoord(e.target.value)}>{open.map((p) => <option key={p.coord} value={p.coord}>{p.coord} {p.name}</option>)}</select></label>
-        <button className="btn" disabled={!!blocked || !target || !g.canAfford(cost)} onClick={() => { if (target && g.run((s, t) => D.buyIntel(s, target, t), "The Drift told you what they saw.")) { g.setTarget(target); g.setView("sector"); } }}>{cost.data ? `Ask for ${cost.data} Data` : "Ask, free"}</button>
+        <button className="btn" disabled={!!blocked || !target || !g.canAfford(cost)} onClick={() => { if (target && g.run((s, t) => D.buyIntel(s, target, t), "The Drift told you what they saw.")) g.setTarget(target); }}>{cost.data ? `Ask for ${cost.data} Data` : "Ask, free"}</button>
       </div>
     </>
   );
@@ -91,7 +91,7 @@ export function AskBox({ id, named }: { id: FactionId; named?: boolean }) {
         <span style={{ marginLeft: "auto" }}>
           {!a.due ? <button className="btn sm" onClick={() => g.run((sv, t) => D.promise(sv, id, t), `You gave your word. You have ${a.hours} h.`)}>Promise, {a.hours} h</button>
             : handOver ? <button className="btn sm primary" disabled={short} onClick={() => g.run((sv, t) => D.deliver(sv, id, t), "Promise kept.")}>{short ? "Not enough yet" : "Deliver"}</button>
-            : "coord" in a && <button className="btn sm" onClick={() => { g.setTarget(a.coord); g.setView("sector"); }}>Show planet</button>}
+            : "coord" in a && <button className="btn sm" onClick={() => g.setTarget(a.coord)}>Show planet</button>}
         </span>
       </div>
     </div>
@@ -139,7 +139,8 @@ function FactionCard({ f }: { f: FactionDef }) {
   const cost = giftCost(s, f.id), waiting = g.now < me.giftAt, full = me.trust >= D.GIFT_CAP, blocked = D.dealBlocked(s, f.id, g.now);
   const mood = isBetrayed(s, f.id) ? "betrayed" : isAlly(s, f.id) ? "ally" : isFriendly(s, f.id) ? "friendly" : isCold(s, f.id) ? "cold" : "neutral";
   return (
-    <Panel title={f.name} meta={<span className={mood === "friendly" || mood === "ally" ? "teal" : mood === "cold" || mood === "betrayed" ? "danger-text" : ""}>{mood} · {Math.round(me.trust)}</span>}>
+    <Panel title={f.name} meta={<span className={mood === "friendly" || mood === "ally" ? "teal" : mood === "cold" || mood === "betrayed" ? "danger-text" : ""}>{mood} · {Math.round(me.trust)}</span>}
+      fold={`faction.${f.id}`} brief={<><Trust value={me.trust} /><AskBox id={f.id} /></>}>
       <p style={{ margin: "0 0 10px", fontSize: 13 }}>{f.who}</p>
       <Trust value={me.trust} />
       <dl className="kv" style={{ margin: "12px 0" }}>
@@ -176,9 +177,9 @@ export function FactionsScreen() {
         {s.factions.ally && <p className="teal" style={{ margin: "0 0 14px" }}>Your ally: {factionDef(s.factions.ally.id).name}.</p>}
         <div className="grid g3">{FACTIONS.map((f) => <FactionCard key={f.id} f={f} />)}</div>
         <div className="grid g2" style={{ marginTop: 16 }}>
-          <Panel title="What friends are for"><p className="muted" style={{ margin: 0, fontSize: 13 }}>From {FRIENDLY} trust a faction is friendly. Your supply lines may run through the systems where they live, and their planets count when you complete a system. They also fly along on an attack: choose that when you launch a fleet. In the system where the Drift camps your scans go unnoticed, unless they are cold to you. A gift to one cools the other two by {D.GIFT_JEALOUSY}, and gifts stop working at {D.GIFT_CAP}: beyond that they look at what you do.</p></Panel>
-          <Panel title="One alliance"><p className="muted" style={{ margin: 0, fontSize: 13 }}>You can have one ally. They destroy part of every raid on its way to you (Korr Clans {ALLY_HELP.clans * 100}%, the others {ALLY_HELP.combine * 100}%) and share a scan every 12 h. The other two trust you less, and your gifts to them count half. Breaking an alliance is final.</p></Panel>
-          <Panel title="Promises"><p className="muted" style={{ margin: 0, fontSize: 13 }}>Factions ask for help now and then. Saying nothing is fine. Once you promise, the deadline counts: a broken promise costs {BROKEN_TRUST} trust, a little with the others too, and every later promise to that faction is worth less.</p></Panel>
+          <Panel fold="help.friends" title="What friends are for"><p className="muted" style={{ margin: 0, fontSize: 13 }}>From {FRIENDLY} trust a faction is friendly. Your supply lines may run through the systems where they live, and their planets count when you complete a system. They also fly along on an attack: choose that when you launch a fleet. In the system where the Drift camps your scans go unnoticed, unless they are cold to you. A gift to one cools the other two by {D.GIFT_JEALOUSY}, and gifts stop working at {D.GIFT_CAP}: beyond that they look at what you do.</p></Panel>
+          <Panel fold="help.ally" title="One alliance"><p className="muted" style={{ margin: 0, fontSize: 13 }}>You can have one ally. They destroy part of every raid on its way to you (Korr Clans {ALLY_HELP.clans * 100}%, the others {ALLY_HELP.combine * 100}%) and share a scan every 12 h. The other two trust you less, and your gifts to them count half. Breaking an alliance is final.</p></Panel>
+          <Panel fold="help.promises" title="Promises"><p className="muted" style={{ margin: 0, fontSize: 13 }}>Factions ask for help now and then. Saying nothing is fine. Once you promise, the deadline counts: a broken promise costs {BROKEN_TRUST} trust, a little with the others too, and every later promise to that faction is worth less.</p></Panel>
           <Panel title="Heard in the sector">
             {news.length === 0 && <div className="empty">Quiet so far.</div>}
             <div className="rows">{news.map((l) => <div key={l.id} className="row" style={{ fontSize: 13 }}><span className="grow">{l.text}</span><span className="muted mono" style={{ fontSize: 11 }}>{when(l.at, g.now)}</span></div>)}</div>

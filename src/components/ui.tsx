@@ -1,7 +1,26 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Cost, Stock } from "@/game/config";
+import { IconChevron } from "./icons";
+
+const PHONE = "(max-width: 899px)";
+const onPhoneChange = (cb: () => void) => {
+  const m = matchMedia(PHONE);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+};
+/** The phone layout: one column, tab bar at the bottom, panels that fold. Same width as in globals.css. */
+export const usePhone = () => useSyncExternalStore(onPhoneChange, () => matchMedia(PHONE).matches, () => false);
+
+/** 1,240 · 12.4k · 104k · 1.24m: short enough for the phone's top bar. */
+export function short(n: number) {
+  const v = Math.floor(n);
+  if (v < 10_000) return v.toLocaleString("en-US");
+  if (v < 100_000) return `${(Math.floor(v / 100) / 10).toFixed(1)}k`;
+  if (v < 1_000_000) return `${Math.floor(v / 1000)}k`;
+  return `${(Math.floor(v / 10_000) / 100).toFixed(2)}m`;
+}
 
 export const fmt = (n: number) => Math.floor(n).toLocaleString("en-US");
 
@@ -24,16 +43,39 @@ export function Progress({ startedAt, endsAt, now, tone }: { startedAt: number; 
   return <div className={`bar ${tone ?? ""}`}><i style={{ width: `${pct}%` }} /></div>;
 }
 
-export function Panel({ title, meta, children, className = "" }: { title?: ReactNode; meta?: ReactNode; children: ReactNode; className?: string }) {
+interface PanelProps { title?: ReactNode; meta?: ReactNode; children: ReactNode; className?: string }
+
+/**
+ * A panel. With `fold` it can be closed on a phone, and remembers that under this key. `open` is how it
+ * starts there; `brief` is what a closed panel still shows. On a desktop it is always open.
+ */
+export function Panel({ fold, open, brief, ...p }: PanelProps & { fold?: string; open?: boolean; brief?: ReactNode }) {
+  const phone = usePhone();
+  if (fold && phone) return <FoldPanel key={fold} fold={fold} open={open} brief={brief} {...p} />;
   return (
-    <section className={`panel ${className}`}>
-      {(title || meta) && (
+    <section className={`panel ${p.className ?? ""}`}>
+      {(p.title || p.meta) && (
         <div className="panel-h">
-          <h2>{title}</h2>
-          {meta && <span className="mono">{meta}</span>}
+          <h2>{p.title}</h2>
+          {p.meta && <span className="mono">{p.meta}</span>}
         </div>
       )}
-      {children}
+      {p.children}
+    </section>
+  );
+}
+
+const foldKey = (id: string) => `afternet.fold.${id}`;
+function FoldPanel({ fold, open: start = false, brief, title, meta, children, className = "" }: PanelProps & { fold: string; open?: boolean; brief?: ReactNode }) {
+  const [open, setOpen] = useState(() => { try { const v = localStorage.getItem(foldKey(fold)); return v === null ? start : v === "1"; } catch { return start; } });
+  const toggle = () => {
+    setOpen(!open);
+    try { localStorage.setItem(foldKey(fold), open ? "0" : "1"); } catch { /* only a preference */ }
+  };
+  return (
+    <section className={`panel folds ${open ? "" : "shut"} ${className}`}>
+      <h2 className="fold-h"><button type="button" aria-expanded={open} onClick={toggle}><span className="grow">{title}</span>{meta && <span className="mono">{meta}</span>}<IconChevron /></button></h2>
+      {open ? children : brief}
     </section>
   );
 }
@@ -65,26 +107,6 @@ export function CostLine({ cost, have }: { cost: Cost; have: Record<Stock, numbe
   );
 }
 
-export function PlanetGlyph({ size = 120, hue = "teal" }: { size?: number; hue?: "teal" | "gold" | "blue" }) {
-  const c = { teal: ["#55c7b0", "#1b4a44"], gold: ["#d6a75c", "#4a3820"], blue: ["#7796c8", "#23324a"] }[hue];
-  const id = `pg-${hue}-${size}`;
-  return (
-    <svg width={size} height={size} viewBox="0 0 120 120" aria-hidden>
-      <defs>
-        <radialGradient id={id} cx="35%" cy="30%" r="75%">
-          <stop offset="0" stopColor={c[0]} stopOpacity=".9" />
-          <stop offset=".55" stopColor={c[1]} />
-          <stop offset="1" stopColor="#05080c" />
-        </radialGradient>
-      </defs>
-      <circle cx="60" cy="60" r="38" fill={`url(#${id})`} />
-      <path d="M26 52c10 4 26 3 40-2s24-4 30 0" stroke="#ffffff22" fill="none" />
-      <path d="M24 66c14 3 30 2 46-3s22-3 27 1" stroke="#ffffff14" fill="none" />
-      <ellipse cx="60" cy="62" rx="56" ry="11" fill="none" stroke={c[0]} strokeOpacity=".35" transform="rotate(-14 60 62)" />
-    </svg>
-  );
-}
-
 export function when(ms: number, now: number) {
   const d = new Date(ms);
   const today = new Date(now);
@@ -100,6 +122,5 @@ export function RewardLine({ reward }: { reward: Partial<Record<Stock, number>> 
   return <span className="mono teal" style={{ fontSize: 12 }}>{parts.join(" · ") || "no resources"}</span>;
 }
 
-export function name(id: string) {
-  return id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
+export const ago = (ms: number) => (ms < 60_000 ? "just now" : `${duration(ms)} ago`);
+export const range = ([lo, hi]: [number, number]) => (lo === hi ? `${lo}` : `${lo}–${hi}`);

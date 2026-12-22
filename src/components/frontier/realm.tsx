@@ -55,7 +55,7 @@ function SupplyMap() {
   const passes = (n: number) => n === 1 || held.has(n) || friends.has(n);
   const lost = new Set(Object.values(s.colonies).filter((c) => c.occupier).map((c) => C.systemOf(c.coord)));
   const target = s.incoming ? (s.incoming.target ? C.systemOf(s.incoming.target) : 1) : null;
-  const open = (n: number) => { g.setTarget(sector(s.seed).find((p) => p.system === n && p.owner !== "home")!.coord); g.setView("sector"); };
+  const open = (n: number) => g.setTarget(sector(s.seed).find((p) => p.system === n && p.owner !== "home")!.coord);
   return (
     <svg className="supply" viewBox="0 0 480 180" role="group" aria-label="Supply map of Sector 7">
       {LANES.map(([a, b]) => {
@@ -117,7 +117,8 @@ function ColonyCard({ c }: { c: C.Colony }) {
   const guards = F.shipCount(c.guard);
   const status = c.occupier ? "occupied" : raid ? "under attack" : supplied ? "supplied" : "cut off";
   return (
-    <Panel title={<>{p.name} <span className="muted mono" style={{ fontSize: 12 }}>{c.coord}</span></>} meta={<span className={c.occupier || raid ? "danger-text" : supplied ? "teal" : "gold"}>{status}</span>} className={c.occupier || raid ? "danger-panel" : ""}>
+    <Panel title={<>{p.name} <span className="muted mono" style={{ fontSize: 12 }}>{c.coord}</span></>} meta={<span className={c.occupier || raid ? "danger-text" : supplied ? "teal" : "gold"}>{status}</span>} className={c.occupier || raid ? "danger-panel" : ""}
+      fold={`colony.${c.coord}`} open={!!c.occupier || raid} brief={<div className="brief"><span>{roleDef(c.role).name} {c.level} · Bulwark {c.bulwark}</span><span className="muted">{c.queue[0] ? <>building, <Countdown endsAt={c.queue[0].finishesAt} now={g.now} /></> : c.occupier ? "" : "nothing building"}</span></div>}>
       <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 10 }}>
         <PlanetArt kind={p.kind} id={p.coord} size={52} />
         <div style={{ fontSize: 13 }}>
@@ -128,7 +129,7 @@ function ColonyCard({ c }: { c: C.Colony }) {
       {c.occupier ? (
         <>
           <p style={{ fontSize: 13, margin: "0 0 10px" }}>The Remnant holds this planet with <ForceLine force={c.occupier} />. Send a fleet to free it.</p>
-          <button className="btn primary" style={{ width: "100%" }} onClick={() => { g.setTarget(c.coord); g.setView("sector"); }}>Free this planet</button>
+          <button className="btn primary" style={{ width: "100%" }} onClick={() => g.setTarget(c.coord)}>Free this planet</button>
         </>
       ) : (
         <>
@@ -151,7 +152,7 @@ function ColonyCard({ c }: { c: C.Colony }) {
             <dt>Guard</dt><dd><ForceLine force={c.guard} /></dd>
           </dl>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-            <button className="btn sm" onClick={() => { g.setTarget(c.coord); g.setView("sector"); }}>Send guards</button>
+            <button className="btn sm" onClick={() => g.setTarget(c.coord)}>Send guards</button>
             {guards > 0 && <button className="btn sm" onClick={() => g.run((sv, t) => F.guardHome(sv, c.coord, t), "Guards are flying home.")}>Guards home</button>}
             <button className="btn sm" aria-expanded={mode === "role"} onClick={() => { setMode(mode === "role" ? "" : "role"); setRole(null); }}>Change role</button>
           </div>
@@ -217,7 +218,7 @@ export function RealmScreen() {
           {list.length === 0 && <button className="btn primary" style={{ width: "100%", marginTop: 12 }} onClick={() => g.setView("sector")}>Find a planet</button>}
         </Panel>
         {list.map((c) => <ColonyCard key={c.coord} c={c} />)}
-        <Panel title="Whole systems" className="span2">
+        <Panel fold="systems" title="Whole systems" className="span2">
           <p className="muted" style={{ fontSize: 13, margin: "0 0 6px" }}>Own every planet in a system and you earn its bonus and may name it. Planets of friendly factions count, as long as one is yours.</p>
           <div className="rows">{Array.from({ length: SYSTEM_COUNT }, (_, i) => <SystemRow key={i} n={i + 1} />)}</div>
         </Panel>

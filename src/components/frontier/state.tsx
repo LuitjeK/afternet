@@ -1,6 +1,6 @@
 "use client";
 
-// Client state for a Frontier run. Same pattern as First Contact: the save lives in the browser,
+// Client state of the running game. The save lives in the browser,
 // every change goes through the pure engine (src/game/frontier/engine.ts), then is written to localStorage.
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
@@ -10,8 +10,8 @@ import * as F from "@/game/frontier/engine";
 import { economyExtra } from "@/game/frontier/colonies";
 import { fclockFor, gameTime, persistFrontier, setSpeed as clockSpeed, type Clock, type FTransfer } from "@/game/storage";
 
-export type FView = "command" | "base" | "realm" | "factions" | "research" | "sector" | "fleet" | "reports" | "profile" | "more";
-export const FVIEWS: FView[] = ["command", "base", "realm", "factions", "research", "sector", "fleet", "reports", "profile", "more"];
+export type FView = "command" | "base" | "realm" | "factions" | "research" | "sector" | "fleet" | "reports" | "profile";
+export const FVIEWS: FView[] = ["command", "base", "realm", "factions", "research", "sector", "fleet", "reports", "profile"];
 
 /** Long enough away (game time) to deserve a report on return. */
 const AWAY_MS = 30 * 60_000;
@@ -79,6 +79,7 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
   const setView = useCallback((v: FView) => {
     if (location.hash !== `#${v}`) location.hash = v;
     setViewState(v);
+    setTarget(null);
     window.scrollTo({ top: 0 });
   }, []);
 

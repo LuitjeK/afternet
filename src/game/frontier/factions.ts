@@ -2,7 +2,7 @@
 // service, no cost, and a long absence replays the same way. This file holds who they are and how
 // they move; what you can do with them is in diplomacy.ts.
 
-import { rand } from "../missions";
+import { rand } from "../rand";
 import type { Cost, Stock } from "../config";
 import { LANES, SYSTEM_COUNT } from "./config";
 import type { FSave } from "./engine";

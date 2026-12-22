@@ -166,13 +166,13 @@ export const FRONTIER_BUILDINGS: (Omit<BuildingDef, "id"> & { id: FBuildingId })
   { id: "gun_platform", name: "Gun Platform", blurb: "Two turrets that defend your home when the Remnant comes.", baseCost: { metals: 250, minerals: 100 }, baseSeconds: 420, max: 10, effect: "+2 home turrets" },
   { id: "shield_generator", name: "Shield Generator", blurb: "A dome over your home. Weakens every shot fired at it.", baseCost: { metals: 300, minerals: 250, data: 40 }, baseSeconds: 600, max: 5, effect: "−10% damage taken at home" },
 ];
-/** Production buildings carried over from First Contact. */
+/** Production buildings: the base economy. */
 export const ECON_IDS = ["metal_extractor", "mineral_refinery", "solar_array", "data_uplink", "storage_depot"] as const;
 export const ECON_BUILDINGS = BUILDINGS.filter((b) => (ECON_IDS as readonly string[]).includes(b.id));
 export const ALL_FBUILDINGS = [...ECON_BUILDINGS, ...FRONTIER_BUILDINGS] as (Omit<BuildingDef, "id"> & { id: string })[];
 
 /**
- * Base buildings grow slower here than in First Contact: at 1× a run should last weeks, and new
+ * Base buildings grow slowly: at 1× a run should last weeks, and new
  * planets should matter more than one more level at home.
  */
 type AnyBuilding = Omit<BuildingDef, "id"> & { id: string };

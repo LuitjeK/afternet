@@ -1,7 +1,7 @@
 // The Frontier sector: nine systems, each with a few planets, generated from the run's seed.
 // Coordinates are sector:system:planet (1.1), e.g. 7:3:2. Home is always 7:1:1.
 
-import { rand } from "../missions";
+import { rand } from "../rand";
 import { SECTOR, SYSTEM_COUNT } from "./config";
 import type { Cost } from "../config";
 

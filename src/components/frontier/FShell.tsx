@@ -2,14 +2,15 @@
 
 import { useState, type ComponentType, type SVGProps } from "react";
 import * as I from "../icons";
-import { fmt } from "../ui";
+import { fmt, short } from "../ui";
 import * as F from "@/game/frontier/engine";
-import { setMode, type Clock, type FTransfer, badCodeMessage, fclockFor, importFrontierCode, loadFrontier, readClipboard } from "@/game/storage";
+import { type Clock, type FTransfer, badCodeMessage, fclockFor, importFrontierCode, loadFrontier, readClipboard } from "@/game/storage";
 import { FactionsScreen } from "./factions";
 import { ResearchScreen } from "./lab";
 import { Briefing, RealmScreen } from "./realm";
 import { FrontierProvider, useFrontier, type FView } from "./state";
-import { BaseScreen, CommandScreen, FleetScreen, MoreScreen, ProfileScreen, ReportsScreen, SectorScreen } from "./screens";
+import { PlanetSheet } from "./planet";
+import { BaseScreen, CommandScreen, FleetScreen, ProfileScreen, ReportsScreen, SectorScreen, SpeedButtons } from "./screens";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 const NAV: { id: FView; label: string; icon: Icon }[] = [
@@ -23,26 +24,20 @@ const NAV: { id: FView; label: string; icon: Icon }[] = [
   { id: "research", label: "Research", icon: I.IconResearch },
   { id: "profile", label: "Profile", icon: I.IconProfile },
 ];
-const TABS: { id: FView; label: string; icon: Icon }[] = [
-  { id: "command", label: "Command", icon: I.IconCommand },
-  { id: "base", label: "Base", icon: I.IconPlanet },
-  { id: "realm", label: "Realm", icon: I.IconOrg },
-  { id: "sector", label: "Sector", icon: I.IconGalaxy },
-  { id: "fleet", label: "Fleet", icon: I.IconExplore },
-  { id: "more", label: "More", icon: I.IconMore },
+/** On a phone: five tabs. Two of them hold a pair of screens, with a switch at the top (Plan 5, 7.2). */
+const TABS: { label: string; icon: Icon; views: FView[] }[] = [
+  { label: "Command", icon: I.IconCommand, views: ["command"] },
+  { label: "Realm", icon: I.IconOrg, views: ["base", "realm"] },
+  { label: "Map", icon: I.IconGalaxy, views: ["sector", "fleet"] },
+  { label: "Research", icon: I.IconResearch, views: ["research"] },
+  { label: "Factions", icon: I.IconSignal, views: ["factions"] },
 ];
-const MORE: FView[] = ["more", "factions", "reports", "research", "profile"];
+const PAIR: Partial<Record<FView, string>> = { base: "Base", realm: "Colonies", sector: "Map", fleet: "Fleet" };
 const SCREENS: Record<FView, ComponentType> = {
-  command: CommandScreen, base: BaseScreen, realm: RealmScreen, factions: FactionsScreen, research: ResearchScreen, sector: SectorScreen, fleet: FleetScreen, reports: ReportsScreen, profile: ProfileScreen, more: MoreScreen,
+  command: CommandScreen, base: BaseScreen, realm: RealmScreen, factions: FactionsScreen, research: ResearchScreen, sector: SectorScreen, fleet: FleetScreen, reports: ReportsScreen, profile: ProfileScreen,
 };
 
 const gameNow = (c: Clock) => c.gameAnchor + (Date.now() - c.realAnchor) * c.speed;
-
-export function switchRun(to: "first" | "frontier") {
-  setMode(to);
-  location.hash = "";
-  location.reload();
-}
 
 export function FrontierRoot() {
   const [state, setState] = useState(() => loadFrontier());
@@ -76,14 +71,12 @@ function NewFrontier({ clock, onStart, onImport }: { clock: Clock; onStart: (s: 
               <input id="fhome" className="field" value={home} onChange={(e) => setHome(e.target.value)} maxLength={24} placeholder="Hearth I" />
               <button className="btn primary" style={{ width: "100%", marginTop: 18 }} disabled={!valid}>Take command</button>
               <p className="muted" style={{ fontSize: 13, marginTop: 14 }}>
-                <button type="button" className="teal linkish" onClick={() => setImporting(true)}>Load a Frontier save code</button>
-                {" · "}
-                <button type="button" className="teal linkish" onClick={() => switchRun("first")}>Back to First Contact</button>
+                <button type="button" className="teal linkish" onClick={() => setImporting(true)}>Load a save code</button>
               </p>
             </form>
           ) : (
             <form onSubmit={async (e) => { e.preventDefault(); const t = await importFrontierCode(code); if (t) onImport(t); else setError(badCodeMessage(code)); }}>
-              <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Load a Frontier save</h1>
+              <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Load a save</h1>
               <label htmlFor="fcode">Save code</label>
               <textarea id="fcode" className="field mono" rows={5} value={code} onChange={(e) => { setCode(e.target.value); setError(""); }} style={{ fontSize: 12 }} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
               <button type="button" className="btn" style={{ width: "100%", marginTop: 8 }} onClick={async () => { const c = await readClipboard(); if (c) setCode(c); else setError("Couldn't read the clipboard. Long-press the box and choose Paste."); }}>Paste from clipboard</button>
@@ -103,7 +96,11 @@ function Frame() {
   const Screen = SCREENS[g.view];
   const s = g.save;
   const decisions = s.fleets.filter((f) => f.phase === "landed" || (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer)).length + (s.lab.offer ? 1 : 0);
-  const badge = (id: FView) => (id === "command" ? decisions + (s.incoming ? 1 : 0) : id === "reports" || id === "more" ? s.unread.length : 0);
+  const badge = (id: FView) => (id === "command" ? decisions + (s.incoming ? 1 : 0) : id === "reports" ? s.unread.length : 0);
+  // A tab with two screens reopens the one you used last.
+  const [last, setLast] = useState<Record<string, FView>>({});
+  const tab = TABS.find((t) => t.views.includes(g.view));
+  if (tab && last[tab.label] !== g.view) setLast({ ...last, [tab.label]: g.view });
   return (
     <div className="shell frontier" data-chapter={4}>
       <div className="sky" aria-hidden><div className="sky-stars" /><div className="sky-stars far" /><div className="sky-glow" /></div>
@@ -122,16 +119,24 @@ function Frame() {
       </nav>
       <div className="main">
         <TopBar />
-        <main className="content"><Briefing /><Screen /></main>
+        <main className="content">
+          {tab && tab.views.length > 1 && (
+            <div className="seg pair" role="group" aria-label={tab.label}>
+              {tab.views.map((v) => <button key={v} aria-pressed={g.view === v} onClick={() => g.setView(v)}>{PAIR[v]}</button>)}
+            </div>
+          )}
+          <Briefing /><Screen />
+        </main>
       </div>
+      <PlanetSheet />
       {g.toast && <div role="status" className={`toast ${g.toast.tone}`} onClick={() => g.setToast(null)}>{g.toast.text}</div>}
       <nav className="tabbar" aria-label="Main">
         {TABS.map((t) => {
-          const active = t.id === "more" ? MORE.includes(g.view) : g.view === t.id;
+          const n = badge(t.views[0]);
           return (
-            <button key={t.id} className="tab" aria-current={active ? "page" : undefined} onClick={() => g.setView(t.id)}>
+            <button key={t.label} className="tab" aria-current={t === tab ? "page" : undefined} onClick={() => g.setView(t === tab ? g.view : last[t.label] ?? t.views[0])}>
               <t.icon />{t.label}
-              {badge(t.id) > 0 && <span className={`badge tab-badge ${t.id === "command" && s.incoming ? "danger" : ""}`}>{badge(t.id) > 99 ? "99+" : badge(t.id)}</span>}
+              {n > 0 && <span className={`badge tab-badge ${s.incoming ? "danger" : ""}`}>{n}</span>}
             </button>
           );
         })}
@@ -140,33 +145,36 @@ function Frame() {
   );
 }
 
-const SPEEDS = [1, 10, 60];
-
 function TopBar() {
   const g = useFrontier();
   const e = g.rates.energy;
+  const net = e.produced - e.consumed;
   const items = [
-    { l: "Metals", v: fmt(g.stock.metals), r: `+${fmt(g.rates.metals)}/h`, c: "#b9c3cf" },
-    { l: "Minerals", v: fmt(g.stock.minerals), r: `+${fmt(g.rates.minerals)}/h`, c: "var(--blue)" },
-    { l: "Energy", v: `${e.produced - e.consumed >= 0 ? "+" : ""}${e.produced - e.consumed}`, r: `${e.produced}/${e.consumed}`, c: "var(--teal)", warn: e.efficiency < 1 },
-    { l: "Data", v: fmt(g.stock.data), r: `+${fmt(g.rates.data)}/h`, c: "var(--gold)" },
+    { l: "Metals", n: g.stock.metals, r: g.rates.metals, c: "#b9c3cf" },
+    { l: "Minerals", n: g.stock.minerals, r: g.rates.minerals, c: "var(--blue)" },
+    { l: "Energy", c: "var(--teal)", warn: e.efficiency < 1 },
+    { l: "Data", n: g.stock.data, r: g.rates.data, c: "var(--gold)" },
   ];
+  const energy = `${net >= 0 ? "+" : ""}${net}`;
   return (
     <header className="topbar">
       <div className="res-strip">
         {items.map((i) => (
           <div className="res" key={i.l} title={i.l}>
-            <span className="l"><span className="dot" style={{ color: i.c }} />{i.l}</span>
-            <span className="v">{i.v}</span>
-            <span className={`r ${i.warn ? "warn" : ""}`}>{i.r}</span>
+            <span className="l"><span className="dot" style={{ color: i.c }} /><span className="res-name">{i.l}</span></span>
+            <span className="v"><span className="long">{i.n === undefined ? energy : fmt(i.n)}</span><span className="brief-n" aria-label={i.l}>{i.n === undefined ? energy : short(i.n)}</span></span>
+            <span className={`r ${i.warn ? "warn" : ""}`}><span className="long">{i.r === undefined ? `${e.produced}/${e.consumed}` : `+${fmt(i.r)}/h`}</span><span className="brief-n">{i.r === undefined ? "energy" : `+${short(i.r)}/h`}</span></span>
           </div>
         ))}
       </div>
       <div className="speed" role="group" aria-label="Test speed. The game is balanced for 1×." title="1× is the real pace. 10× and 60× are for testing.">
         <span className="muted mono speed-label">{g.speed === 1 ? "speed" : "test speed"}</span>
-        {SPEEDS.map((sp) => (
-          <button key={sp} className={`btn sm ${g.speed === sp ? "primary" : ""}`} aria-pressed={g.speed === sp} onClick={() => g.setSpeed(sp)}>{sp}×</button>
-        ))}
+        <SpeedButtons />
+      </div>
+      <div className="top-icons">
+        {g.speed !== 1 && <button className="chip gold" onClick={() => g.setView("profile")} aria-label={`Test speed ${g.speed}×. Change it in Profile.`}>{g.speed}×</button>}
+        <button className="icon-btn" aria-label={`Reports${g.save.unread.length ? `, ${g.save.unread.length} new` : ""}`} aria-current={g.view === "reports" ? "page" : undefined} onClick={() => g.setView("reports")}><I.IconComms />{g.save.unread.length > 0 && <span className="badge">{g.save.unread.length > 99 ? "99+" : g.save.unread.length}</span>}</button>
+        <button className="icon-btn" aria-label="Profile" aria-current={g.view === "profile" ? "page" : undefined} onClick={() => g.setView("profile")}><I.IconProfile /></button>
       </div>
     </header>
   );
