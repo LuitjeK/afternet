@@ -16,7 +16,7 @@ export function duration(ms: number) {
 }
 
 export function Countdown({ endsAt, now }: { endsAt: number; now: number }) {
-  return <span className="mono" style={{ fontVariantNumeric: "tabular-nums" }}>{endsAt <= now ? "complete" : duration(endsAt - now)}</span>;
+  return <span className="mono" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{endsAt <= now ? "complete" : duration(endsAt - now)}</span>;
 }
 
 export function Progress({ startedAt, endsAt, now, tone }: { startedAt: number; endsAt: number; now: number; tone?: "gold" | "blue" }) {
