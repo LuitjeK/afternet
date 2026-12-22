@@ -251,10 +251,6 @@ input.field:focus, select.field:focus, textarea.field:focus { outline: none; bor
 
 /* Sky behind every screen, its colour following the chapter (B3). */
 .shell { position: relative; isolation: isolate; --sky: #1b4a6e; }
-.shell[data-chapter="1"] { --sky: #24406e; }
-.shell[data-chapter="2"] { --sky: #5a4220; }
-.shell[data-chapter="3"] { --sky: #6e6650; }
-.shell[data-chapter="4"], .shell[data-chapter="5"] { --sky: #2b4f86; }
 .sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 .sky-glow { position: absolute; inset: -20%; background: radial-gradient(ellipse 60% 45% at 75% 10%, color-mix(in srgb, var(--sky) 55%, transparent), transparent 70%), radial-gradient(ellipse 50% 40% at 10% 90%, color-mix(in srgb, var(--sky) 35%, transparent), transparent 70%); transition: background 2s; }
 .sky-stars { position: absolute; inset: -50%; background-image: radial-gradient(1px 1px at 20px 30px, #fff9, transparent), radial-gradient(1px 1px at 120px 80px, #fff6, transparent), radial-gradient(1.5px 1.5px at 200px 160px, #fffa, transparent), radial-gradient(1px 1px at 300px 40px, #fff5, transparent), radial-gradient(1px 1px at 360px 220px, #fff7, transparent); background-size: 400px 260px; animation: drift 240s linear infinite; opacity: .5; }
@@ -464,3 +460,29 @@ details.fold[open] > summary::after { content: "▴"; }
   .sheet-body { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { .planet-sheet { animation: none; } .fold-h svg { transition: none; } }
+
+/* ---------- season, races, requirements (Plan 5) ---------- */
+.acts { display: flex; gap: 4px; }
+.acts span { display: grid; gap: 5px; }
+.acts i { display: block; height: 6px; border-radius: 3px; background: #ffffff14; overflow: hidden; }
+.acts b { display: block; height: 100%; background: var(--teal); }
+.acts em { font: 11px var(--font-jet), monospace; color: var(--muted); }
+.acts .now em { color: var(--ink); }
+.acts .now b { background: var(--gold); }
+.needs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; margin: 4px 0; }
+.chip { white-space: normal; }
+.offer-grid .role-opt:disabled, .role-opt:disabled { opacity: .6; cursor: not-allowed; }
+.auth-card.wide { max-width: 900px; }
+.races { display: grid; gap: 10px; }
+.races .role-opt { gap: 8px; }
+.races .role-opt.on { border-color: var(--race); background: color-mix(in srgb, var(--race) 9%, transparent); }
+.start-names { display: grid; gap: 0 14px; }
+@media (min-width: 760px) { .races { grid-template-columns: repeat(3, minmax(0, 1fr)); } .start-names { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 900px) { .offer-grid.two { grid-template-columns: repeat(2, 1fr); } }
+.spec-line { font-size: 12px; margin-bottom: 8px; }
+.shell[data-act="1"] { --sky: #1f5a6b; }
+.shell[data-act="2"] { --sky: #2b4f86; }
+.shell[data-act="3"] { --sky: #6b4a2a; }
+.shell[data-act="4"] { --sky: #6e2b34; }
+.season { grid-column: 1 / -1; }
+.g3 { grid-auto-flow: row dense; }

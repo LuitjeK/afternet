@@ -1,7 +1,7 @@
-// Frontier balance: ships, enemy units, scans, frontier buildings and research. Pure data + formulas.
+// Frontier balance: ships, enemy units, scans, colonies and buildings. Pure data + formulas.
 // Every number is a first guess to tune while playing (see docs/FRONTIER.md).
 
-import { BUILDINGS, TECHS, buildingCost, buildingSeconds, type BuildingDef, type Cost, type TechDef } from "../config";
+import { BUILDINGS, buildingCost, buildingSeconds, type BuildingDef, type Cost } from "../config";
 
 // ---------- units ----------
 
@@ -159,9 +159,10 @@ export const SYSTEM_BONUS: Record<number, string> = {
 
 // ---------- buildings ----------
 
-export type FBuildingId = "shipyard" | "scanner_array" | "gun_platform" | "shield_generator";
+export type FBuildingId = "shipyard" | "research_lab" | "scanner_array" | "gun_platform" | "shield_generator";
 export const FRONTIER_BUILDINGS: (Omit<BuildingDef, "id"> & { id: FBuildingId })[] = [
   { id: "shipyard", name: "Shipyard", blurb: "Builds escorts, strikers and landers. Every level also makes your ships better.", baseCost: { metals: 200, minerals: 120 }, baseSeconds: 300, max: 10, effect: "Ships build 10% faster, hit and hold 3% more, fly 2% faster" },
+  { id: "research_lab", name: "Research Lab", blurb: "Where studies happen. Later studies need a higher level, and from level 3 the heavier breakthroughs come within reach.", baseCost: { metals: 220, minerals: 200, data: 40 }, baseSeconds: 900, max: 5, effect: "Studies 6% faster, and the next studies open up" },
   { id: "scanner_array", name: "Scanner Array", blurb: "Runs scans on other planets. One scan at a time per level.", baseCost: { metals: 150, minerals: 150, data: 30 }, baseSeconds: 300, max: 6, effect: "+1 scan at a time, scans 10% faster" },
   { id: "gun_platform", name: "Gun Platform", blurb: "Two turrets that defend your home when the Remnant comes.", baseCost: { metals: 250, minerals: 100 }, baseSeconds: 420, max: 10, effect: "+2 home turrets" },
   { id: "shield_generator", name: "Shield Generator", blurb: "A dome over your home. Weakens every shot fired at it.", baseCost: { metals: 300, minerals: 250, data: 40 }, baseSeconds: 600, max: 5, effect: "−10% damage taken at home" },
@@ -185,24 +186,14 @@ export const baseSeconds = (def: AnyBuilding, target: number) => Math.round(buil
 /** What every Shipyard level above 1 adds to your ships (2.3: percentages belong to buildings, not research). */
 export const YARD_POWER = 0.03;
 export const YARD_SPEED = 0.02;
-
-// ---------- earlier research ----------
-// Replaced by breakthroughs (breakthroughs.ts). Levels researched before that keep working.
-
-export const FRONTIER_TECHS: TechDef[] = [
-  ...TECHS.filter((t) => ["efficient_extraction", "energy_grid", "data_compression"].includes(t.id)),
-  { id: "drives", name: "Fusion Drives", max: 3, effect: "Your fleets fly 10% faster per level", baseCost: { metals: 200, minerals: 200, data: 60 }, baseSeconds: 900 },
-  { id: "targeting", name: "Targeting Computers", max: 3, effect: "+10% ship and turret damage per level", baseCost: { metals: 250, minerals: 150, data: 80 }, baseSeconds: 1200 },
-  { id: "plating", name: "Hull Plating", max: 3, effect: "+10% ship hull per level", baseCost: { metals: 300, minerals: 150, data: 40 }, baseSeconds: 1200 },
-  { id: "quiet_scanners", name: "Quiet Scanners", max: 2, effect: "−35% chance a scan alarms the target per level", baseCost: { minerals: 200, data: 120 }, baseSeconds: 1200 },
-  { id: "cargo_holds", name: "Cargo Holds", max: 2, effect: "+25% lander cargo per level", baseCost: { metals: 250, minerals: 200, data: 40 }, baseSeconds: 900 },
-];
+/** What every Research Lab level above 1 takes off a study. */
+export const LAB_SPEED = 0.06;
 
 // ---------- start ----------
 
 export const F_START_LEVELS: Record<string, number> = {
   metal_extractor: 2, mineral_refinery: 2, solar_array: 3, data_uplink: 1, storage_depot: 0,
-  shipyard: 1, scanner_array: 1, gun_platform: 1, shield_generator: 0,
+  shipyard: 1, research_lab: 1, scanner_array: 1, gun_platform: 1, shield_generator: 0,
 };
 export const F_START_STOCK = { metals: 1200, minerals: 700, data: 150 };
 export const F_START_SHIPS: Record<ShipId, number> = { escort: 4, striker: 3, lander: 2, corsair: 0, sentinel: 0, phantom: 0 };

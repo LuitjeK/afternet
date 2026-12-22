@@ -121,18 +121,18 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
   }, []);
 
   // Live values between engine steps.
-  const jobs: Job[] = save.queues.filter((q) => q.kind !== "ship").map((q) => ({ id: q.id, kind: q.kind as Job["kind"], target: q.target, targetLevel: q.targetLevel, finishesAt: q.finishesAt }));
+  const jobs: Job[] = save.queues.filter((q) => q.kind === "building").map((q) => ({ id: q.id, target: q.target, targetLevel: q.targetLevel, finishesAt: q.finishesAt }));
   const extra = economyExtra(save);
-  const live = settle({ stock: save.stock, at: save.stockAt, levels: save.levels as never, tech: save.tech }, jobs, Math.max(now, save.stockAt), extra).state;
+  const live = settle({ stock: save.stock, at: save.stockAt, levels: save.levels as never }, jobs, Math.max(now, save.stockAt), extra).state;
   const levels = live.levels as unknown as Record<string, number>;
-  const home = hourlyRates(live.levels, live.tech);
-  const total = (k: Stock) => Math.round(home[k] * extra.mult + extra.flat[k]);
+  const home = hourlyRates(live.levels);
+  const total = (k: Stock) => Math.round(home[k] * extra.mult[k] + extra.flat[k]);
   const rates = { metals: total("metals"), minerals: total("minerals"), data: total("data"), energy: home.energy };
   const cap = storageCap(levels.storage_depot ?? 0) * extra.cap;
   const canAfford = (c: Cost) => (Object.keys(c) as Stock[]).every((k) => live.stock[k] >= (c[k] ?? 0));
   const queue = (kind: F.FQueue["kind"]) => save.queues.filter((q) => q.kind === kind && q.finishesAt > now);
 
-  return { save, now, view, setView, target, setTarget, toast, setToast, stock: live.stock, levels, tech: live.tech, rates, cap, canAfford, queue, briefing, setBriefing, run, speed: clock.speed, setSpeed, replaceSave };
+  return { save, now, view, setView, target, setTarget, toast, setToast, stock: live.stock, levels, rates, cap, canAfford, queue, briefing, setBriefing, run, speed: clock.speed, setSpeed, replaceSave };
 }
 
 type Frontier = ReturnType<typeof useFrontierState>;

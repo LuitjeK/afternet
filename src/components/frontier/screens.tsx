@@ -5,7 +5,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { maxLevel, productionAt } from "@/game/config";
 import * as F from "@/game/frontier/engine";
-import { ECON_BUILDINGS, FRONTIER_BUILDINGS, FRONTIER_TECHS, MAX_HEAT, MAX_SHIP_BATCH, SCANS, COMMON_SHIPS, SHIP_IDS, SYSTEM_COUNT, UNITS, baseCost, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
+import { ECON_BUILDINGS, FRONTIER_BUILDINGS, MAX_HEAT, MAX_SHIP_BATCH, SCANS, COMMON_SHIPS, SHIP_IDS, SYSTEM_COUNT, UNITS, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
 import { nameOfSystem } from "@/game/frontier/colonies";
 import { HOME_COORD, planetAt, systemName } from "@/game/frontier/sector";
 import { exportCode, importFrontierCode, badCodeMessage, readClipboard, wipeFrontier } from "@/game/storage";
@@ -17,6 +17,11 @@ import { factionDef } from "@/game/frontier/factions";
 import { allShips, partnerName } from "@/game/frontier/joint";
 import { Promises } from "./factions";
 import { CallToArms, PathCard } from "./path";
+import { buildingNeeds, missing, shipNeeds } from "@/game/frontier/needs";
+import { buildLanes, perOrder, raceDef } from "@/game/frontier/races";
+import { specOf } from "@/game/frontier/specs";
+import { Needs, SpecChoices, useLive } from "./needs";
+import { RaceCard, SeasonPanel } from "./season";
 import { ForceLine, ShipPicker, orderText } from "./parts";
 import { RolePicker } from "./realm";
 import * as I from "../icons";
@@ -155,7 +160,7 @@ function StandingOrders() {
         <label className="check"><input type="checkbox" checked={o.defend} onChange={(e) => set({ defend: e.target.checked })} /><span>Send half my warships at home to a colony that will be raided<span className="muted"> They fly home after the fight. Your base has fewer defenders meanwhile.</span></span></label>
         {g.save.path?.id === "warden" && <label className="check"><input type="checkbox" checked={o.arms} onChange={(e) => set({ arms: e.target.checked })} /><span>Use Call to Arms as soon as a raid is seen</span></label>}
       </div>
-      <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Strong means more than a third of the fleet&apos;s power. You give each fleet its landing order at launch, on the Sector screen.</p>
+      <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Strong means more than a third of the fleet&apos;s power. You give each fleet its landing order at launch, on the Map screen.</p>
     </Panel>
   );
 }
@@ -163,7 +168,7 @@ function StandingOrders() {
 function FleetRows() {
   const g = useFrontier();
   const fleets = g.save.fleets.filter((f) => f.phase !== "home");
-  if (!fleets.length) return <div className="empty">No fleets out. Pick a target on the Sector screen.</div>;
+  if (!fleets.length) return <div className="empty">No fleets out. Pick a target on the Map screen.</div>;
   return (
     <div className="rows">
       {fleets.map((f) => {
@@ -192,7 +197,7 @@ function FleetRows() {
 function Running() {
   const g = useFrontier();
   const items = [
-    ...g.save.queues.filter((q) => q.finishesAt > g.now).map((q) => ({ id: q.id, label: q.kind === "ship" ? `${q.count} × ${UNITS[q.target as ShipId].name}` : q.kind === "building" ? `${nameOfBuilding(q.target)} → ${q.targetLevel}` : `${FRONTIER_TECHS.find((t) => t.id === q.target)?.name} ${q.targetLevel}`, start: q.startedAt, end: q.finishesAt })),
+    ...g.save.queues.filter((q) => q.finishesAt > g.now).map((q) => ({ id: q.id, label: q.kind === "ship" ? `${q.count} × ${UNITS[q.target as ShipId].name}` : `${nameOfBuilding(q.target)} → ${q.targetLevel}`, start: q.startedAt, end: q.finishesAt })),
     ...Object.values(g.save.colonies).flatMap((c) => c.queue.slice(0, 1).map((j) => ({ id: j.id, label: `${planetAt(g.save.seed, c.coord)?.name}: ${j.work === "role" ? roleDef(c.role).name : "Bulwark"} → ${j.targetLevel}`, start: j.startedAt, end: j.finishesAt }))),
     ...(g.save.lab.study ? [{ id: "study", label: `Study ${g.save.lab.mine.length + 1}`, start: g.save.lab.study.startedAt, end: g.save.lab.study.finishesAt }] : []),
     ...g.save.scans.map((j) => ({ id: j.id, label: `${SCANS.find((x) => x.id === j.kind)!.name} of ${j.coord}`, start: j.startedAt, end: j.finishesAt })),
@@ -238,8 +243,9 @@ export function CommandScreen() {
   return (
     <>
       <PageHead path={`command/${HOME_COORD}`} title={<>Commander <span className="teal">{s.alias}</span></>}
-        sub={away > 15 * 60_000 ? `You were away for ${duration(away)}. ${s.homeName} kept working.` : `${s.homeName} · ${HOME_COORD} · Sector 7`} />
+        sub={away > 15 * 60_000 ? `You were away for ${duration(away)}. ${s.homeName} kept working.` : `${s.homeName} · ${raceDef(s.race).name} · Sector 7`} />
       <div className="grid g3">
+        <SeasonPanel />
         <Incoming />
         <Decisions />
         {!s.path && <PathCard />}
@@ -268,15 +274,15 @@ export function CommandScreen() {
 // ---------- Base ----------
 
 /** Orders that run one after the other: the first with its progress, the rest waiting. */
-function QueueLines({ jobs }: { jobs: { id: string; label: string; start: number; end: number }[] }) {
+function QueueLines({ jobs, lanes = 1 }: { lanes?: number; jobs: { id: string; label: string; start: number; end: number }[] }) {
   const g = useFrontier();
   if (!jobs.length) return null;
   return (
     <div style={{ marginBottom: 12 }}>
       {jobs.map((j, i) => (
         <div key={j.id} style={{ marginBottom: 6 }}>
-          <div className="queue-line"><span className={i === 0 ? "teal" : "muted"}>{j.label}</span><Countdown endsAt={j.end} now={g.now} /></div>
-          {i === 0 && <Progress startedAt={j.start} endsAt={j.end} now={g.now} />}
+          <div className="queue-line"><span className={i < lanes && j.start <= g.now ? "teal" : "muted"}>{j.label}</span><Countdown endsAt={j.end} now={g.now} /></div>
+          {i < lanes && j.start <= g.now && <Progress startedAt={j.start} endsAt={j.end} now={g.now} />}
         </div>
       ))}
     </div>
@@ -290,6 +296,7 @@ function Shipyard() {
   const queue = g.queue("ship");
   const d = shipDef(type);
   const cost = F.shipsCost(g.save, type, count);
+  const live = useLive(), blocked = !!missing(live, shipNeeds(type)), each = perOrder(g.save, type), edge = F.shipEdge(live);
   return (
     <Panel title="Shipyard" meta={`level ${g.levels.shipyard ?? 0}`} className="span2">
       <QueueLines jobs={queue.map((q) => ({ id: q.id, label: `${q.count} × ${UNITS[q.target as UnitId].name}`, start: q.startedAt, end: q.finishesAt }))} />
@@ -300,11 +307,12 @@ function Shipyard() {
           </div>
           <p className="muted" style={{ fontSize: 12, margin: "0 0 8px" }}>{UNITS[type].blurb}</p>
           <dl className="kv" style={{ marginBottom: 10 }}>
-            <dt>Attack / hull</dt><dd>{UNITS[type].attack} / {UNITS[type].hull}</dd>
+            <dt>Attack / hull</dt><dd>{UNITS[type].attack} / {UNITS[type].hull}{edge !== 1 && <span className={edge > 1 ? "teal" : "gold"}> {edge > 1 ? "+" : "−"}{Math.round(Math.abs(edge - 1) * 100)}%</span>}</dd>
             {UNITS[type].cargo && <><dt>Cargo</dt><dd>{F.shipCargo(g.save, type)}</dd></>}
             <dt>Speed</dt><dd>{d.speed < 1 ? "very fast" : d.speed === 1 ? "fast" : d.speed < 1.2 ? "medium" : "slow"}</dd>
             <dt>Build time</dt><dd>{duration(F.shipsSeconds(g.save, type, count, g.levels) * 1000)}</dd>
           </dl>
+          <Needs needs={shipNeeds(type)} />
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <span className="stepper">
               <button type="button" className="btn sm" aria-label="Fewer" onClick={() => setCount(Math.max(1, count - 1))}><I.IconMinus /></button>
@@ -312,7 +320,7 @@ function Shipyard() {
               <button type="button" className="btn sm" aria-label="More" onClick={() => setCount(Math.min(MAX_SHIP_BATCH, count + 1))}><I.IconPlus /></button>
             </span>
             <CostLine cost={cost} have={g.stock} />
-            <button className="btn primary" style={{ marginLeft: "auto" }} disabled={!g.canAfford(cost)} onClick={() => g.run((s, t) => F.buildShips(s, type, count, t), `Building ${count} ${UNITS[type].name.toLowerCase()}${count === 1 ? "" : "s"}.`)}>Build {count}</button>
+            <button className="btn primary" style={{ marginLeft: "auto" }} disabled={blocked || !g.canAfford(cost)} onClick={() => g.run((s, t) => F.buildShips(s, type, count, t), `Building ${count * each} ${UNITS[type].name.toLowerCase()}${count * each === 1 ? "" : "s"}.`)}>Build {count}{each > 1 ? `, get ${count * each}` : ""}</button>
           </div>
         </>
       )}
@@ -325,10 +333,12 @@ export function BaseScreen() {
   const s = g.save;
   const queue = g.queue("building");
   const home = F.homeForce(s);
+  const live = useLive();
   return (
     <>
       <PageHead path={`base/${HOME_COORD}`} title={s.homeName} sub="The heart of your realm. The Remnant can rob it, but never take it." />
       <div className="grid g3" style={{ marginBottom: 16 }}>
+        <SpecChoices />
         <Shipyard />
         <Panel fold="defence" title="Home defence" meta={`power ${F.power(home)}`}>
           <dl className="kv">
@@ -342,8 +352,8 @@ export function BaseScreen() {
       </div>
       <ExchangePanel />
       <Panel title="Construction" meta={`${queue.length}/${F.queueLength(s)} orders`} className="build-queue">
-        {queue.length === 0 ? <div className="empty">Nothing is being built. Line up {F.queueLength(s)} orders and they run one after the other.</div> : <>
-          <QueueLines jobs={queue.map((q) => ({ id: q.id, label: `${nameOfBuilding(q.target)} to ${q.targetLevel}`, start: q.startedAt, end: q.finishesAt }))} />
+        {queue.length === 0 ? <div className="empty">Nothing is being built. Line up {F.queueLength(s)} orders. {buildLanes(s) > 1 ? "Two are built at the same time." : "They run one after the other."}</div> : <>
+          <QueueLines lanes={buildLanes(s)} jobs={queue.map((q) => ({ id: q.id, label: `${nameOfBuilding(q.target)} to ${q.targetLevel}`, start: q.startedAt, end: q.finishesAt }))} />
           <button className="linkish muted" onClick={() => g.run((sv, t) => F.cancelBuilding(sv, t), "Last order cancelled and refunded.")}>Cancel last order</button>
         </>}
       </Panel>
@@ -352,19 +362,22 @@ export function BaseScreen() {
           const lvl = g.levels[def.id] ?? 0;
           const waiting = queue.filter((q) => q.target === def.id).length;
           const target = lvl + waiting + 1;
-          const cost = baseCost(def, target);
+          const cost = F.buildCost(s, def, target);
+          const needs = buildingNeeds(live, def.id, target), blocked = !!missing(live, needs), special = specOf(s, def.id);
           const maxed = target > maxLevel(def as never);
-          const effect = def.produces ? `${productionAt(def as never, lvl)} → ${productionAt(def as never, target)} ${def.produces.resource}/h` : def.effect;
+          const effect = def.produces ? `${productionAt(def as never, lvl)} → ${productionAt(def as never, target)} ${def.produces.resource}/h` : def.id === "gun_platform" ? `+${F.gunsPerLevel(s)} home turret${F.gunsPerLevel(s) === 1 ? "" : "s"}` : def.effect;
           return (
             <Panel key={def.id} className="building" title={def.name} meta={`level ${lvl}`}>
               <p className="muted blurb">{def.blurb}</p>
               {effect && <div className="mono" style={{ fontSize: 12, marginBottom: 8 }}>{effect}</div>}
+              {special && <div className="spec-line"><b className="teal">{special.name}</b> {special.good} <span className="gold">{special.price}</span></div>}
               {waiting > 0 && <div className="teal" style={{ fontSize: 13, marginBottom: 6 }}>{waiting} level{waiting === 1 ? "" : "s"} queued</div>}
               {maxed ? <div className="muted mono" style={{ fontSize: 12 }}>maximum level</div> : (
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <CostLine cost={cost} have={g.stock} />
                   <span className="muted mono" style={{ fontSize: 12 }}>{duration(baseSeconds(def, target) * 1000)}</span>
-                  <button className="btn sm primary" style={{ marginLeft: "auto" }} disabled={queue.length >= F.queueLength(s) || !g.canAfford(cost)} onClick={() => g.run((sv, t) => F.upgrade(sv, def.id, t), `${def.name} ordered.`)}>{queue.length >= F.queueLength(s) ? "Queue full" : `To ${target}`}</button>
+                  <button className="btn sm primary" style={{ marginLeft: "auto" }} disabled={blocked || queue.length >= F.queueLength(s) || !g.canAfford(cost)} onClick={() => g.run((sv, t) => F.upgrade(sv, def.id, t), `${def.name} ordered.`)}>{queue.length >= F.queueLength(s) ? "Queue full" : `To ${target}`}</button>
+                  <Needs needs={needs} />
                 </div>
               )}
             </Panel>
@@ -537,6 +550,7 @@ export function ProfileScreen() {
     <>
       <PageHead path={`commanders/${s.alias}`} title={<span className="mono">{s.alias}</span>} sub={`Commander since ${when(s.createdAt, g.now)}`} />
       <div className="grid g3">
+        <RaceCard />
         <Panel fold="record" title="Record">
           <dl className="kv">
             <dt>Landings won</dt><dd>{s.stats.wins}</dd>

@@ -10,6 +10,10 @@ import { ResearchScreen } from "./lab";
 import { Briefing, RealmScreen } from "./realm";
 import { FrontierProvider, useFrontier, type FView } from "./state";
 import { PlanetSheet } from "./planet";
+import { SeasonStart } from "./season";
+import type { RaceId } from "@/game/frontier/races";
+import { actAt, dayNumber } from "@/game/frontier/season";
+import { specsOpen } from "@/game/frontier/specs";
 import { BaseScreen, CommandScreen, FleetScreen, ProfileScreen, ReportsScreen, SectorScreen, SpeedButtons } from "./screens";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -17,7 +21,7 @@ const NAV: { id: FView; label: string; icon: Icon }[] = [
   { id: "command", label: "Command", icon: I.IconCommand },
   { id: "base", label: "Base", icon: I.IconPlanet },
   { id: "realm", label: "Realm", icon: I.IconOrg },
-  { id: "sector", label: "Sector", icon: I.IconGalaxy },
+  { id: "sector", label: "Map", icon: I.IconGalaxy },
   { id: "fleet", label: "Fleet", icon: I.IconExplore },
   { id: "factions", label: "Factions", icon: I.IconSignal },
   { id: "reports", label: "Reports", icon: I.IconComms },
@@ -41,7 +45,7 @@ const gameNow = (c: Clock) => c.gameAnchor + (Date.now() - c.realAnchor) * c.spe
 
 export function FrontierRoot() {
   const [state, setState] = useState(() => loadFrontier());
-  if (!state.save) return <NewFrontier clock={state.clock} onStart={(save) => setState({ save, clock: state.clock })} onImport={(t) => setState({ save: t.save, clock: fclockFor(t) })} />;
+  if (!state.save) return <Start ended={state.ended} onStart={(alias, home, race) => setState({ save: F.newFrontier(alias, home, gameNow(state.clock), undefined, race), clock: state.clock })} onImport={(t) => setState({ save: t.save, clock: fclockFor(t) })} />;
   return (
     <FrontierProvider save={F.advance(state.save, Math.max(state.save.stockAt, gameNow(state.clock)))} clock={state.clock}>
       <Frame />
@@ -49,32 +53,16 @@ export function FrontierRoot() {
   );
 }
 
-function NewFrontier({ clock, onStart, onImport }: { clock: Clock; onStart: (s: F.FSave) => void; onImport: (t: FTransfer) => void }) {
-  const [alias, setAlias] = useState("");
-  const [home, setHome] = useState("");
+function Start({ ended, onStart, onImport }: { ended?: { alias: string; home: string }; onStart: (alias: string, home: string, race: RaceId) => void; onImport: (t: FTransfer) => void }) {
   const [importing, setImporting] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
-  const valid = /^[A-Za-z0-9_-]{3,16}$/.test(alias);
   return (
     <main className="auth">
-      <div className="auth-card">
+      <div className={`auth-card ${importing ? "" : "wide"}`}>
         <div className="brand" style={{ padding: "0 0 22px" }}><img className="brand-mark" src="./icon.svg" alt="" /><b>AFTERNET</b><span>frontier</span></div>
         <section className="panel" style={{ padding: 22 }}>
-          {!importing ? (
-            <form onSubmit={(e) => { e.preventDefault(); if (valid) onStart(F.newFrontier(alias, home.trim(), gameNow(clock))); }}>
-              <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Frontier</h1>
-              <p className="muted" style={{ margin: "6px 0 6px" }}>Sector 7 belongs to the Remnant: the explorers who came before you, and stayed. Scan their worlds, land where you dare, and be ready when they come for you.</p>
-              <label htmlFor="falias">Commander alias</label>
-              <input id="falias" className="field mono" value={alias} onChange={(e) => setAlias(e.target.value)} maxLength={16} placeholder="3–16 letters or digits" />
-              <label htmlFor="fhome">Name your base <span style={{ fontSize: 12 }}>(optional)</span></label>
-              <input id="fhome" className="field" value={home} onChange={(e) => setHome(e.target.value)} maxLength={24} placeholder="Hearth I" />
-              <button className="btn primary" style={{ width: "100%", marginTop: 18 }} disabled={!valid}>Take command</button>
-              <p className="muted" style={{ fontSize: 13, marginTop: 14 }}>
-                <button type="button" className="teal linkish" onClick={() => setImporting(true)}>Load a save code</button>
-              </p>
-            </form>
-          ) : (
+          {!importing ? <SeasonStart alias={ended?.alias} home={ended?.home} ended={!!ended} onStart={onStart} onImport={() => setImporting(true)} /> : (
             <form onSubmit={async (e) => { e.preventDefault(); const t = await importFrontierCode(code); if (t) onImport(t); else setError(badCodeMessage(code)); }}>
               <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Load a save</h1>
               <label htmlFor="fcode">Save code</label>
@@ -96,13 +84,14 @@ function Frame() {
   const Screen = SCREENS[g.view];
   const s = g.save;
   const decisions = s.fleets.filter((f) => f.phase === "landed" || (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer)).length + (s.lab.offer ? 1 : 0);
-  const badge = (id: FView) => (id === "command" ? decisions + (s.incoming ? 1 : 0) : id === "reports" ? s.unread.length : 0);
+  const specs = specsOpen({ specs: s.specs, levels: g.levels }).length;
+  const badge = (id: FView) => (id === "command" ? decisions + (s.incoming ? 1 : 0) : id === "reports" ? s.unread.length : id === "base" ? specs : 0);
   // A tab with two screens reopens the one you used last.
   const [last, setLast] = useState<Record<string, FView>>({});
   const tab = TABS.find((t) => t.views.includes(g.view));
   if (tab && last[tab.label] !== g.view) setLast({ ...last, [tab.label]: g.view });
   return (
-    <div className="shell frontier" data-chapter={4}>
+    <div className="shell frontier" data-act={actAt(s, g.now).id}>
       <div className="sky" aria-hidden><div className="sky-stars" /><div className="sky-stars far" /><div className="sky-glow" /></div>
       <nav className="rail" aria-label="Main">
         <div className="brand"><img className="brand-mark" src="./icon.svg" alt="" /><b>AFTERNET</b><span>frontier</span></div>
@@ -114,7 +103,7 @@ function Frame() {
         ))}
         <div className="rail-foot">
           <div className="mono" style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="dot teal" />{s.alias}</div>
-          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>Sector 7 · heat {F.heatNow(s, g.now).toFixed(1)}</div>
+          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>Day {dayNumber(s, g.now)}, {actAt(s, g.now).name} · heat {F.heatNow(s, g.now).toFixed(1)}</div>
         </div>
       </nav>
       <div className="main">
@@ -136,7 +125,7 @@ function Frame() {
           return (
             <button key={t.label} className="tab" aria-current={t === tab ? "page" : undefined} onClick={() => g.setView(t === tab ? g.view : last[t.label] ?? t.views[0])}>
               <t.icon />{t.label}
-              {n > 0 && <span className={`badge tab-badge ${s.incoming ? "danger" : ""}`}>{n}</span>}
+              {n > 0 && <span className={`badge tab-badge ${s.incoming && t.label === "Command" ? "danger" : ""}`}>{n}</span>}
             </button>
           );
         })}

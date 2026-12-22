@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
+import { start } from "./help";
 import { turretsAt, type Colony } from "@/game/frontier/colonies";
 import { sector } from "@/game/frontier/sector";
 import type { PathId } from "@/game/frontier/paths";
@@ -7,7 +8,7 @@ import type { PathId } from "@/game/frontier/paths";
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 11, 21, 12);
 const run = (path?: PathId) => {
-  let s = F.newFrontier("tester", "", T0, 4242);
+  let s = start(T0, 4242);
   s.stock = { metals: 50_000, minerals: 50_000, data: 5_000 };
   s.ships = F.fleetSet({ escort: 60, striker: 40, lander: 6 });
   s.stats.wins = 1;
@@ -20,7 +21,7 @@ const land = (s: F.FSave, coord: string, ships: Partial<F.Ships>) => { s = F.lau
 
 describe("Commander paths", () => {
   it("opens after a win or claim, and is chosen once", () => {
-    const s = F.newFrontier("tester", "", T0, 4242);
+    const s = start(T0, 4242);
     expect(() => F.choosePath(s, "shade", T0)).toThrow(/first/);
     const w = run("warden");
     expect(w.objectivesDone).toContain("f-path");
@@ -111,20 +112,5 @@ describe("Commander paths", () => {
     expect(done.colonies[c].occupier).toBeNull();
     expect(done.stats.liberated).toBe(1);
     expect(done.stats.shipsLost).toBe(0);
-  });
-
-  it("a save from before paths gets the new ship types at zero everywhere", () => {
-    const old = run();
-    const c = planet(1, "wild");
-    const three = { escort: 3, striker: 2, lander: 1 } as F.Ships;
-    old.version = 3;
-    old.ships = { ...three };
-    old.colonies[c] = { ...colony(c), guard: { ...three } };
-    old.fleets = [{ id: "f1", coord: c, ships: { ...three }, seed: 1, launchedAt: T0, arrivesAt: T0, phase: "back", backAt: T0, returnsAt: T0 + H, cargo: { metals: 0, minerals: 0, data: 0 } }];
-    delete (old as Partial<F.FSave>).path;
-    const s = F.advance(old, T0 + 2 * H);
-    expect(s.path).toBeNull();
-    expect(s.ships).toEqual(F.fleetSet({ escort: 6, striker: 4, lander: 2 }));
-    expect(s.colonies[c].guard).toEqual(F.fleetSet(three));
   });
 });

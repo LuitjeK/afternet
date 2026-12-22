@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
-import { BREAKTHROUGHS, MAX_BREAKTHROUGHS, breakDef, makeOffer, remnantTakes, type BreakId } from "@/game/frontier/breakthroughs";
+import { start } from "./help";
+import { BREAKTHROUGHS, MAX_BREAKTHROUGHS, breakDef, remnantTakes, type BreakId } from "@/game/frontier/breakthroughs";
 import { economyExtra, isSupplied, type Colony } from "@/game/frontier/colonies";
 import { battle } from "@/game/frontier/combat";
 import { sector } from "@/game/frontier/sector";
@@ -8,11 +9,11 @@ import { sector } from "@/game/frontier/sector";
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 11, 21, 12);
 const rich = (mine: BreakId[] = [], theirs: BreakId[] = []) => {
-  const s = F.newFrontier("tester", "", T0, 4242);
+  const s = start(T0, 4242);
   s.stock = { metals: 90_000, minerals: 90_000, data: 90_000 };
   s.ships = F.fleetSet({ escort: 60, striker: 40, lander: 10 });
   s.lab.mine = mine; s.lab.theirs = theirs;
-  if (mine.length) s.objectivesDone = ["f-break"];
+  s.objectivesDone = mine.length ? ["f-break", "f-lab"] : ["f-lab"];
   return s;
 };
 const planet = (s: F.FSave, sys: number, owner = "remnant") => sector(s.seed).find((p) => p.system === sys && p.owner === owner)!.coord;
@@ -29,12 +30,13 @@ function raidPlanet(s: F.FSave, coord: string, order: F.LandingOption) {
 describe("Breakthroughs", () => {
   it("a study ends in three choices from different areas, the same after a reload", () => {
     let s = F.startStudy(rich(), T0);
+    const coming = s.lab.next;
     expect(() => F.startStudy(s, T0)).toThrow(/busy/);
     s = F.advance(s, T0 + 6 * H);
     expect(s.lab.offer).toHaveLength(3);
     expect(new Set(s.lab.offer!.map((id) => breakDef(id).area)).size).toBe(3);
     expect(F.advance(s, T0 + 90 * H).lab.offer).toEqual(s.lab.offer);
-    expect(makeOffer(s)).toEqual(s.lab.offer);
+    expect(coming).toEqual(s.lab.offer);
     expect(() => F.startStudy(s, T0 + 7 * H)).toThrow(/Choose/);
   });
 
@@ -149,20 +151,7 @@ describe("Breakthroughs", () => {
 
   it("a second crew makes room for five orders", () => {
     let s = rich(["second_crew"]);
-    for (let i = 0; i < 5; i++) s = F.upgrade(s, "gun_platform", T0);
-    expect(() => F.upgrade(s, "gun_platform", T0)).toThrow(/5 orders/);
-  });
-
-  it("a save from before breakthroughs keeps its research, also what was still running", () => {
-    const old = rich();
-    old.version = 2;
-    old.tech = { targeting: 2, cargo_holds: 1 };
-    old.queues = [{ id: "q9", kind: "research", target: "plating", targetLevel: 1, startedAt: T0, finishesAt: T0 + H }];
-    delete (old as Partial<F.FSave>).lab;
-    const s = F.advance(old, T0 + 2 * H);
-    expect(s.version).toBe(F.F_SAVE_VERSION);
-    expect(s.tech).toEqual({ targeting: 2, cargo_holds: 1, plating: 1 });
-    expect(s.lab).toEqual({ study: null, offer: null, mine: [], theirs: [] });
-    expect(F.shipCargo(s, "lander")).toBe(313);
+    for (let i = 0; i < 5; i++) s = F.upgrade(s, "solar_array", T0);
+    expect(() => F.upgrade(s, "solar_array", T0)).toThrow(/5 orders/);
   });
 });

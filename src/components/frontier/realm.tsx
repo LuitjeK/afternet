@@ -12,6 +12,9 @@ import { planetAt, sector } from "@/game/frontier/sector";
 import type { Stock } from "@/game/config";
 import { PlanetArt } from "../art";
 import { CostLine, Countdown, PageHead, Panel, Progress, duration, fmt, when } from "../ui";
+import { missing, roleNeeds } from "@/game/frontier/needs";
+import { specsOpen } from "@/game/frontier/specs";
+import { Needs, useLive } from "./needs";
 import { ForceLine } from "./parts";
 import { useFrontier, type FView } from "./state";
 
@@ -28,13 +31,15 @@ function roleLine(s: F.FSave, coord: string, role: RoleId, level: number) {
 
 export function RolePicker({ coord, value, onChange }: { coord: string; value: RoleId | null; onChange: (r: RoleId) => void }) {
   const g = useFrontier();
+  const live = useLive();
   return (
     <div className="role-grid" role="radiogroup" aria-label="Role">
       {ROLES.map((r) => (
-        <button key={r.id} type="button" role="radio" aria-checked={value === r.id} className={`role-opt ${value === r.id ? "on" : ""}`} onClick={() => onChange(r.id)}>
+        <button key={r.id} type="button" role="radio" aria-checked={value === r.id} disabled={!!missing(live, roleNeeds(r.id))} className={`role-opt ${value === r.id ? "on" : ""}`} onClick={() => onChange(r.id)}>
           <b>{r.name}</b>
           <span className="muted">{r.blurb}</span>
           <span className="mono teal">{roleLine(g.save, coord, r.id, 1)}</span>
+          <Needs needs={roleNeeds(r.id)} />
         </button>
       ))}
     </div>
@@ -213,7 +218,7 @@ export function RealmScreen() {
         </Panel>
         <Panel title="Colonies send home">
           {extra.flat.metals + extra.flat.minerals + extra.flat.data > 0 ? <p className="mono teal" style={{ margin: 0, fontSize: 13 }}>{income(extra.flat)}</p> : (
-            <p className="muted" style={{ margin: 0, fontSize: 13 }}>Nothing yet. Pick a planet on the Sector screen, land with at least one lander and choose <b>Claim this planet</b>. The unclaimed planets near home are the easy start.</p>
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>Nothing yet. Pick a planet on the Map screen, land with at least one lander and choose <b>Claim this planet</b>. The unclaimed planets near home are the easy start.</p>
           )}
           {list.length === 0 && <button className="btn primary" style={{ width: "100%", marginTop: 12 }} onClick={() => g.setView("sector")}>Find a planet</button>}
         </Panel>
@@ -248,6 +253,7 @@ export function Briefing() {
   else if (!s.lab.study && s.lab.mine.length < MAX_BREAKTHROUGHS) todo.push({ text: "The lab is idle", view: "research" });
   const idle = Object.values(s.colonies).filter((c) => !c.occupier && !c.queue.length && (c.level < F.workMax("role") || c.bulwark < F.workMax("bulwark"))).length;
   if (idle) todo.push({ text: `${idle} ${idle === 1 ? "colony has" : "colonies have"} nothing to build`, view: "realm" });
+  if (specsOpen(s).length) todo.push({ text: "A level 5 building waits for its choice", view: "base" });
   if (F.pathOpen(s)) todo.push({ text: "Choose your commander path", view: "command" });
   if (F.shipCount(s.ships) > 0 && !s.fleets.length) todo.push({ text: `${F.shipCount(s.ships)} ships are waiting at home`, view: "sector" });
   return (

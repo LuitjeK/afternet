@@ -105,9 +105,12 @@ function loadClock(key: string, real: number): Clock {
   return { realAnchor: real, gameAnchor: gameTime(stored, lastReal) + Math.max(0, real - lastReal), speed: stored.speed };
 }
 
-export function loadFrontier(real = Date.now()): { save: FSave | null; clock: Clock } {
-  const save = read<FSave>(FKEY);
-  return { save: isFSave(save) ? save : null, clock: loadClock(FCLOCK, real) };
+/** `ended` is set when this browser holds a run from before the seasons: only its names are still of use. */
+export function loadFrontier(real = Date.now()): { save: FSave | null; clock: Clock; ended?: { alias: string; home: string } } {
+  const save: unknown = read(FKEY), clock = loadClock(FCLOCK, real);
+  if (isFSave(save)) return { save, clock };
+  const old = save as { alias?: string; homeName?: string } | null;
+  return { save: null, clock, ended: old?.alias ? { alias: old.alias, home: old.homeName ?? "" } : undefined };
 }
 export function persistFrontier(save: FSave, clock: Clock, real = Date.now()) {
   write(FCLOCK, { ...clock, lastReal: real });

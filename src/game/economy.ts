@@ -10,26 +10,24 @@ export interface EconState {
   /** ms epoch at which `stock` was valid */
   at: number;
   levels: Levels;
-  tech: Record<string, number>;
 }
 
 export interface Job {
   id: string;
-  kind: "building" | "research" | "probe";
   target: string;
   targetLevel: number;
   finishesAt: number;
 }
 
 /** Income from outside the home planet (Frontier colonies) and multipliers on what home makes and stores. */
-export interface Extra { flat: Amounts; mult: number; cap: number }
+export interface Extra { flat: Amounts; mult: Amounts; cap: number }
 
 /** Production from state.at until `until`, with storage cap. Stock already above the cap is kept. */
 export function accrue(state: EconState, until: number, extra?: Extra): Amounts {
   const hours = Math.max(0, until - state.at) / 3_600_000;
-  const rates = hourlyRates(state.levels, state.tech);
+  const rates = hourlyRates(state.levels);
   const cap = storageCap(state.levels.storage_depot ?? 0) * (extra?.cap ?? 1);
-  const perHour = (k: Stock) => rates[k] * (extra?.mult ?? 1) + (extra?.flat[k] ?? 0);
+  const perHour = (k: Stock) => rates[k] * (extra?.mult[k] ?? 1) + (extra?.flat[k] ?? 0);
   const grow = (k: Stock) => {
     const have = state.stock[k];
     if (have >= cap) return have;
@@ -43,13 +41,12 @@ export function accrue(state: EconState, until: number, extra?: Extra): Amounts 
  * at the rates valid in each segment. Returns the new state and the jobs that completed.
  */
 export function settle(state: EconState, jobs: Job[], now: number, extra?: Extra): { state: EconState; completed: Job[] } {
-  let s: EconState = { ...state, stock: { ...state.stock }, levels: { ...state.levels }, tech: { ...state.tech } };
+  let s: EconState = { ...state, stock: { ...state.stock }, levels: { ...state.levels } };
   const due = jobs.filter((j) => j.finishesAt <= now).sort((a, b) => a.finishesAt - b.finishesAt);
   for (const job of due) {
     const t = Math.max(s.at, job.finishesAt);
     s = { ...s, stock: accrue(s, t, extra), at: t };
-    if (job.kind === "building") s.levels = { ...s.levels, [job.target]: job.targetLevel };
-    if (job.kind === "research") s.tech = { ...s.tech, [job.target]: job.targetLevel };
+    s.levels = { ...s.levels, [job.target]: job.targetLevel };
   }
   s = { ...s, stock: accrue(s, now, extra), at: Math.max(s.at, now) };
   return { state: s, completed: due };

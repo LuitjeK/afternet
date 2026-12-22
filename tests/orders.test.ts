@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
+import { start } from "./help";
 import type { Colony } from "@/game/frontier/colonies";
 import { sector } from "@/game/frontier/sector";
 
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 11, 21, 12);
 const run = () => {
-  const s = F.newFrontier("tester", "", T0, 4242);
+  const s = start(T0, 4242);
   s.stock = { metals: 50_000, minerals: 50_000, data: 5_000 };
   s.ships = F.fleetSet({ escort: 60, striker: 40, lander: 6 });
   return s;
@@ -92,12 +93,5 @@ describe("Standing orders", () => {
     expect(raided({ arms: true }, true).s.incoming!.rally).toBe(true);
     expect(raided({ arms: false }, true).s.incoming!.rally).toBeUndefined();
     expect(raided({ arms: true }).s.incoming!.rally).toBeUndefined();
-  });
-
-  it("a save from before standing orders behaves as before", () => {
-    const old = run();
-    old.version = 4;
-    delete (old as Partial<F.FSave>).orders;
-    expect(F.advance(old, T0).orders).toEqual({ reinforce: "press", defend: false, arms: false });
   });
 });
