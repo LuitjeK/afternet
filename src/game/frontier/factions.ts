@@ -18,7 +18,7 @@ export const FACTIONS: FactionDef[] = [
 ];
 export const factionDef = (id: FactionId) => FACTIONS.find((f) => f.id === id)!;
 
-export interface FactionState { /** −100 to 100 */ trust: number; planets: string[]; /** when they accept the next gift, and when their service is available again */ giftAt: number; dealAt: number; gifts: number; /** promises */ kept?: number; broken?: number }
+export interface FactionState { /** −100 to 100 */ trust: number; planets: string[]; /** when they accept the next gift, and when their service is available again */ giftAt: number; dealAt: number; gifts: number; /** promises */ kept?: number; broken?: number; /** when they can fly along again */ jointAt?: number }
 export interface FactionsState {
   metAt: number;
   nextTick: number;

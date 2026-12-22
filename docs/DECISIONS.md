@@ -43,3 +43,4 @@
 | 2026-12-22 | Your ally's help shrinks a raid when it is spotted, instead of joining the battle | You see at once what is left to defend against. Save v7 adds `ally` and `betrayed` |
 | 2026-12-22 | **Promises** (Plan 4, 3.3): only a promise you gave can be broken, ignoring a request is free | Being away for a day must not cost trust. The risk is one you choose |
 | 2026-12-22 | What factions ask for in goods grows with the square of your extractor level | A use for the Metals that pile up late in a run. Save v8 adds `asks`, and `kept` and `broken` per faction |
+| 2026-12-22 | **Joint attacks** (Plan 4, 3.4): a partner is a second set of ships on one fleet, sized by what you send | Losses, loot and arrival stay one calculation, sending one ship brings no free army, and another player can take the partner's place later |
