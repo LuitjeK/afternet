@@ -11,6 +11,7 @@ export const IconExplore = (p: P) => (<svg {...base} {...p}><path d="M12 3v3M12 
 export const IconComms = (p: P) => (<svg {...base} {...p}><path d="M4 5h16v11H9l-5 4z" /><path d="M8 10h8M8 13h5" /></svg>);
 export const IconProfile = (p: P) => (<svg {...base} {...p}><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg>);
 export const IconOrg = (p: P) => (<svg {...base} {...p}><path d="M12 3 4 7v6c0 4 3.5 7 8 8 4.5-1 8-4 8-8V7z" /><path d="M9 12h6" /></svg>);
+export const IconGate = (p: P) => (<svg {...base} {...p}><path d="M5 20a8.5 8.5 0 1 1 14 0M3 20h5M16 20h5" /><circle cx="12" cy="13" r="3.4" /></svg>);
 export const IconPlus = (p: P) => (<svg {...base} {...p}><path d="M12 5v14M5 12h14" /></svg>);
 export const IconMinus = (p: P) => (<svg {...base} {...p}><path d="M5 12h14" /></svg>);
 export const IconSignal = (p: P) => (<svg {...base} {...p}><path d="M5 12a7 7 0 0 1 14 0M8 12a4 4 0 0 1 8 0" /><circle cx="12" cy="12" r="1" /><path d="M12 13v8" /></svg>);

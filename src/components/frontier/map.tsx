@@ -10,6 +10,10 @@ import * as F from "@/game/frontier/engine";
 import { FACTIONS, factionDef } from "@/game/frontier/factions";
 import { SYSTEMS, fleetAt, raidAt, raidFrom, raidTarget, route, viewLanes, viewSystems, type Holder, type SystemView } from "@/game/frontier/map";
 import { planTarget } from "@/game/frontier/plans";
+import { RINGS } from "@/game/frontier/finale";
+import { armName } from "@/game/frontier/sector";
+import { actAt } from "@/game/frontier/season";
+import { warOf } from "@/game/frontier/war";
 import { PlanetArt } from "../art";
 import { PageHead, Panel, duration, range, usePhone } from "../ui";
 import { Emblem, PEOPLE_COLOR, ShipShape, type People } from "./ships";
@@ -113,12 +117,14 @@ function SectorMap({ systems, picked, onPick }: { systems: SystemView[]; picked:
             {hit === v.n && <circle cx={x} cy={y} r={r + 8} fill="none" stroke={PEOPLE_COLOR.remnant} strokeWidth="2.5" className="pulse" />}
             {scanning && <circle cx={x} cy={y} r={r + 4} fill="none" stroke="#9cc0ff" strokeWidth="2" className="pulse" />}
             <circle cx={x} cy={y} r={r + 9} fill={`url(#${glow(c)})`} />
+            {v.n === 9 && actAt(s, now).id === 4 && RINGS.map((ring, i) => i >= warOf(s).siege.ring && <circle key={ring.name} cx={x} cy={y} r={r + 8 + (RINGS.length - i) * 5} fill="none" stroke={PEOPLE_COLOR.remnant} strokeWidth="2" strokeDasharray={`${18 - i * 4} 5`} strokeOpacity=".9" />)}
             <circle cx={x} cy={y} r={r} fill={`url(#s${glow(c)})`} />
             {[2, 6, 9].includes(v.n) && <ellipse cx={x} cy={y} rx={r * 1.65} ry={r * 0.38} fill="none" stroke="#f3e2c4" strokeWidth="2.2" strokeOpacity=".65" transform={`rotate(-16 ${x} ${y})`} />}
             {v.dots.filter((d) => !d.home).map((d) => {
               const [dx, dy] = dotAt(m, v.n, d.slot);
               return <circle key={d.coord} cx={dx} cy={dy} r="4.4" fill={d.holder === "unknown" ? "#141329" : tone(d.holder)} stroke={d.lost ? PEOPLE_COLOR.remnant : d.holder === "unknown" ? "#9aa3bd" : "#0a0a18"} strokeWidth={d.lost ? 3 : 1.4} />;
             })}
+            {warOf(s).projects.filter((p) => systemOf(p.site) === v.n).map((p) => { const [px, py] = dotAt(m, v.n, Number(p.site.split(":")[2])); return <g key={p.id} transform={`translate(${px} ${py})`}><title>Grand project</title><path d="M0 -11L3 -3L11 0L3 3L0 11L-3 3L-11 0L-3 -3Z" fill={p.done >= 3 ? "#ffe9a8" : "none"} stroke="#ffe9a8" strokeWidth="1.4" className={p.until ? "twinkle" : undefined} /></g>; })}
             {v.camp && <g transform={`translate(${x + r + 14} ${y - r - 10})`}><title>The Drift camps here</title><circle r="11" fill="#0c0920" fillOpacity=".8" stroke={PEOPLE_COLOR.drift} strokeWidth="1" /><g transform="translate(-8 -8)"><g transform="scale(.66)"><Emblem people="drift" /></g></g></g>}
             <text x={x} y={y + r + 30}>{name}</text>
           </g>
@@ -222,7 +228,7 @@ export function SectorScreen() {
   const show = (v: boolean) => { setList(v); try { localStorage.setItem(VIEW_KEY, v ? "list" : "map"); } catch { /* only a preference */ } };
   return (
     <>
-      <PageHead path="sector/7" title="Sector 7" sub="Pick a system to see its planets. The further out, the richer and the better guarded.">
+      <PageHead path="sector/7" title={armName(s.seed)} sub="Pick a system to see its planets. The further out, the richer and the better guarded.">
         <div className="seg" role="group" aria-label="Show as">
           <button aria-pressed={!list} onClick={() => show(false)}>Map</button>
           <button aria-pressed={list} onClick={() => show(true)}>List</button>

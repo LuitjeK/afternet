@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { SEASON_DAYS, ACTS, actAt, actStart, dayNumber, dayOf, seasonEnd } from "@/game/frontier/season";
 import { RACES, raceDef, type RaceId } from "@/game/frontier/races";
+import { ARM, armName } from "@/game/frontier/sector";
 import { factionDef, type FactionId } from "@/game/frontier/factions";
 import { duration, Panel } from "../ui";
 import { Emblem, ShipArt } from "./ships";
@@ -17,6 +18,7 @@ const longTime = (ms: number) => { const h = Math.max(0, Math.ceil(ms / 3_600_00
 export function SeasonPanel() {
   const { save: s, now } = useFrontier();
   const act = actAt(s, now), next = ACTS[act.id], day = dayOf(s, now), over = now >= seasonEnd(s);
+  if (s.ending) return null;
   return (
     <Panel fold="season" open className="season" title={<>Act {act.id}: {act.name}</>} meta={`day ${dayNumber(s, now)} of ${SEASON_DAYS}`}
       brief={<Acts day={day} />}>
@@ -68,16 +70,16 @@ export function RaceCard() {
 }
 
 /** Start of a season. */
-export function SeasonStart({ alias: was = "", home: base = "", ended, onStart }: { alias?: string; home?: string; ended?: boolean; onStart: (alias: string, home: string, race: RaceId) => void }) {
+export function SeasonStart({ alias: was = "", home: base = "", ended, n = 1, onStart }: { alias?: string; home?: string; ended?: boolean; /** which season this will be */ n?: number; onStart: (alias: string, home: string, race: RaceId) => void }) {
   const [alias, setAlias] = useState(was);
   const [home, setHome] = useState(base);
   const [race, setRace] = useState<RaceId | null>(null);
   const valid = /^[A-Za-z0-9_-]{3,16}$/.test(alias);
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (valid && race) onStart(alias, home.trim(), race); }}>
-      <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>A new season</h1>
+      <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>{n > 1 ? `Season ${n}` : "A new season"}</h1>
       {ended && <p className="gold" style={{ margin: "8px 0 0", fontSize: 14 }}>Your earlier run has ended. From now on Afternet is played in seasons, and everyone starts fresh.</p>}
-      <p className="muted" style={{ margin: "8px 0 6px" }}>{SEASON_DAYS} days in Sector 7, in four acts. It belongs to the Remnant: the explorers who came before you, and stayed. A few visits a day is enough, and the calendar runs on while you are away.</p>
+      <p className="muted" style={{ margin: "8px 0 6px" }}>{SEASON_DAYS} days in {armName((n - 1) * ARM)}, in four acts. It belongs to the Remnant: the explorers who came before you, and stayed. A few visits a day is enough, and the calendar runs on while you are away.</p>
       <div className="start-names">
         <span><label htmlFor="falias">Commander alias</label><input id="falias" className="field mono" value={alias} onChange={(e) => setAlias(e.target.value)} maxLength={16} placeholder="3–16 letters or digits" /></span>
         <span><label htmlFor="fhome">Name your base (optional)</label><input id="fhome" className="field" value={home} onChange={(e) => setHome(e.target.value)} maxLength={24} placeholder="Hearth I" /></span>

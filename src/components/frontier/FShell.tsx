@@ -12,6 +12,8 @@ import { FrontierProvider, useFrontier, type FView } from "./state";
 import { SectorScreen } from "./map";
 import { PlanetSheet } from "./planet";
 import { Emblem, PEOPLE_COLOR } from "./ships";
+import { ProjectsScreen } from "./war";
+import { SeasonReport } from "./ending";
 import { SeasonStart } from "./season";
 import { JoinForm, SyncConflict } from "./sync";
 import { loadLink, storeLink } from "@/game/sync";
@@ -25,6 +27,7 @@ const NAV: { id: FView; label: string; icon: Icon }[] = [
   { id: "command", label: "Command", icon: I.IconCommand },
   { id: "base", label: "Base", icon: I.IconPlanet },
   { id: "realm", label: "Realm", icon: I.IconOrg },
+  { id: "projects", label: "Projects", icon: I.IconGate },
   { id: "sector", label: "Map", icon: I.IconGalaxy },
   { id: "fleet", label: "Fleet", icon: I.IconExplore },
   { id: "factions", label: "Factions", icon: I.IconSignal },
@@ -32,17 +35,17 @@ const NAV: { id: FView; label: string; icon: Icon }[] = [
   { id: "research", label: "Research", icon: I.IconResearch },
   { id: "profile", label: "Profile", icon: I.IconProfile },
 ];
-/** On a phone: five tabs. Two of them hold a pair of screens, with a switch at the top (Plan 5, 7.2). */
+/** On a phone: five tabs. Two of them hold more than one screen, with a switch at the top (Plan 5, 7.2). */
 const TABS: { label: string; icon: Icon; views: FView[] }[] = [
   { label: "Command", icon: I.IconCommand, views: ["command"] },
-  { label: "Realm", icon: I.IconOrg, views: ["base", "realm"] },
+  { label: "Realm", icon: I.IconOrg, views: ["base", "realm", "projects"] },
   { label: "Map", icon: I.IconGalaxy, views: ["sector", "fleet"] },
   { label: "Research", icon: I.IconResearch, views: ["research"] },
   { label: "Factions", icon: I.IconSignal, views: ["factions"] },
 ];
-const PAIR: Partial<Record<FView, string>> = { base: "Base", realm: "Colonies", sector: "Map", fleet: "Fleet" };
+const PAIR: Partial<Record<FView, string>> = { base: "Base", realm: "Colonies", projects: "Projects", sector: "Map", fleet: "Fleet" };
 const SCREENS: Record<FView, ComponentType> = {
-  command: CommandScreen, base: BaseScreen, realm: RealmScreen, factions: FactionsScreen, research: ResearchScreen, sector: SectorScreen, fleet: FleetScreen, reports: ReportsScreen, profile: ProfileScreen,
+  command: CommandScreen, base: BaseScreen, realm: RealmScreen, projects: ProjectsScreen, factions: FactionsScreen, research: ResearchScreen, sector: SectorScreen, fleet: FleetScreen, reports: ReportsScreen, profile: ProfileScreen,
 };
 
 const gameNow = (c: Clock) => c.gameAnchor + (Date.now() - c.realAnchor) * c.speed;
@@ -132,6 +135,7 @@ function Frame() {
         </main>
       </div>
       <PlanetSheet />
+      {s.ending && !s.ending.seen && <SeasonReport onClose={() => {}} />}
       <SyncConflict />
       {g.toast && <div role="status" className={`toast ${g.toast.tone}`} onClick={() => g.setToast(null)}>{g.toast.text}</div>}
       <nav className="tabbar" aria-label="Main">

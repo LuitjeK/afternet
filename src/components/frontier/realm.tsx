@@ -9,6 +9,8 @@ import * as F from "@/game/frontier/engine";
 import { friendHolds, friendlySystems } from "@/game/frontier/factions";
 import { LANES, MAX_COLONIES, ROLES, SYSTEM_BONUS, SYSTEM_COUNT, roleDef, workCost, workSeconds, type ColonyWork, type RoleId } from "@/game/frontier/config";
 import { eventDef } from "@/game/frontier/events";
+import { siegeBlocked } from "@/game/frontier/finale";
+import { PROJECTS, phaseCost, projectBlocked, warOf } from "@/game/frontier/war";
 import { planText } from "@/game/frontier/plans";
 import { planetAt, sector } from "@/game/frontier/sector";
 import type { Stock } from "@/game/config";
@@ -251,6 +253,9 @@ export function Briefing() {
     if (f.phase === "landed") todo.push({ text: `Your fleet on ${f.coord} waits for orders`, view: "command" });
     if (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer) todo.push({ text: `Reinforcements are heading for ${f.coord}`, view: "command", urgent: true });
   }
+  if (s.ending) todo.push({ text: "The season is over: read the report", view: "command" });
+  else if (!siegeBlocked({ ...s, levels: g.levels }, g.now)) todo.push({ text: "The Bastion can be attacked", view: "command" });
+  if (!s.ending && PROJECTS.some((d) => !projectBlocked(s, d.id) && F.payable(s, phaseCost(warOf(s).projects.find((p) => p.id === d.id)?.done ?? 0)))) todo.push({ text: "You can pay for work on a grand project", view: "projects" });
   if (s.world?.event) todo.push({ text: eventDef(s.world.event.key).title, view: "command" });
   if (s.world?.plan) todo.push({ text: s.world.plan.known ? `${planText(s, s.world.plan)}: that is their plan` : "The Remnant is planning something", view: "command" });
   if (s.world?.unread) todo.push({ text: s.world.unread === 1 ? "A message for you" : `${s.world.unread} messages for you`, view: "factions" });

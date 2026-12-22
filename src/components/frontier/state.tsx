@@ -11,8 +11,8 @@ import { economyExtra } from "@/game/frontier/colonies";
 import { useDeviceSync } from "./sync";
 import { fclockFor, gameTime, persistFrontier, setSpeed as clockSpeed, type Clock, type FTransfer } from "@/game/storage";
 
-export type FView = "command" | "base" | "realm" | "factions" | "research" | "sector" | "fleet" | "reports" | "profile";
-export const FVIEWS: FView[] = ["command", "base", "realm", "factions", "research", "sector", "fleet", "reports", "profile"];
+export type FView = "command" | "base" | "realm" | "projects" | "factions" | "research" | "sector" | "fleet" | "reports" | "profile";
+export const FVIEWS: FView[] = ["command", "base", "realm", "projects", "factions", "research", "sector", "fleet", "reports", "profile"];
 
 /** Long enough away (game time) to deserve a report on return. */
 const AWAY_MS = 30 * 60_000;

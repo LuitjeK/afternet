@@ -116,9 +116,6 @@ export function persistFrontier(save: FSave, clock: Clock, real = Date.now()) {
   write(FCLOCK, { ...clock, lastReal: real });
   return write(FKEY, save);
 }
-export function wipeFrontier() {
-  try { localStorage.removeItem(FKEY); localStorage.removeItem(FCLOCK); } catch { /* ignore */ }
-}
 export async function importFrontierCode(input: string): Promise<FTransfer | null> {
   const p = (await decodeCode(input)) as { save?: unknown; gameNow?: unknown } | null;
   return p && isFSave(p.save) ? { save: p.save, gameNow: Number(p.gameNow) || p.save.stockAt } : null;

@@ -162,6 +162,16 @@ State in `save.world` (`world.ts`); runs from before it get it filled in by `adv
 
 Profile gives a link code of 16 characters; typing it on another device links it. A linked game is compared with the server on opening, on returning, every 30 s while visible and shortly after every action. The table and its functions are in `supabase/migrations`.
 
+## What it is all for (Plan 5, 2.2–2.4, 3.1 and 5.4)
+
+- **War stockpile** (`war.ts`): from day 6, ten stages of Metals and Data, each 1.3× dearer. +3% strength at The Bastion per stage. The sink for late Metals.
+- **Grand projects** (`war.ts`): Jump Gate, Sector Shield and Deep Listening Array. Each asks for a building, a breakthrough area and a level 3 colony with the right role, then three paid phases of 24 hours. Two a season. Lose the colony or change its role and it falls silent until that is put right.
+- **The siege** (`finale.ts`): in act four. Three rings, one after the other. Damage stays, 20% of a ring is repaired a day, and the next ring can be reached 36 hours after one breaks, so the finale takes most of the week. `readiness` is the only place that adds up strength: stockpile, ally, friends, kept promises and the Jump Gate.
+- **Endings**: `broken` (all rings), `peace` (50 scans, at most 3 plunders, 8 gentle landings, the Deep Array, 15k Data, 24 hours of talks), `held` (day 28, after one last raid on the base). No game over. After an ending there are no raids, plans or events, and you can keep looking around.
+- **Next season**: another arm of the sector with its own names (the arm is stored in the seed). `honours` carries over and nothing with power does. Starting over early keeps the season number and gives no honour.
+- New fields (`world`, `war`, `ending`, `honours`) are optional and filled in by `advance`, so running games go on.
+- Balance (bot, 18 seasons each): four visits a day breaks The Bastion on day 26 to 27 every time; two visits and small orders does so in 7 of 18. A bot that plays for peace gets it in about half of its seasons.
+
 ## Next
 
-Plan 5: a living sector, and a real ending.
+Later (Plan 5): the Ossari (4.4) and leader portraits (6.5).

@@ -7,6 +7,7 @@ import { coolTo, addLog, sendRaid, theName, type FSave } from "./engine";
 import { FACTIONS, factionAt, isAlly, shiftTrust, type FactionId } from "./factions";
 import { actAt } from "./season";
 import { planetAt, sector } from "./sector";
+import { projectOn } from "./war";
 
 const H = 3_600_000;
 export type PlanKind = "retake" | "strike" | "encircle";
@@ -69,7 +70,8 @@ export function makePlan(s: FSave, at: number) {
   if (!kind || !staging) { w.nextPlanAt = at + 24 * H; return; }
   w.plan = { kind, since: at, until: at + PLAN_H[actAt(s, at).id] * H, staging, coord, system, known: false };
   addLog(s, "season", "The Remnant is gathering ships for something. An activity scan of one of their worlds can tell you what.", at);
-  if (isAlly(s, "drift")) learnPlan(s, at, "Your allies in the Drift saw it");
+  if (projectOn(s, "deep_array")) learnPlan(s, at, "The Deep Listening Array heard everything");
+  else if (isAlly(s, "drift")) learnPlan(s, at, "Your allies in the Drift saw it");
   else if (activeColonies(s).some((c) => c.role === "listening" && near(systemOf(c.coord), systemOf(staging)))) learnPlan(s, at, "Your listening post picked it up");
 }
 

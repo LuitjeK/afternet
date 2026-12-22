@@ -56,7 +56,7 @@ export function ownsSystem(s: FSave, system: number) {
   return sector(s.seed).filter((p) => p.system === system && p.owner !== "home").every((p) => (s.colonies[p.coord] && !s.colonies[p.coord].occupier) || friendHolds(s, p.coord))
     && (system === 1 || activeColonies(s).some((c) => systemOf(c.coord) === system));
 }
-export const nameOfSystem = (s: FSave, system: number) => s.systemNames[system] ?? systemName(system);
+export const nameOfSystem = (s: FSave, system: number) => s.systemNames[system] ?? systemName(s.seed, system);
 
 /** What a colony of this role and level sends home per hour. */
 export function roleIncome(s: FSave, coord: string, role: RoleId, level: number) {
