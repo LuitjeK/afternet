@@ -20,9 +20,10 @@ import {
 } from "./colonies";
 import { PATHS, RANSACK_HEAT, TURN_DATA, TURN_H, TURN_SCAN_H, onPath, pathDef, type PathId, type PathState } from "./paths";
 import { ALLY_HELP, DRIFT_WARNING_H, factionAt, factionDef, factionTick, isAlly, meetFactions, react, type FactionId, type FactionsState } from "./factions";
+import { askTick, endAsk, fulfilledBy, keepPromise } from "./promises";
 import { HOME_COORD, jumpsTo, planetAt, sector, type Owner, type PlanetDef } from "./sector";
 
-export const F_SAVE_VERSION = 7;
+export const F_SAVE_VERSION = 8;
 const H = 3_600_000;
 const DAY = 24 * H;
 
@@ -166,7 +167,7 @@ function migrate(s: FSave) {
   s.path ??= null;
   s.orders ??= newOrders();
   s.factions ??= null;
-  if (s.factions) { s.factions.ally ??= null; s.factions.betrayed ??= []; }
+  if (s.factions) { s.factions.ally ??= null; s.factions.betrayed ??= []; s.factions.asks ??= {}; }
   s.ships = { ...noShips(), ...s.ships };
   for (const f of s.fleets) f.ships = { ...noShips(), ...f.ships };
   for (const c of Object.values(s.colonies)) c.guard = { ...noShips(), ...c.guard };
@@ -492,6 +493,11 @@ function shareScan(s: FSave, at: number) {
   log(s, "faction", `Your allies shared a scan of ${p.name} (${p.coord}).`, at);
 }
 
+/** Promises about a planet keep themselves once you did what you said. */
+function honour(s: FSave, what: "scan" | "win", coord: string, at: number) {
+  for (const id of fulfilledBy(s, what, coord)) { coolTo(s, at); log(s, "faction", keepPromise(s, id), at); }
+}
+
 function finishScan(s: FSave, j: ScanJob) {
   s.scans = s.scans.filter((x) => x.id !== j.id);
   const def = planetAt(s.seed, j.coord)!;
@@ -508,6 +514,7 @@ function finishScan(s: FSave, j: ScanJob) {
   if (j.kind === "defence" || deep) {
     s.stats.defenceScans++;
     intel.defence = { at, ...g };
+    honour(s, "scan", j.coord, at);
     text += ` ${g.drones} drones and ${g.turrets} turrets.`;
   }
   if (j.kind === "activity" || deep) {
@@ -598,7 +605,7 @@ function arrive(s: FSave, f: Fleet) {
   }
   const lostTxt = lost ? `You lost ${lost} ship${lost === 1 ? "" : "s"}.` : "No ships lost.";
   if (res.won && shipCount(f.ships) > 0) {
-    if (def.owner === "remnant") { coolTo(s, at); react(s, "win"); s.stats.wins++; s.stats.farthestWin = Math.max(s.stats.farthestWin, def.system); p.adapted = Math.min(5, p.adapted + (theirs(s, "second_crew") ? 2 : 1)); }
+    if (def.owner === "remnant") { coolTo(s, at); react(s, "win"); honour(s, "win", f.coord, at); s.stats.wins++; s.stats.farthestWin = Math.max(s.stats.farthestWin, def.system); p.adapted = Math.min(5, p.adapted + (theirs(s, "second_crew") ? 2 : 1)); }
     f.phase = "landed";
     f.landedAt = at;
     const boarded = mine(s, "boarding_crews") ? Math.floor((res.defender.lost.drone ?? 0) / 4) : 0;
@@ -658,6 +665,7 @@ function counterattack(s: FSave, f: Fleet) {
 function settleColony(s: FSave, coord: string, role: RoleId, at: number) {
   coolTo(s, at);
   react(s, "claim");
+  honour(s, "win", coord, at);
   s.colonies[coord] = { coord, role, level: 1, bulwark: 0, since: at, guard: noShips(), queue: [], occupier: null };
   s.stats.claimed = (s.stats.claimed ?? 0) + 1;
 }
@@ -805,6 +813,7 @@ export const F_OBJECTIVES: FObjective[] = [
   { id: "f-path", text: "Choose your commander path", reward: { metals: 300, minerals: 300 }, done: (s) => !!s.path },
   { id: "f-realm", text: "Hold 3 colonies at once", reward: { metals: 800, minerals: 500 }, done: (s) => activeColonies(s).length >= 3 },
   { id: "f-friend", text: "Win the trust of a faction (30 or more)", reward: { data: 200 }, done: (s) => !!s.factions && Object.values(s.factions.of).some((f) => f.trust >= 30) },
+  { id: "f-promise", text: "Keep a promise to a faction", reward: { metals: 400 }, done: (s) => !!s.factions && Object.values(s.factions.of).some((f) => (f.kept ?? 0) > 0) },
   { id: "f-ally", text: "Seal an alliance with a faction", reward: { data: 250 }, done: (s) => !!s.factions?.ally },
   { id: "f-system", text: "Own every planet in one system", reward: { data: 300 }, done: (s) => Object.keys(s.colonies).some((c) => ownsSystem(s, systemOf(c))) },
   { id: "f-guns", text: "Raise the Gun Platform to level 3", reward: { metals: 600 }, done: (s) => (s.levels.gun_platform ?? 0) >= 3 },
@@ -861,7 +870,11 @@ function nextEvent(s: FSave): Ev | null {
       log(s, "colony", `The people of ${planetAt(s.seed, c.coord)!.name} drove the Remnant out. The planet is yours again.`, at);
     } });
   }
-  if (s.factions) { const at = s.factions.nextTick; evs.push({ at, run: () => { coolTo(s, at); for (const text of factionTick(s)) log(s, "faction", text, at); shareScan(s, at); } }); }
+  if (s.factions) { const at = s.factions.nextTick; evs.push({ at, run: () => { coolTo(s, at); for (const text of factionTick(s)) log(s, "faction", text, at); shareScan(s, at); for (const text of askTick(s, at)) log(s, "faction", text, at); } }); }
+  for (const [id, a] of Object.entries(s.factions?.asks ?? {})) {
+    const at = a.due ?? a.until;
+    evs.push({ at, run: () => { coolTo(s, at); const text = endAsk(s, id as FactionId); if (text) log(s, "faction", text, at); } });
+  }
   if (s.path?.turning) evs.push({ at: s.path.turning.until, run: () => finishTurning(s) });
   for (const j of s.scans) evs.push({ at: j.finishesAt, run: () => finishScan(s, j) });
   for (const f of s.fleets) {
