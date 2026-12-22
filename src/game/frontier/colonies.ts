@@ -38,6 +38,8 @@ export const near = (a: number, b: number) => a === b || LANES.some(([x, y]) => 
 /** Systems that supply can reach: from home along lanes, through systems where you or friends hold a planet. */
 export function suppliedSystems(s: FSave): Set<number> {
   const held = new Set([...activeColonies(s).map((c) => systemOf(c.coord)), ...friendlySystems(s)]);
+  // A Remnant blockade closes one system for a while (plans.ts).
+  if (s.world?.blockade) held.delete(s.world.blockade.system);
   if (mine(s, "ghost_convoys")) return new Set([1, ...held]);
   const seen = new Set([1]);
   const todo = [1];

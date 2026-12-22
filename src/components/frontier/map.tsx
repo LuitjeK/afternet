@@ -9,6 +9,7 @@ import { SYSTEM_BONUS, roleDef } from "@/game/frontier/config";
 import * as F from "@/game/frontier/engine";
 import { FACTIONS, factionDef } from "@/game/frontier/factions";
 import { SYSTEMS, fleetAt, raidAt, raidFrom, raidTarget, route, viewLanes, viewSystems, type Holder, type SystemView } from "@/game/frontier/map";
+import { planTarget } from "@/game/frontier/plans";
 import { PlanetArt } from "../art";
 import { PageHead, Panel, duration, range, usePhone } from "../ui";
 import { Emblem, PEOPLE_COLOR, ShipShape, type People } from "./ships";
@@ -123,6 +124,18 @@ function SectorMap({ systems, picked, onPick }: { systems: SystemView[]; picked:
           </g>
         );
       })}
+      {[s.world?.plan?.known ? s.world.plan.staging : null, s.world?.blockade?.staging ?? null].filter((c): c is string => !!c).map((c, i) => {
+        const [x, y] = dotAt(m, systemOf(c), Number(c.split(":")[2])), to = m.at[i ? s.world!.blockade!.system : planTarget(s, s.world!.plan!)];
+        return (
+          <g key={c + i} className="plan">
+            <title>The Remnant gathers here</title>
+            <path d={`M${x} ${y}Q${(x + to[0]) / 2 + 22} ${(y + to[1]) / 2 - 26} ${to[0]} ${to[1]}`} className="threat" />
+            <circle cx={x} cy={y} r="9" fill="none" stroke={PEOPLE_COLOR.remnant} strokeWidth="2" className="pulse" />
+            <path d={`M${x - 7} ${y - 13}l7 -5l7 5`} fill="none" stroke="#ffb08a" strokeWidth="2" />
+          </g>
+        );
+      })}
+      {s.world?.quarrel && <Quarrel m={m} />}
       {s.fleets.filter((f) => f.phase !== "home").map((f) => {
         const n = systemOf(f.coord), p = fleetAt(f, now);
         const end = f.phase === "out" ? f.arrivesAt : f.phase === "back" ? f.returnsAt ?? now : now;
@@ -142,6 +155,22 @@ function SectorMap({ systems, picked, onPick }: { systems: SystemView[]; picked:
         </Mover>
       )}
     </svg>
+  );
+}
+
+/** Two factions fighting it out: sparks between their worlds. */
+function Quarrel({ m }: { m: Layout }) {
+  const { save: s } = useFrontier();
+  const [a, b] = s.world!.quarrel!.pair.map((id): Point => {
+    const c = s.factions!.of[id].planets.at(-1);
+    return c ? dotAt(m, systemOf(c), Number(c.split(":")[2])) : m.at[s.factions!.camp];
+  });
+  return (
+    <g className="plan">
+      <title>Two factions are fighting</title>
+      <path d={line([a, b])} stroke="#ffe9a8" strokeWidth="1.6" strokeDasharray="2 9" className="twinkle" />
+      {[0.35, 0.5, 0.65].map((t, i) => { const p = along([a, b], t); return <circle key={t} cx={p.x} cy={p.y} r="3.4" fill="#ffe9a8" className="spark" style={{ animationDelay: `${i * 0.5}s` }} />; })}
+    </g>
   );
 }
 

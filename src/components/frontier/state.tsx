@@ -108,7 +108,8 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
   const run = useCallback((fn: (s: F.FSave, now: number) => F.FSave, okText?: string) => {
     const t = gameTime(clockRef.current);
     try {
-      const next = fn(saveRef.current, t);
+      // Advance once more, so what you did is heard right away.
+      const next = F.advance(fn(saveRef.current, t), t);
       saveRef.current = next;
       setSave(next);
       setNow(t);

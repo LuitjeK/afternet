@@ -97,9 +97,9 @@ function Frame() {
   const g = useFrontier();
   const Screen = SCREENS[g.view];
   const s = g.save;
-  const decisions = s.fleets.filter((f) => f.phase === "landed" || (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer)).length + (s.lab.offer ? 1 : 0);
+  const decisions = s.fleets.filter((f) => f.phase === "landed" || (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer)).length + (s.lab.offer ? 1 : 0) + (s.world?.event ? 1 : 0);
   const specs = specsOpen({ specs: s.specs, levels: g.levels }).length;
-  const badge = (id: FView) => (id === "command" ? decisions + (s.incoming ? 1 : 0) : id === "reports" ? s.unread.length : id === "base" ? specs : 0);
+  const badge = (id: FView) => (id === "command" ? decisions + (s.incoming ? 1 : 0) : id === "reports" ? s.unread.length : id === "base" ? specs : id === "factions" ? s.world?.unread ?? 0 : 0);
   // A tab with two screens reopens the one you used last.
   const [last, setLast] = useState<Record<string, FView>>({});
   const tab = TABS.find((t) => t.views.includes(g.view));

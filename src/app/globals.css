@@ -217,7 +217,7 @@ input.field:focus, select.field:focus, textarea.field:focus { outline: none; bor
 }
 .choice b { font-size: 14px; font-weight: 600; color: var(--ink); }
 .choice:hover:not(:disabled) { border-color: var(--teal); background: #55c7b00d; }
-.choice:disabled { opacity: .45; cursor: not-allowed; }
+.choice:disabled { opacity: .65; cursor: not-allowed; }
 .event-card { border-color: #d6a75c55; }
 
 .moment {
@@ -533,3 +533,16 @@ details.fold[open] > summary::after { content: "▴"; }
   .traffic, .shot, .blast, .smoke { display: none; }
   .falls { opacity: 0; }
 }
+
+/* Events, plans and messages (Plan 5, 1.2 to 1.5) */
+.starmap .plan { pointer-events: none; }
+.threat { fill: none; stroke: #ff7a5c; stroke-width: 2; stroke-dasharray: 3 7; animation: dash 1.6s linear infinite; }
+.spark { transform-box: fill-box; transform-origin: center; animation: blast 1.5s ease-out infinite; }
+.letter { display: flex; gap: 12px; padding: 12px; border-left: 3px solid var(--from); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--from) 7%, transparent); }
+.letter + .letter { margin-top: 10px; }
+.letter p { margin: 4px 0 0; font-size: 14px; }
+.letter .grow { flex: 1; }
+.letter-h { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; font-size: 13px; }
+.letter-h .mono { margin-left: auto; font-size: 11px; }
+.letters { margin-bottom: 16px; }
+@media (prefers-reduced-motion: reduce) { .threat { animation: none; } .spark { display: none; } }

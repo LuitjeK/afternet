@@ -6,6 +6,7 @@ import { canPay, pay } from "../economy";
 import { GameError, addLog, advance, coolTo, fullIntel, theName, type FSave } from "./engine";
 import { ALLY_AT, FACTIONS, factionAt, factionDef, giftCost, isBetrayed, isCold, isFriendly, shiftTrust, type FactionId } from "./factions";
 import { keepPromise } from "./promises";
+import { learnPlan } from "./plans";
 import { ofRace } from "./races";
 import { planetAt } from "./sector";
 
@@ -90,6 +91,7 @@ export function buyIntel(save: FSave, coord: string, now: number): FSave {
   if (!canPay(s.stock, cost)) throw new GameError("Not enough Data.");
   s.stock = pay(s.stock, cost);
   s.intel[coord] = fullIntel(s, coord, now);
+  learnPlan(s, now, "The Drift told you");
   s.factions!.of.drift.dealAt = now + INTEL_EVERY_H * H;
   return s;
 }

@@ -140,6 +140,15 @@ Three peoples answer after your first win or claim. Everything is rule-based and
 - A planet opens as a panel over the current screen (`planet.tsx`), from below on a phone and at the side on a desktop. Setting `target` is all it takes to open it.
 - `Panel` takes a `fold` key: on a phone it can be closed and stays that way.
 
+## A world that moves (Plan 5, 1.2–1.5)
+
+State in `save.world` (`world.ts`); runs from before it get it filled in by `advance`, without a reset.
+
+- **Remnant plans** (`plans.ts`): from day 5, one goal at a time. They gather on one world (garrison ×1.6) for 72 h (60 h in act 3, 48 h in act 4), then act. *Retake* sends a raid of 1.7 times the usual size at one colony. *Encircle* takes one system off your supply lines for 48 h. *Strike* costs a faction a world. The plan is hidden until an activity scan of any Remnant planet, Drift intel, a listening post nearby or a Drift alliance shows it. A won landing where they gather cancels it: Heat −2, and +10 trust from a faction you saved.
+- **Factions among themselves**: every third event is a quarrel. Back one (they win; +9/−12 trust), mediate (Data, both at 0 trust or more) or stay out. After 36 h the loser gives up a world. Nobody ever loses their last one.
+- **Events** (`events.ts`): every 48 to 72 h, 24 h to answer. The last option is always free and safe, and happens if you don't answer. No event returns within a season. Amounts grow with the day of the season.
+- **Leaders** (`leaders.ts`): fixed texts, each tied to a number in the save passing a mark. Nothing is generated.
+
 ## What you see (Plan 5, 1.1 and 6.1–6.4)
 
 - **Map**: `map.ts` decides who holds what, which lanes are supply, front or Remnant, and how far each fleet is. `components/frontier/map.tsx` draws it: wide on a desktop, home at the bottom on a phone. Planets you never scanned stay open circles, and their system counts as Remnant space until you know better. The list is the second view.
