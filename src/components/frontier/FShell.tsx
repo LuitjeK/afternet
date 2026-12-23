@@ -11,6 +11,7 @@ import { RealmScreen } from "./realm";
 import { FrontierProvider, useFrontier, type FView } from "./state";
 import { SectorScreen, useWaiting } from "./mapscreen";
 import { Recap } from "./recap";
+import { Moments } from "./moments";
 import { PlanetSheet } from "./planet";
 import { Emblem, PEOPLE_COLOR } from "./ships";
 import { ProjectsScreen } from "./war";
@@ -123,6 +124,7 @@ function Frame() {
         </main>
       </div>
       <PlanetSheet />
+      <Moments key={s.createdAt} />
       {g.briefing && !(s.ending && !s.ending.seen) && <Recap key={g.briefing.at} />}
       {s.ending && !s.ending.seen && <SeasonReport onClose={() => {}} />}
       <SyncConflict />

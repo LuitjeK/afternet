@@ -209,6 +209,13 @@ After more than half an hour away you go card by card through it (`recap.ts`, `r
 - All fields are optional: saves from step 2 keep working, and get a first captain on their next event.
 - Balance: see `DECISIONS.md`. Plans you broke count at The Bastion (+1.5% each, 20% at most).
 
+## Finish (Plan 6, 5.2, 6.2, 6.3 and 7.2)
+
+- **Building in the drawing** (`base.tsx`, `BaseScreen`): tap a building to see and order its next level. An arrow marks what you can order this minute. The long list is gone; everything it said is on the card of the building.
+- **Big moments** (`moments.ts`, `moments.tsx`): a landing, a conquest, a loss and a new act fill the screen while you play. They follow from the reports, so nothing is stored in the save; which act you saw is remembered per device. After an absence the recap tells it instead. Calm mode and reduced motion keep them still.
+- **Battle film** (`film.ts`, `replay.tsx`): twenty seconds on a canvas, computed from the report. Everybody who fell in the report falls in the film. The round in which the balance moved most towards the winner is the turning point: it gets the most time and a line of text.
+- **Morning paper** (`news.ts`, `paper.tsx`): three reporters, each writing for their own people, take turns. Stories come from reports, finds, the front, and log lines that carry a `news` mark. One issue at a time, about the day before; only the last day you read is saved.
+
 ## Next
 
 Later (Plan 5): the Ossari (4.4) and leader portraits (6.5).

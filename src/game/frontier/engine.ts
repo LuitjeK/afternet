@@ -32,6 +32,7 @@ import { afterFight, captainHold, captainMods, captainOf, captainSpeed, checkCap
 import { arriveFind, findOptions, findUntil, settleFind, type Found } from "./finds";
 import { MASON_BLIND, favourite, generalMet, grudge, knowsWeakness, learnGeneral, meetGeneral, raidHaste, generalDef, planGeneral, raidLeader, shapeRaid, type GeneralId, type GeneralState } from "./generals";
 import { fitOf, formationAt, planLine, withTactic, type Formation, type TacticId } from "./tactics";
+import type { StoryKind } from "./news";
 import { DUG_FORCE, frontStep, pushBack, worldAt, worlds } from "./front";
 import { FORGE_SIZE, STAGING_FORCE, carryOutPlan, learnPlan, makePlans, wonAt } from "./plans";
 import { EMPTY_HOME, RAID_REST_H, homeLost, meetByOrder, meetRaid, raidHome, type HuntMode } from "./raids";
@@ -108,7 +109,7 @@ export interface Report {
   /** Who stood on both sides, to play the battle back. */
   sides?: { attacker: Force; defender: Force; you: "attacker" | "defender" };
 }
-export interface LogEntry { id: number; kind: "event" | "battle" | "raid" | "system" | "objective" | "colony" | "faction" | "season"; text: string; at: number }
+export interface LogEntry { id: number; kind: "event" | "battle" | "raid" | "system" | "objective" | "colony" | "faction" | "season"; text: string; at: number; /** what the paper makes of it */ news?: { kind: StoryKind; place: string } }
 export interface Stats { scans: number; defenceScans: number; shipsBuilt: number; wins: number; losses: number; plundered: number; raidsSurvived: number; raidsRepelled: number; farthestWin: number; shipsLost: number; claimed?: number; liberated?: number; joint?: number;
   /** What you did after landing, colonies you lost, Remnant plans you broke, and planets each faction lost. */
   landings?: Partial<Record<LandingOption, number>>; fallen?: number; foiled?: number; /** raids that never arrived because of you */ caught?: number; factionLost?: Partial<Record<FactionId, number>> }
@@ -168,6 +169,8 @@ export interface FSave {
   /** Signals you looked at, by system. */
   finds?: Record<number, Found>;
   captains?: Captain[];
+  /** The last day of which you read the paper (news.ts). */
+  newsRead?: number;
   generals?: Partial<Record<GeneralId, GeneralState>>;
   /** The main mission and how it began (missions.ts). */
   story?: Story;
@@ -180,7 +183,7 @@ export class GameError extends Error {}
 
 const uid = (s: FSave, p: string) => `${p}${s.nextId++}`;
 const clone = (s: FSave): FSave => structuredClone(s);
-const log = (s: FSave, kind: LogEntry["kind"], text: string, at: number) => { s.log.unshift({ id: s.nextId++, kind, text, at }); s.log = s.log.slice(0, 200); };
+const log = (s: FSave, kind: LogEntry["kind"], text: string, at: number, news?: LogEntry["news"]) => { s.log.unshift({ id: s.nextId++, kind, text, at, ...(news ? { news } : {}) }); s.log = s.log.slice(0, 200); };
 export const addLog = log;
 export const payable = (s: FSave, c: Cost) => canPay(s.stock, c);
 export const takeId = uid;

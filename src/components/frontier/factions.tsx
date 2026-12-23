@@ -15,6 +15,7 @@ import { Countdown, PageHead, Panel, RewardLine, fmt, when } from "../ui";
 import { Emblem } from "./ships";
 import { Price } from "./parts";
 import { GeneralsPanel } from "./command";
+import { Newspaper } from "./paper";
 import { useFrontier } from "./state";
 import { Messages } from "./world";
 
@@ -190,6 +191,7 @@ export function FactionsScreen() {
   return (
     <>
       <PageHead path="factions" title="Factions" sub="Three peoples live between you and the Remnant. They have their own plans, and they remember what you do." />
+      <Newspaper />
       <Messages />
       <GeneralsPanel />
       {!s.factions ? <Panel title="Silence"><p className="muted" style={{ margin: 0, fontSize: 13 }}>Nobody answers yet. Win a landing or claim a planet, and they will notice you.</p></Panel> : <>

@@ -8,6 +8,8 @@ import * as F from "@/game/frontier/engine";
 import { MAX_BREAKTHROUGHS } from "@/game/frontier/breakthroughs";
 import { recapOf } from "@/game/frontier/recap";
 import { duration, fmt, when } from "../ui";
+import { newsUnread } from "@/game/frontier/news";
+import { Newspaper } from "./paper";
 import { useItems } from "./mapscreen";
 import { ForceLine } from "./parts";
 import { useFrontier, type FView } from "./state";
@@ -31,7 +33,8 @@ export function Recap() {
   const items = useItems(), idle = useIdle(), close = () => g.setBriefing(null);
   // What happened doesn't change while you read; what waits for you does, as you decide.
   const [news] = useState(() => recapOf(s, b.at, b.until));
-  const [asked] = useState(() => items.filter((x) => x.card && x.key !== "message").map((x) => ({ key: x.key, title: x.text })));
+  const [asked] = useState(() => items.filter((x) => x.card && x.key !== "message" && x.key !== "news").map((x) => ({ key: x.key, title: x.text })));
+  const [paper] = useState(() => newsUnread(s, g.now));
   const rows = (list: F.LogEntry[]) => <div className="rows">{list.map((l) => <div key={l.id} className="row" style={{ alignItems: "flex-start" }}><span className="grow">{l.text}</span><span className="muted" style={{ fontSize: 12, whiteSpace: "nowrap" }}>{when(l.at, g.now)}</span></div>)}</div>;
   const cards: Card[] = [
     { key: "hello", title: `Welcome back, ${s.alias}`, body: <>
@@ -44,6 +47,7 @@ export function Recap() {
       <dl className="kv">{r.lost && F.shipCount(r.lost as Partial<F.Ships>) > 0 && <><dt>You lost</dt><dd><ForceLine force={r.lost} /></dd></>}{r.killed && Object.values(r.killed).some(Boolean) && <><dt>They lost</dt><dd><ForceLine force={r.killed} /></dd></>}<dt>When</dt><dd>{when(r.at, g.now)}</dd></dl>
     </> })),
     ...(news.world.length ? [{ key: "world", title: "What the Remnant did", body: rows(news.world) }] : []),
+    ...(paper ? [{ key: "news", title: "What they write about it", body: <Newspaper /> }] : []),
     ...asked.map((x): Card => ({ key: x.key, title: x.title, body: items.find((y) => y.key === x.key)?.card ?? <p className="teal">Done.</p> })),
     ...(idle.length ? [{ key: "idle", title: "Standing still", body: <div className="rows">{idle.map((x) => <button key={x.text} className="row planet-row" onClick={() => { g.setView(x.view); close(); }}><span className="grow" style={{ textAlign: "left" }}>{x.text}</span><span className="teal">Go</span></button>)}</div> }] : []),
   ];

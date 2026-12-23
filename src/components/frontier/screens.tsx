@@ -385,17 +385,54 @@ function Shipyard() {
   );
 }
 
+/** What you can do with one building: everything the long list used to say. */
+function BuildingCard({ id }: { id: string }) {
+  const g = useFrontier(), live = useLive(), o = orderFor(live, g.levels, id), { def, target } = o, lvl = g.levels[id] ?? 0, special = specOf(g.save, id);
+  const waiting = target - lvl - 1, maxed = target > maxLevel(def as never), full = g.queue("building").length >= F.queueLength(g.save);
+  const effect = def.produces ? `${productionAt(def as never, lvl)} → ${productionAt(def as never, target)} ${def.produces.resource}/h` : id === "gun_platform" ? `+${F.gunsPerLevel(g.save)} home turret${F.gunsPerLevel(g.save) === 1 ? "" : "s"}` : def.effect;
+  return (
+    <Panel title={def.name} meta={lvl ? `level ${lvl}` : "not built yet"} className="span2 building-card">
+      <p className="muted" style={{ margin: "0 0 10px", fontSize: 13.5 }}>{def.blurb}</p>
+      {effect && <div className="mono" style={{ fontSize: 13, marginBottom: 10 }}>{effect}</div>}
+      {special && <div className="spec-line"><b className="teal">{special.name}</b> {special.good} <span className="gold">{special.price}</span></div>}
+      {waiting > 0 && <div className="teal" style={{ fontSize: 13, marginBottom: 8 }}>{waiting} level{waiting === 1 ? "" : "s"} queued</div>}
+      {maxed ? <div className="muted" style={{ fontSize: 13 }}>This is as large as it gets.</div> : <>
+        <Needs needs={o.needs} />
+        <div className="act-row">
+          <span><Price cost={o.cost} /> <span className="muted mono" style={{ fontSize: 12 }}>{duration(baseSeconds(def, target) * 1000)}</span></span>
+          <button className="btn primary" disabled={!!missing(live, o.needs) || full || !g.canAfford(o.cost)} onClick={() => g.run((sv, t) => F.upgrade(sv, id, t), `${def.name} ordered.`)}>{full ? "Queue full" : lvl + waiting ? `Upgrade to ${target}` : "Build it"}</button>
+        </div>
+      </>}
+    </Panel>
+  );
+}
+const BUILDINGS = [...FRONTIER_BUILDINGS, ...ECON_BUILDINGS];
+function orderFor(s: F.FSave, levels: Record<string, number>, id: string) {
+  const def = BUILDINGS.find((b) => b.id === id)!, target = (levels[id] ?? 0) + s.queues.filter((q) => q.kind === "building" && q.target === id && (levels[id] ?? 0) < q.targetLevel).length + 1;
+  return { def, target, cost: F.buildCost(s, def, target), needs: buildingNeeds(s, id, target) };
+}
+
 export function BaseScreen() {
   const g = useFrontier();
   const s = g.save;
   const queue = g.queue("building");
   const home = F.homeForce(s);
   const live = useLive();
+  const ready = new Set(queue.length >= F.queueLength(s) ? [] : BUILDINGS.filter((b) => { const o = orderFor(live, g.levels, b.id); return o.target <= maxLevel(b as never) && !missing(live, o.needs) && g.canAfford(o.cost); }).map((b) => b.id));
+  // Opens on something you can do, the lowest building first.
+  const [picked, setPicked] = useState<string>(() => [...ready].sort((a, b) => (g.levels[a] ?? 0) - (g.levels[b] ?? 0))[0] ?? "metal_extractor");
   return (
     <>
-      <PageHead path={`base/${HOME_COORD}`} title={s.homeName} sub="The heart of your realm. The Remnant can rob it, but never take it." />
-      <BaseScene />
+      <PageHead path={`base/${HOME_COORD}`} title={s.homeName} sub="Tap a building to work on it. An arrow means you can upgrade it now." />
+      <BaseScene picked={picked} onPick={setPicked} ready={ready} />
       <div className="grid g3" style={{ marginBottom: 16 }}>
+        <BuildingCard key={picked} id={picked} />
+        <Panel title="Construction" meta={`${queue.length}/${F.queueLength(s)} orders`}>
+          {queue.length === 0 ? <div className="empty">Nothing is being built. Line up {F.queueLength(s)} orders. {buildLanes(s) > 1 ? "Two are built at the same time." : "They run one after the other."}</div> : <>
+            <QueueLines lanes={buildLanes(s)} jobs={queue.map((q) => ({ id: q.id, label: `${nameOfBuilding(q.target)} to ${q.targetLevel}`, start: q.startedAt, end: q.finishesAt }))} />
+            <button className="linkish muted" onClick={() => g.run((sv, t) => F.cancelBuilding(sv, t), "Last order cancelled and refunded.")}>Cancel last order</button>
+          </>}
+        </Panel>
         <SpecChoices />
         <Shipyard />
         <Panel fold="defence" title="Home defence" meta={`power ${F.power(home)}`}>
@@ -410,39 +447,6 @@ export function BaseScreen() {
       </div>
       <TradePost />
       <ExchangePanel />
-      <Panel title="Construction" meta={`${queue.length}/${F.queueLength(s)} orders`} className="build-queue">
-        {queue.length === 0 ? <div className="empty">Nothing is being built. Line up {F.queueLength(s)} orders. {buildLanes(s) > 1 ? "Two are built at the same time." : "They run one after the other."}</div> : <>
-          <QueueLines lanes={buildLanes(s)} jobs={queue.map((q) => ({ id: q.id, label: `${nameOfBuilding(q.target)} to ${q.targetLevel}`, start: q.startedAt, end: q.finishesAt }))} />
-          <button className="linkish muted" onClick={() => g.run((sv, t) => F.cancelBuilding(sv, t), "Last order cancelled and refunded.")}>Cancel last order</button>
-        </>}
-      </Panel>
-      <div className="grid g2">
-        {[...FRONTIER_BUILDINGS, ...ECON_BUILDINGS].map((def) => {
-          const lvl = g.levels[def.id] ?? 0;
-          const waiting = queue.filter((q) => q.target === def.id).length;
-          const target = lvl + waiting + 1;
-          const cost = F.buildCost(s, def, target);
-          const needs = buildingNeeds(live, def.id, target), blocked = !!missing(live, needs), special = specOf(s, def.id);
-          const maxed = target > maxLevel(def as never);
-          const effect = def.produces ? `${productionAt(def as never, lvl)} → ${productionAt(def as never, target)} ${def.produces.resource}/h` : def.id === "gun_platform" ? `+${F.gunsPerLevel(s)} home turret${F.gunsPerLevel(s) === 1 ? "" : "s"}` : def.effect;
-          return (
-            <Panel key={def.id} className="building" title={def.name} meta={`level ${lvl}`}>
-              <p className="muted blurb">{def.blurb}</p>
-              {effect && <div className="mono" style={{ fontSize: 12, marginBottom: 8 }}>{effect}</div>}
-              {special && <div className="spec-line"><b className="teal">{special.name}</b> {special.good} <span className="gold">{special.price}</span></div>}
-              {waiting > 0 && <div className="teal" style={{ fontSize: 13, marginBottom: 6 }}>{waiting} level{waiting === 1 ? "" : "s"} queued</div>}
-              {maxed ? <div className="muted mono" style={{ fontSize: 12 }}>maximum level</div> : (
-                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <Price cost={cost} />
-                  <span className="muted mono" style={{ fontSize: 12 }}>{duration(baseSeconds(def, target) * 1000)}</span>
-                  <button className="btn sm primary" style={{ marginLeft: "auto" }} disabled={blocked || queue.length >= F.queueLength(s) || !g.canAfford(cost)} onClick={() => g.run((sv, t) => F.upgrade(sv, def.id, t), `${def.name} ordered.`)}>{queue.length >= F.queueLength(s) ? "Queue full" : `To ${target}`}</button>
-                  <Needs needs={needs} />
-                </div>
-              )}
-            </Panel>
-          );
-        })}
-      </div>
     </>
   );
 }

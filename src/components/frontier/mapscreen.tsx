@@ -21,6 +21,8 @@ import { FIND_TITLE, HINT, findIn, signals } from "@/game/frontier/finds";
 import { duration, usePhone } from "../ui";
 import { OfferCard } from "./lab";
 import { Key, PlanetRows, SectorMap, layoutFor } from "./map";
+import { Newspaper } from "./paper";
+import { newsUnread } from "@/game/frontier/news";
 import { MissionCard, StorySoFar } from "./mission";
 import { PathCard } from "./path";
 import { Sheet } from "./planet";
@@ -49,6 +51,7 @@ export function useItems(): Item[] {
   const plans = s.world?.plans ?? [], block = s.world?.blockade;
   if (plans.length || block) out.push({ key: "plan", text: [block && `${nameOfSystem(s, block.system)} is cut off`, plans.length > 0 && `${plans.length} ${plans.length === 1 ? "threat" : "threats"}, the first in ${duration(Math.min(...plans.map((p) => p.until)) - now)}`].filter(Boolean).join(". "), tone: "danger", card: <PlanCard /> });
   if (s.world?.unread) out.push({ key: "message", text: s.world.unread === 1 ? "A message for you" : `${s.world.unread} messages for you`, tone: "calm", card: s.world.unread === 1 ? <NewMessage /> : undefined, go: s.world.unread > 1 ? () => g.setView("factions") : undefined });
+  if (newsUnread(s, now)) out.push({ key: "news", text: "The morning paper", tone: "calm", card: <Newspaper fold /> });
   return out;
 }
 /** For the badge on the menu. */

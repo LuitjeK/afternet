@@ -152,14 +152,14 @@ export function carryOutPlan(s: FSave, p: Plan, at: number) {
   if (p.kind === "retake") sendRaid(s, at, { target: p.coord, size: RETAKE_SIZE, heat: Math.max(4, s.heat), from: p.staging });
   else if (p.kind === "encircle") {
     w.blockade = { system: p.system!, until: at + BLOCKADE_H * H, staging: p.staging };
-    addLog(s, "season", `Remnant ships block every lane to ${nameOfSystem(s, p.system!)}. Your colonies there send nothing home for ${BLOCKADE_H} h, or until you beat them at ${planetName(s, p.staging)} (${p.staging}).`, at);
+    addLog(s, "season", `Remnant ships block every lane to ${nameOfSystem(s, p.system!)}. Your colonies there send nothing home for ${BLOCKADE_H} h, or until you beat them at ${planetName(s, p.staging)} (${p.staging}).`, at, { kind: "blockade", place: nameOfSystem(s, p.system!) });
   } else if (p.kind === "push") {
     const got = freeWorlds(s).filter((x) => p.worlds!.includes(x.coord));
     addLog(s, "season", `The front leapt forward: the Remnant settled ${got.map((x) => placeName(s, x.coord)).join(" and ")}.`, at);
     for (const x of got) settle(s, x.coord, at);
   } else if (p.kind === "forge") {
     w.forges.push(p.staging);
-    addLog(s, "season", `The war foundry on ${planetName(s, p.staging)} (${p.staging}) is running. Every raid is ${Math.round(FORGE_SIZE * 100)}% larger until you win there.`, at);
+    addLog(s, "season", `The war foundry on ${planetName(s, p.staging)} (${p.staging}) is running. Every raid is ${Math.round(FORGE_SIZE * 100)}% larger until you win there.`, at, { kind: "forge", place: planetName(s, p.staging) });
   } else loseTo(s, factionAt(s, p.coord!)!, p.coord!, at);
 }
 
@@ -168,7 +168,7 @@ function loseTo(s: FSave, id: FactionId, coord: string, at: number) {
   if (f.planets.length < 2) { addLog(s, "season", `The Remnant attacked the last world of ${theName(id)}. It held, barely.`, at); return; }
   f.planets = f.planets.filter((c) => c !== coord);
   s.stats.factionLost = { ...s.stats.factionLost, [id]: (s.stats.factionLost?.[id] ?? 0) + 1 };
-  addLog(s, "season", `The Remnant took ${planetName(s, coord)} from ${theName(id)}. Nobody came to help.`, at);
+  addLog(s, "season", `The Remnant took ${planetName(s, coord)} from ${theName(id)}. Nobody came to help.`, at, { kind: "neighbour", place: planetName(s, coord) });
 }
 
 /** You won on this planet. If they were gathering here, that was their plan. */
@@ -192,5 +192,5 @@ export function wonAt(s: FSave, coord: string, at: number) {
   s.stats.foiled = (s.stats.foiled ?? 0) + 1;
   const saved = p.kind === "strike" ? factionAt(s, p.coord!) : null;
   if (saved) shiftTrust(s, saved, FOILED_TRUST);
-  addLog(s, "season", `You broke up the Remnant fleet at ${planetName(s, coord)}. They wanted to ${planText(s, p).replace(/^\w/, (c) => c.toLowerCase())}. That is off now. Heat −${FOILED_HEAT}.${saved ? ` ${theName(saved).replace(/^t/, "T")} will not forget it. Trust +${FOILED_TRUST}.` : ""}`, at);
+  addLog(s, "season", `You broke up the Remnant fleet at ${planetName(s, coord)}. They wanted to ${planText(s, p).replace(/^\w/, (c) => c.toLowerCase())}. That is off now. Heat −${FOILED_HEAT}.${saved ? ` ${theName(saved).replace(/^t/, "T")} will not forget it. Trust +${FOILED_TRUST}.` : ""}`, at, { kind: "foiled", place: planetName(s, coord) });
 }
