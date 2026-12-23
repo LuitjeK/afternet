@@ -4,7 +4,7 @@
 // - a device with something new sends it, but only on top of the version it knew;
 // - if both did something new, you choose. Without a connection the game simply goes on.
 
-import { importFrontierCode, type FTransfer } from "./storage";
+import { importFrontierCode, isOldGame, type FTransfer } from "./storage";
 
 const URL = "https://ydomqhzjrmgsgyxjltdu.supabase.co/rest/v1/rpc/";
 /** Public by design: it only opens the three functions in supabase/migrations, which all ask for the link code. */
@@ -52,14 +52,16 @@ export type Outcome =
   | { kind: "take"; rev: number; game: FTransfer }
   | { kind: "conflict"; rev: number; game: FTransfer }
   /** Written by a newer version of the game: reload first. */
-  | { kind: "newer" };
+  | { kind: "newer" }
+  /** A season from an earlier version, which has ended: yours may replace it. */
+  | { kind: "old"; rev: number };
 
 /** Compare with the server once. `body` is only called when there is something to send. Throws without a connection. */
 export async function syncOnce(api: Api, link: Link, body: () => Promise<string>, known = link.rev): Promise<Outcome> {
   const there = await api.pull(link.code, known);
   if (there && there.rev !== known && there.body) {
     const game = await importFrontierCode(there.body);
-    if (!game) return { kind: "newer" };
+    if (!game) return (await isOldGame(there.body)) ? { kind: "old", rev: there.rev } : { kind: "newer" };
     // Time went on at 1× since it was sent.
     game.gameNow += there.age * 1000;
     return { kind: link.dirty ? "conflict" : "take", rev: there.rev, game };

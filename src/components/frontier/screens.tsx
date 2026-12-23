@@ -6,13 +6,16 @@ import { Fragment, useEffect, useState } from "react";
 import { maxLevel, productionAt } from "@/game/config";
 import * as F from "@/game/frontier/engine";
 import { ECON_BUILDINGS, FRONTIER_BUILDINGS, MAX_HEAT, MAX_SHIP_BATCH, SCANS, COMMON_SHIPS, SHIP_IDS, UNITS, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
-import { HOME_COORD, planetAt, systemName } from "@/game/frontier/sector";
+import * as R from "@/game/frontier/raids";
+import { nameOfSystem, systemOf } from "@/game/frontier/colonies";
+import { sightAt } from "@/game/frontier/fog";
+import { HOME_COORD, coordOf, planetAt, systemName } from "@/game/frontier/sector";
 import { exportCode, importFrontierCode, badCodeMessage, readClipboard } from "@/game/storage";
 import { PlanetArt } from "../art";
 import { Countdown, PageHead, Panel, Progress, RewardLine, duration, fmt, when } from "../ui";
 import { useFrontier } from "./state";
 import { ExchangePanel, OfferCard } from "./lab";
-import { forecastRaid } from "@/game/frontier/forecast";
+import { forecastMeet, forecastRaid } from "@/game/frontier/forecast";
 import { allShips, partnerName } from "@/game/frontier/joint";
 import { Promises, TradePost } from "./factions";
 import { CallToArms, PathCard } from "./path";
@@ -76,8 +79,41 @@ export function Incoming() {
         {r.target ? "If they break through, they occupy the planet until you free it. Send ships to stand guard, or raise its Bulwark in time." : <>Surviving raiders take up to {Math.round(F.raidShare(g.save) * 100)}% of each stockpile. Buildings are never harmed. {away.length > 0 ? `${away.length} fleet${away.length === 1 ? " is" : "s are"} away: recall them on the Fleet screen to help defend.` : "Build escorts, Gun Platforms or a Shield Generator before they arrive."}</>}
       </p>
       <CallToArms />
-      {r.target && <button className="btn primary" style={{ marginTop: 10 }} onClick={() => g.setTarget(r.target!)}>Send guards to {place}</button>}
+      <Meet r={r} />
+      {r.target && <button className="btn" style={{ marginTop: 10 }} onClick={() => g.setTarget(r.target!)}>Send guards to {place}</button>}
     </Panel>
+  );
+}
+
+/** Catch a raid on its way, hold it up, or go for the world it left. */
+function Meet({ r }: { r: F.Raid }) {
+  const g = useFrontier(), s = { ...g.save, stock: g.stock, levels: g.levels };
+  const spots = R.meetPoints(s, r, g.now), waiting = s.fleets.find((f) => f.hunt?.raid === r.id && f.phase === "out");
+  const [spot, setSpot] = useState<number | null>(null);
+  const [send, setSend] = useState<Record<ShipId, number>>(F.fleetSet({}));
+  const at = spots.find((p) => p.system === spot) ?? spots[0], name = (n: number) => (sightAt(s, coordOf(n, 1)) === "open" ? nameOfSystem(s, n) : `system ${n}`);
+  const home = r.home && sightAt(s, r.home) !== "dark" ? r.home : null;
+  const odds = at ? forecastMeet(s, send, r) : null;
+  const plan = (mode: R.HuntMode) => R.meetPlan(s, r, at.system, send, mode, g.now), go = (mode: R.HuntMode) => g.run((sv, t) => R.intercept(sv, at.system, send, mode, t), "Your ships are on their way to the ambush.");
+  return (
+    <div className="meet">
+      <h3 className="sub-h">Meet them on the way</h3>
+      {waiting && <p className="teal" style={{ fontSize: 13, margin: "0 0 8px" }}>{F.shipCount(waiting.ships)} ships lie in wait near {name(systemOf(waiting.coord))}. They meet in <Countdown endsAt={waiting.arrivesAt} now={g.now} />.</p>}
+      {at ? <>
+        <div className="seg" role="group" aria-label="Where" style={{ marginBottom: 10 }}>{spots.map((p) => <button key={p.system} aria-pressed={p === at} onClick={() => setSpot(p.system)}>{name(p.system)} <span className="mono" style={{ opacity: 0.75, fontSize: 12 }}>{duration(p.at - g.now)}</span></button>)}</div>
+        <ShipPicker value={send} onChange={(v) => setSend({ ...v, lander: 0 })} max={s.ships} armed />
+        {F.shipCount(send) > 0 && <>
+          {odds && <div style={{ marginTop: 12 }}><ForecastLine f={odds} goal="to destroy them there" /></div>}
+          {plan("catch").why ? <p className="gold" style={{ fontSize: 13, margin: "8px 0 0" }}>{plan("catch").why}</p> : <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>Fuel {plan("catch").fuel.minerals} Minerals{plan("catch").burn ? ", on full burn to be there in time" : ""}. You fire first, but there are no turrets out there. What gets through flies on.</p>}
+          <div className="choices" style={{ marginTop: 10 }}>
+            <button className="btn primary" disabled={!!plan("catch").why} onClick={() => go("catch")}>Catch them</button>
+            <button className="btn" disabled={!!plan("delay").why} title={plan("delay").why ?? undefined} onClick={() => go("delay")}>Hold them up {R.DELAY_H} h</button>
+          </div>
+          <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>{plan("delay").why && !plan("catch").why ? plan("delay").why : `Holding them up costs a quarter of the ships you send, and a tenth of theirs.`}</p>
+        </>}
+      </> : <p className="muted" style={{ fontSize: 13, margin: 0 }}>They already passed the last place where you could meet them.</p>}
+      {home && <p style={{ fontSize: 13, margin: "12px 0 0" }}>They left {sightAt(s, home) === "open" ? planetAt(s.seed, home)!.name : "a signal"} ({home}) nearly empty. Win there before they arrive and the raid falls apart. <button className="linkish teal" onClick={() => g.setTarget(home)}>Look at it</button></p>}
+    </div>
   );
 }
 
@@ -167,6 +203,7 @@ function StandingOrders() {
           </select>
         </label>
         <label className="check"><input type="checkbox" checked={o.defend} onChange={(e) => set({ defend: e.target.checked })} /><span>Send half my warships at home to a colony that will be raided<span className="muted"> They fly home after the fight. Your base has fewer defenders meanwhile.</span></span></label>
+        <label className="check"><input type="checkbox" checked={o.meet} onChange={(e) => set({ meet: e.target.checked })} /><span>Send half my warships at home to catch a raid on its way<span className="muted"> Only if they will probably win. Your base has fewer defenders meanwhile.</span></span></label>
         {g.save.path?.id === "warden" && <label className="check"><input type="checkbox" checked={o.arms} onChange={(e) => set({ arms: e.target.checked })} /><span>Use Call to Arms as soon as a raid is seen</span></label>}
       </div>
       <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Strong means more than a third of the fleet&apos;s power. You give each fleet its landing order at launch, on the Map screen.</p>
@@ -183,7 +220,7 @@ function FleetRows() {
       {fleets.map((f) => {
         const end = f.phase === "holding" ? f.claim!.until : f.phase === "out" ? f.arrivesAt : f.phase === "back" ? f.returnsAt! : (f.landedAt ?? f.arrivesAt) + 12 * H;
         const start = f.phase === "out" ? f.launchedAt : f.phase === "back" ? f.backAt ?? f.arrivesAt : f.landedAt ?? f.arrivesAt;
-        const label = f.phase === "out" ? `To ${f.coord}` : f.phase === "back" ? `Back from ${f.coord}` : f.phase === "holding" ? `Holding ${f.coord} for your outpost` : `On ${f.coord}, waiting for orders`;
+        const label = f.hunt && f.phase === "out" ? `Lying in wait near ${nameOfSystem(g.save, systemOf(f.coord))}` : f.phase === "out" ? `To ${f.coord}` : f.phase === "back" ? `Back from ${f.hunt ? nameOfSystem(g.save, systemOf(f.coord)) : f.coord}` : f.phase === "holding" ? `Holding ${f.coord} for your outpost` : `On ${f.coord}, waiting for orders`;
         return (
           <div className="row" key={f.id} style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>

@@ -6,7 +6,7 @@
 import { useState } from "react";
 import * as F from "@/game/frontier/engine";
 import type { ShipId } from "@/game/frontier/config";
-import { BASTION, RINGS, RING_PAUSE_H, assault, bonusOf, openTalks, peaceCost, peaceNeeds, readiness, ringNow, siegeBlocked, siegeOpen } from "@/game/frontier/finale";
+import { BASTION, RINGS, RING_PAUSE_H, assault, bonusOf, openTalks, peaceCost, peaceNeeds, readiness, ringNow, siegeBlocked, siegeOpen, theirStrength } from "@/game/frontier/finale";
 import { forecastSiege } from "@/game/frontier/forecast";
 import { actStart, seasonEnd } from "@/game/frontier/season";
 import { planetAt } from "@/game/frontier/sector";
@@ -86,6 +86,7 @@ function Strength() {
     <dl className="kv strength">
       {readiness(s).map((r) => <div key={r.label}><dt>{r.label} <span className="muted">{r.from}</span></dt><dd className={r.share ? "teal" : "muted"}>+{pct(r.share)}</dd></div>)}
       <div><dt><b>Together</b></dt><dd className="teal">+{pct(bonusOf(s))}</dd></div>
+      <div><dt><b>The Bastion</b> <span className="muted">{theirStrength(s).from}</span></dt><dd className={theirStrength(s).share ? "gold" : "muted"}>+{pct(theirStrength(s).share)}</dd></div>
     </dl>
   );
 }

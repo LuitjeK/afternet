@@ -11,7 +11,8 @@ import { FACTIONS, factionAt, isBetrayed, shiftTrust, trustOf, type FactionId } 
 import { learnPlan } from "./plans";
 import { dayOf } from "./season";
 import { HUNT_H } from "./missions";
-import { planetAt, sector } from "./sector";
+import { worlds } from "./front";
+import { planetAt } from "./sector";
 import { theOther } from "./world";
 
 const H = 3_600_000;
@@ -49,7 +50,7 @@ const EVENTS: EventDef[] = [
     ]; } },
   { key: "defector", title: "A Remnant officer wants to talk", text: () => "One small ship, no weapons. The officer on board says they are tired of guarding things nobody uses.", when: met,
     options: (s, e) => { const d = scaled(s, 60, e.at); return [
-      { label: "Hear them out", text: "They tell you what the Remnant is planning, and the lab learns from the rest.", cost: { metals: scaled(s, 200, e.at) }, run: (x, at) => { gain(x, { data: d }); if (x.world?.plan && !x.world.plan.known) learnPlan(x, at, "The officer told you"); return `The officer talked all night. +${d} Data.`; } },
+      { label: "Hear them out", text: "They tell you what the Remnant is planning, and the lab learns from the rest.", cost: { metals: scaled(s, 200, e.at) }, run: (x, at) => { gain(x, { data: d }); learnPlan(x, at, "The officer told you"); return `The officer talked all night. +${d} Data.`; } },
       { label: "Hand them back", text: "The Remnant calms down: Heat −3. The Clans despise it: −8 trust.", run: (x, at) => { coolTo(x, at); x.heat = Math.max(0, x.heat - 3); trust(x, "clans", -8); return "You handed the officer over. The Remnant sent no thanks, but some patrols left."; } },
       { label: "Send them away", text: "No risk, no gain.", run: nothing("The small ship turned around.") },
     ]; } },
@@ -148,7 +149,7 @@ export function endQuarrel(s: FSave, at: number) {
 // ---------- the damaged scout (Plan 6, 2.2) ----------
 
 /** Where the scout flies home to: the closest Remnant world. */
-const scoutHome = (s: FSave) => sector(s.seed).find((p) => p.system > 1 && p.owner === "remnant" && !s.colonies[p.coord] && !factionAt(s, p.coord))?.coord;
+const scoutHome = (s: FSave) => worlds(s).find((p) => p.system > 1 && p.owner === "remnant" && !s.colonies[p.coord] && !factionAt(s, p.coord))?.coord;
 const SCOUT: EventDef = {
   key: "scout", title: "A damaged scout",
   text: (s) => `It came out of the fog with one engine burning, and it is drifting towards ${s.homeName}. No markings you know. Its eye keeps turning to your lights. In a day it will have repaired itself.`,

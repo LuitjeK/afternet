@@ -7,7 +7,7 @@ import { activeColonies, suppliedSystems, systemOf } from "./colonies";
 import { knownOwner, power, type FSave } from "./engine";
 import { factionAt } from "./factions";
 import { sightOf } from "./fog";
-import { sector } from "./sector";
+import { worlds } from "./front";
 
 const MIN = 60_000;
 export type ScoutEnd = "shot" | "followed" | "hid" | "none";
@@ -43,18 +43,18 @@ export interface Mission {
 
 const landed = (s: FSave, k: "archives") => s.stats.landings?.[k] ?? 0;
 const free = (s: FSave, c: string) => !s.colonies[c] && !factionAt(s, c);
-const firstWild = (s: FSave) => sector(s.seed).find((p) => p.system === 1 && p.owner === "wild" && free(s, p.coord))?.coord;
+const firstWild = (s: FSave) => worlds(s).find((p) => p.system === 1 && p.owner === "wild" && free(s, p.coord))?.coord;
 /** A planet you can scan in a system you haven't opened. */
-const unknownNext = (s: FSave) => { const see = sightOf(s); return sector(s.seed).find((p) => see[p.system - 1] === "near" && free(s, p.coord))?.coord; };
+const unknownNext = (s: FSave) => { const see = sightOf(s); return worlds(s).find((p) => see[p.system - 1] === "near" && free(s, p.coord))?.coord; };
 /** The weakest Remnant world you know, or else one you could look at. */
 function weakest(s: FSave) {
   const see = sightOf(s);
-  const known = sector(s.seed).filter((p) => p.system > 1 && see[p.system - 1] === "open" && free(s, p.coord) && knownOwner(s, p.coord) === "remnant");
+  const known = worlds(s).filter((p) => p.system > 1 && see[p.system - 1] === "open" && free(s, p.coord) && knownOwner(s, p.coord) === "remnant");
   return [...known].sort((a, b) => power({ drone: a.drones, turret: a.turrets }) - power({ drone: b.drones, turret: b.turrets }))[0]?.coord
-    ?? sector(s.seed).find((p) => p.system > 1 && see[p.system - 1] !== "dark" && free(s, p.coord) && !s.intel[p.coord])?.coord;
+    ?? worlds(s).find((p) => p.system > 1 && see[p.system - 1] !== "dark" && free(s, p.coord) && !s.intel[p.coord])?.coord;
 }
 const to = (coord: string | undefined, view: "sector" | "base" = "sector"): Go => (coord ? { target: coord } : { view });
-const bastion = (s: FSave) => { const n = sector(s.seed).find((p) => p.system === 9)!; return sightOf(s)[8] === "dark" ? undefined : n.coord; };
+const bastion = (s: FSave) => { const n = worlds(s).find((p) => p.system === 9)!; return sightOf(s)[8] === "dark" ? undefined : n.coord; };
 
 export const MISSIONS: Mission[] = [
   { id: "scout", chapter: "Arrival", title: "A light where none should be",
@@ -138,11 +138,6 @@ export const missionDef = (id: string) => MISSIONS.find((m) => m.id === id)!;
 
 export const newStory = (at: number): Story => ({ done: [], scoutAt: at + SCOUT_MIN * MIN });
 const closed = (s: FSave, id: string) => !!s.story?.done.some((d) => d.id === id);
-/** A season that began before there was a story joins where it stands: what is done is done, without a reward. */
-export function joinStory(s: FSave, at: number) {
-  s.story = { done: [], scout: "none" };
-  for (const m of MISSIONS) if (m.steps.every((x) => x.done(s))) s.story.done.push({ id: m.id, at }); else break;
-}
 
 /** The chapter you are in, or null when the story is told. The last act waits for nobody. */
 export function missionNow(s: FSave): Mission | null {

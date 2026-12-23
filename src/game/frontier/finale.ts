@@ -54,7 +54,15 @@ export function readiness(s: FSave): { label: string; share: number; from: strin
 }
 export const bonusOf = (s: FSave) => readiness(s).reduce((a, x) => a + x.share, 0);
 
-const full = (s: FSave, ring: number) => { const k = projectOn(s, "deep_array") ? 0.85 : 1, r = RINGS[ring]; return { drones: Math.round(r.drones * k), turrets: Math.round(r.turrets * k) }; };
+/** What you let happen comes back here (Plan 6): every foundry, settled world and trench makes The Bastion stronger. */
+export function theirStrength(s: FSave): { share: number; from: string } {
+  const w = s.world!, forges = w.forges.length, settled = Object.keys(w.front.taken).length, dug = Object.values(w.front.dug).reduce((a, b) => a + b, 0);
+  const list = [forges && `${forges} war ${forges === 1 ? "foundry" : "foundries"}`, settled && `${settled} settled ${settled === 1 ? "world" : "worlds"}`, dug && `${dug} trench ${dug === 1 ? "line" : "lines"}`].filter(Boolean);
+  return { share: Math.min(MAX_THEIRS, forges * 0.12 + settled * 0.04 + dug * 0.03), from: list.length ? list.join(", ") : "You left them nothing" };
+}
+export const MAX_THEIRS = 0.6;
+
+const full = (s: FSave, ring: number) => { const k = (projectOn(s, "deep_array") ? 0.85 : 1) * (1 + theirStrength(s).share), r = RINGS[ring]; return { drones: Math.round(r.drones * k), turrets: Math.round(r.turrets * k) }; };
 /** What stands in the current ring right now. */
 export function ringNow(s: FSave, at: number): { drones: number; turrets: number } | null {
   const { siege } = warOf(s);
@@ -151,7 +159,7 @@ export function endSeason(s: FSave, kind: EndingKind, at: number) {
   coolTo(s, at);
   s.ending = { kind, at };
   s.war!.talks = undefined;
-  if (s.world) { s.world.plan = null; s.world.event = null; s.world.blockade = null; s.world.quarrel = null; }
+  if (s.world) { s.world.plans = []; s.world.event = null; s.world.blockade = null; s.world.quarrel = null; }
   s.honours = [...(s.honours ?? []), honourOf(s)].slice(-20);
   addLog(s, "season", `${ENDINGS[kind].name}. The season is over.`, at);
 }

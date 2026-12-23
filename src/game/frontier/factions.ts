@@ -8,7 +8,8 @@ import { LANES, SYSTEM_COUNT } from "./config";
 import type { FSave } from "./engine";
 import type { Ask } from "./promises";
 import { FIRST_TRUST, raceDef } from "./races";
-import { planetAt, sector, systemName } from "./sector";
+import { worlds } from "./front";
+import { planetAt, systemName } from "./sector";
 
 export type FactionId = "combine" | "clans" | "drift";
 export interface FactionDef { id: FactionId; name: string; who: string; goal: string; likes: string; dislikes: string; gift: Stock; giftBase: number; friendly: string; ally: string }
@@ -86,7 +87,7 @@ export const friendHolds = (s: FSave, coord: string) => { const f = factionAt(s,
 const free = (s: FSave, coord: string) =>
   !s.colonies[coord] && !factionAt(s, coord) && !Object.values(s.factions?.asks ?? {}).some((a) => "coord" in a && a.coord === coord) && s.path?.turning?.coord !== coord && !s.fleets.some((f) => f.coord === coord && f.phase !== "back" && f.phase !== "home");
 /** Open planets they may settle or take. Never in your home system or The Bastion. */
-export const openPlanets = (s: FSave, owner: "wild" | "remnant") => sector(s.seed).filter((p) => p.owner === owner && p.system > 1 && p.system < SYSTEM_COUNT && free(s, p.coord));
+export const openPlanets = (s: FSave, owner: "wild" | "remnant") => worlds(s).filter((p) => p.owner === owner && p.system > 1 && p.system < SYSTEM_COUNT && free(s, p.coord));
 const pick = <T,>(list: T[], r: number) => list[Math.floor(r * list.length)] as T | undefined;
 
 /** First contact: they get a home that nobody uses, so it never takes anything from you. */

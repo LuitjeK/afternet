@@ -7,6 +7,7 @@ import * as F from "@/game/frontier/engine";
 import { PATHS, TURN_H, pathDef, type PathId } from "@/game/frontier/paths";
 import { UNITS, type RoleId } from "@/game/frontier/config";
 import { planetAt } from "@/game/frontier/sector";
+import { worldAt } from "@/game/frontier/front";
 import { Countdown, Panel, Progress } from "../ui";
 import { RolePicker } from "./realm";
 import { Price } from "./parts";
@@ -71,7 +72,7 @@ export function TurnWorld({ coord }: { coord: string }) {
   // Only offered once a scan told you who lives there, so it gives nothing away.
   const held = s.colonies[coord];
   if (s.path?.id !== "shade") return null;
-  if (held ? !held.occupier : planetAt(s.seed, coord)?.owner !== "remnant" || !(s.intel[coord]?.surface || s.intel[coord]?.activity)) return null;
+  if (held ? !held.occupier : worldAt(s, coord)?.owner !== "remnant" || !(s.intel[coord]?.surface || s.intel[coord]?.activity)) return null;
   if (s.path.turning?.coord === coord) return <><h3 className="sub-h">Turn this world</h3><div className="queue-line"><span className="teal">Your agents are at work</span><Countdown endsAt={s.path.turning.until} now={g.now} /></div>{!held && <p className="muted" style={{ fontSize: 12, margin: 0 }}>Don&apos;t scan or attack here now: if they get alarmed, it fails.</p>}</>;
   const o = F.turnOption({ ...s, stock: g.stock }, coord, g.now);
   return (

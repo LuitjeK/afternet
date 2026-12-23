@@ -80,17 +80,6 @@ describe("The main mission", () => {
     expect(u.log.some((l) => l.text.startsWith("Mission complete: A light"))).toBe(true);
   });
 
-  it("lets a running season join in without a reward", () => {
-    const s = fresh();
-    delete s.story;
-    s.stats.claimed = 1;
-    const t = F.advance(s, T0);
-    expect(t.story!.done.map((d) => d.id)).toEqual(["scout", "home"]);
-    expect(t.stock.metals).toBeLessThanOrEqual(90_000 + 500);
-    expect(t.world!.event).toBeNull();
-    expect(missionNow(t)!.id).toBe("beyond");
-  });
-
   it("goes to the last question in the last act, and every chapter knows where to send you", () => {
     const s = F.advance(fresh(), T0 + 23 * DAY);
     expect(missionNow(s)!.id).toBe("door");

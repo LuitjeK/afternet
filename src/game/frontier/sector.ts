@@ -59,7 +59,7 @@ export function sector(seed: number): PlanetDef[] {
         continue;
       }
       // Home system and a few planets further out are unclaimed: little to take, nothing guarding it.
-      const wild = sys === 1 || (sys <= 3 && r() < 0.35) || r() < 0.12;
+      const wild = sys === 1 || (sys <= 3 && r() < 0.35) || r() < 0.24;
       const power = wild ? 0 : (3 + 5 * (sys - 1)) * (0.6 + r() * 0.8);
       const turretShare = 0.3 + r() * 0.4;
       const turrets = Math.round((power * turretShare) / 2.5);

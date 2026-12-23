@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
 import type { Colony } from "@/game/frontier/colonies";
 import type { RoleId } from "@/game/frontier/config";
-import { PEACE, RINGS, RING_PAUSE_H, assault, bonusOf, closeReport, lastWords, nextSeason, openTalks, peaceNeeds, ringNow, scoreOf, siegeBlocked } from "@/game/frontier/finale";
+import { PEACE, RINGS, RING_PAUSE_H, assault, bonusOf, closeReport, lastWords, nextSeason, openTalks, peaceNeeds, ringNow, theirStrength, MAX_THEIRS, scoreOf, siegeBlocked } from "@/game/frontier/finale";
 import { armName, sector, systemName } from "@/game/frontier/sector";
-import { CHEST_BONUS, PHASE_H, buildProject, chestCost, fillChest, projectBlocked, projectOn, projectSilent, warOf } from "@/game/frontier/war";
+import { CHEST_BONUS, PHASE_H, buildProject, chestCost, fillChest, projectBlocked, projectOn, projectSilent } from "@/game/frontier/war";
 import { neutral, start } from "./help";
 
 const H = 3_600_000, DAY = 24 * H, T0 = Date.UTC(2026, 11, 21, 12);
@@ -177,10 +177,19 @@ describe("The next season", () => {
     expect([s.season.n, s.honours]).toEqual([1, []]);
   });
 
-  it("older saves get what they miss", () => {
-    const s = run(8);
-    delete s.war;
-    expect(warOf(s).chest).toBe(0);
-    expect(F.advance(s, at(8.1)).war).toBeTruthy();
+});
+
+describe("What you let happen", () => {
+  it("makes The Bastion stronger, up to a limit, and winning it back undoes that", () => {
+    const s = run(23);
+    s.world!.forges = []; s.world!.front = { ...s.world!.front, taken: {}, dug: {} };
+    const base = ringNow(s, at(23))!.drones;
+    s.world!.forges = ["7:5:1", "7:6:1"];
+    s.world!.front = { ...s.world!.front, taken: { "7:4:1": 1 }, dug: { "7:7:1": 3 } };
+    const now = theirStrength(s);
+    expect(now.share).toBeCloseTo(0.24 + 0.04 + 0.09);
+    expect(ringNow(s, at(23))!.drones).toBeGreaterThan(base);
+    s.world!.front.dug = { a: 30 };
+    expect(theirStrength(s).share).toBe(MAX_THEIRS);
   });
 });

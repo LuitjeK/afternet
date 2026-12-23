@@ -55,6 +55,8 @@ describe("Device sync", () => {
     const { api, rows } = fake(), code = newCode();
     rows.set(code, { rev: 4, body: await exportCode({ ...game(), version: 99 }, T0) });
     expect(await syncOnce(api, { code, rev: 3, dirty: true }, body())).toEqual({ kind: "newer" });
+    rows.set(code, { rev: 4, body: await exportCode({ ...game(), version: 9 }, T0) });
+    expect(await syncOnce(api, { code, rev: 3, dirty: true }, body())).toEqual({ kind: "old", rev: 4 });
     rows.clear();
     expect(await syncOnce(api, { code, rev: 4, dirty: false }, body())).toEqual({ kind: "sent", rev: 1 });
   });

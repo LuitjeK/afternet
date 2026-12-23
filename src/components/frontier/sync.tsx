@@ -35,6 +35,8 @@ export function useDeviceSync(save: RefObject<FSave>, clock: RefObject<Clock>, t
       if (ref.current?.code !== l.code) return;
       const acted = actions.current !== before;
       if (o.kind === "newer") { setStatus("newer"); return; }
+      // What is there has ended, so this season goes on top of it.
+      if (o.kind === "old") { const r = await server.push(l.code, o.rev, await body()); if (r.ok) { keep({ code: l.code, rev: r.rev, dirty: actions.current !== before }); setStatus("level"); } return; }
       if (o.kind === "conflict" || (o.kind === "take" && acted)) { held.current = true; setConflict({ rev: o.rev, game: o.game }); }
       else {
         if (o.kind === "take") take(o.game);
@@ -88,6 +90,7 @@ async function fetchGame(input: string): Promise<{ link: Link; game: FTransfer }
     const there = await server.pull(code, 0);
     if (!there?.body) return "No game found behind this code. Check it on the other device.";
     const o = await syncOnce({ ...server, pull: async () => there }, { code, rev: 0, dirty: false }, async () => "");
+    if (o.kind === "old") return "That season was from an earlier version and has ended. Start a new one here, and link your other device to it.";
     return o.kind === "take" ? { link: { code, rev: o.rev, dirty: false }, game: o.game } : "That game was saved by a newer version. Reload this page first.";
   } catch { return "Can't reach the server now. Try again in a moment."; }
 }

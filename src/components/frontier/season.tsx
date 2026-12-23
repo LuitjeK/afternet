@@ -78,7 +78,7 @@ export function SeasonStart({ alias: was = "", home: base = "", ended, n = 1, on
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (valid && race) onStart(alias, home.trim(), race); }}>
       <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>{n > 1 ? `Season ${n}` : "A new season"}</h1>
-      {ended && <p className="gold" style={{ margin: "8px 0 0", fontSize: 14 }}>Your earlier run has ended. From now on Afternet is played in seasons, and everyone starts fresh.</p>}
+      {ended && <p className="gold" style={{ margin: "8px 0 0", fontSize: 14 }}>Your earlier season has ended: the rules of the Remnant changed too much. It now has three plans at once, a front that moves, and raids you can catch on their way.</p>}
       <p className="muted" style={{ margin: "8px 0 6px" }}>{SEASON_DAYS} days in {armName((n - 1) * ARM)}, in four acts. It belongs to the Remnant: the explorers who came before you, and stayed. A few visits a day is enough, and the calendar runs on while you are away.</p>
       <div className="start-names">
         <span><label htmlFor="falias">Commander alias</label><input id="falias" className="field mono" value={alias} onChange={(e) => setAlias(e.target.value)} maxLength={16} placeholder="3–16 letters or digits" /></span>

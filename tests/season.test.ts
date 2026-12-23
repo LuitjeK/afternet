@@ -27,7 +27,7 @@ describe("Season", () => {
     expect([dayNumber(s, T0), dayNumber(s, T0 + 6.5 * DAY), dayNumber(s, T0 + 40 * DAY)]).toEqual([1, 7, 28]);
     const away = F.advance(s, T0 + 23 * DAY);
     expect(away.season.act).toBe(4);
-    expect(away.log.filter((l) => l.kind === "season")).toHaveLength(3);
+    expect(away.log.filter((l) => /^Act \d/.test(l.text))).toHaveLength(3);
     let step = s;
     for (let d = 1; d <= 23; d++) step = F.advance(step, T0 + d * DAY);
     expect(step.log.filter((l) => l.kind === "season")).toEqual(away.log.filter((l) => l.kind === "season"));
@@ -99,7 +99,7 @@ describe("Races", () => {
 
 describe("Requirements", () => {
   it("say what is missing, and disappear once you have it", () => {
-    const s = lifted(run()), far = planet(6);
+    const s = lifted(run()), far = planet(6, "wild");
     s.ships = F.fleetSet({ escort: 5 });
     expect(() => F.buildShips(s, "striker", 1, T0)).toThrow("Needs Shipyard 3.");
     expect(() => F.launch(s, far, { escort: 1 }, T0)).toThrow("Needs Shipyard 5 and a breakthrough in Fleet.");

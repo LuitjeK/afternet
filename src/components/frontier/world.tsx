@@ -8,7 +8,8 @@ import { nameOfSystem } from "@/game/frontier/colonies";
 import * as F from "@/game/frontier/engine";
 import { answerEvent, eventDef, eventOptions, optionBlocked } from "@/game/frontier/events";
 import { LEADERS, type Message } from "@/game/frontier/leaders";
-import { planText } from "@/game/frontier/plans";
+import { sightAt } from "@/game/frontier/fog";
+import { FOILED_HEAT, PLAN_AFTER, PLAN_TITLE, planText, type Plan } from "@/game/frontier/plans";
 import { planetAt } from "@/game/frontier/sector";
 import { Countdown, Panel, Progress, when } from "../ui";
 import { Emblem, PEOPLE_COLOR } from "./ships";
@@ -41,35 +42,41 @@ export function EventCard() {
   );
 }
 
-/** What the Remnant is working on, as far as you know. */
+const KIND_COLOR: Record<Plan["kind"], string> = { retake: "#ff8e7a", strike: "#ffcb85", encircle: "#c9b8ff", push: "#ff9f5e", forge: "#ff6a52" };
+
+/** Everything the Remnant is working on. You can't stop all of it. */
 export function PlanCard() {
   const g = useFrontier();
-  const s = g.save, p = s.world?.plan, b = s.world?.blockade;
-  if (!p && !b) return null;
+  const s = g.save, w = s.world, b = w?.blockade, next = w?.front.next;
+  const plans = [...(w?.plans ?? [])].sort((x, y) => x.until - y.until);
+  if (!plans.length && !b) return null;
   const at = (c: string) => `${planetAt(s.seed, c)!.name} (${c})`;
-  const head = (title: string) => <span className="race-h danger-text"><Emblem people="remnant" size={22} />{title}</span>;
-  return <>
-    {b && (
-      <Panel title={head(`${nameOfSystem(s, b.system)} is cut off`)} meta={<Countdown endsAt={b.until} now={g.now} />} className="span2">
-        <p style={{ margin: "0 0 10px", fontSize: 14 }}>Remnant ships block the lanes. Your colonies there send nothing home until they leave, or until you win at {at(b.staging)}.</p>
-        <button className="btn" onClick={() => g.setTarget(b.staging)}>Look at {planetAt(s.seed, b.staging)!.name}</button>
-      </Panel>
-    )}
-    {p && (
-      <Panel title={head("The Remnant has a plan")} meta={<Countdown endsAt={p.until} now={g.now} />} className="span2">
-        <Progress startedAt={p.since} endsAt={p.until} now={g.now} tone="gold" />
-        {p.known ? <>
-          <p style={{ margin: "12px 0 4px", fontSize: 14 }}>{planText(s, p)}.</p>
-          <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>They gather at {at(p.staging)}, where the garrison is stronger for now. Win a landing there before the time is up and the plan is off{p.kind === "strike" ? ", and the faction will remember it" : ""}.</p>
-          <button className="btn" onClick={() => g.setTarget(p.staging)}>Look at {planetAt(s.seed, p.staging)!.name}</button>
-        </> : <>
-          <p style={{ margin: "12px 0 4px", fontSize: 14 }}>They are gathering ships somewhere. You don&apos;t know where, or what for.</p>
-          <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>An activity scan of any Remnant planet shows it. So does intel from the Drift, or a listening post close to them.</p>
-          <button className="btn" onClick={() => g.setView("sector")}>Pick a planet to scan</button>
-        </>}
-      </Panel>
-    )}
-  </>;
+  const hidden = plans.filter((p) => !p.known).length;
+  return (
+    <Panel title={<span className="race-h danger-text"><Emblem people="remnant" size={22} />{plans.length > 1 ? "They do more than you can stop" : "What the Remnant is doing"}</span>} className="span2">
+      {plans.length > 1 && <p className="muted" style={{ margin: "0 0 12px", fontSize: 13 }}>Pick your fight. Win where they gather and that plan is off, with Heat −{FOILED_HEAT}.</p>}
+      <div className="threats">
+        {b && (
+          <article style={{ ["--tone" as string]: "#c9b8ff" }}>
+            <header><b>{nameOfSystem(s, b.system)} is cut off</b><Countdown endsAt={b.until} now={g.now} /></header>
+            <p>Your colonies there send nothing home until they leave, or until you win at {at(b.staging)}.</p>
+            <button className="btn sm" onClick={() => g.setTarget(b.staging)}>Attack the blockade</button>
+          </article>
+        )}
+        {plans.map((p) => (
+          <article key={p.id} style={{ ["--tone" as string]: KIND_COLOR[p.kind] }}>
+            <header><b>{PLAN_TITLE[p.kind]}</b><Countdown endsAt={p.until} now={g.now} /></header>
+            <Progress startedAt={p.since} endsAt={p.until} now={g.now} tone="gold" />
+            <p>{planText(s, p)}.</p>
+            <p className="muted">{PLAN_AFTER[p.kind]}</p>
+            {p.known ? <button className="btn sm" onClick={() => g.setTarget(p.staging)}>They gather at {at(p.staging)}</button> : <span className="gold" style={{ fontSize: 12.5 }}>You don&apos;t know where they gather.</span>}
+          </article>
+        ))}
+      </div>
+      {hidden > 0 && <p className="muted" style={{ margin: "12px 0 0", fontSize: 13 }}>An activity scan of any Remnant planet shows where the next one gathers. A listening post close to them does it by itself.</p>}
+      {next && <p style={{ margin: "12px 0 0", fontSize: 13 }}><span className="gold">The front: </span>{sightAt(s, next.coord) === "open" ? <button className="linkish" onClick={() => g.setTarget(next.coord)}>{next.dig ? `they dig in on ${at(next.coord)}` : `they settle ${at(next.coord)}`}</button> : "they settle a world in the fog"} in <Countdown endsAt={next.at} now={g.now} />.{!next.dig && " Claim it first, or be there with a fleet."}</p>}
+    </Panel>
+  );
 }
 
 function Letter({ m }: { m: Message }) {
