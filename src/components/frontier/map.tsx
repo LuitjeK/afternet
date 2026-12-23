@@ -216,10 +216,10 @@ export function PlanetRows({ n }: { n: number }) {
   return (
     <div className="rows">
       {F.planets(s).filter((p) => p.system === n).map((p) => {
-        const owner = p.owner === "home" ? "home" : p.colony ? "yours" : p.intel.surface?.owner ?? (n === 1 ? "wild" : null);
+        const owner = p.owner === "home" ? "home" : p.colony ? "yours" : p.known;
         return (
           <button key={p.coord} className={`row planet-row ${g.target === p.coord ? "on" : ""}`} onClick={() => (p.owner === "home" ? g.setView("base") : g.setTarget(p.coord))}>
-            <PlanetArt kind={p.kind} id={p.coord} size={38} hidden={!p.intel.surface && !p.colony && !p.faction && n !== 1} role={p.colony?.role} level={p.colony?.level} lost={!!p.colony?.occupier} tone={PEOPLE_COLOR[s.race]} />
+            <PlanetArt kind={p.kind} id={p.coord} size={38} hidden={!p.known && !p.colony && !p.faction} role={p.colony?.role} level={p.colony?.level} lost={!!p.colony?.occupier} tone={PEOPLE_COLOR[s.race]} />
             <span className="grow" style={{ textAlign: "left" }}>
               {p.owner === "home" ? s.homeName : p.name} <span className="mono muted" style={{ fontSize: 11 }}>{p.coord}</span>
               <div className="muted" style={{ fontSize: 12 }}>
