@@ -76,6 +76,8 @@ export interface Fleet {
   order?: LandingOrder;
   /** Sent by a standing order to help a colony; flies home after the raid. */
   helper?: boolean;
+  /** Flew out on full burn, and comes home at normal speed. */
+  burn?: boolean;
   /** A faction flying along (3.4). */
   partner?: Partner;
   /** On its way to The Bastion in the last act (finale.ts). */
@@ -159,7 +161,11 @@ const log = (s: FSave, kind: LogEntry["kind"], text: string, at: number) => { s.
 export const addLog = log;
 export const payable = (s: FSave, c: Cost) => canPay(s.stock, c);
 export const takeId = uid;
-const report = (s: FSave, r: Omit<Report, "id">) => { const id = uid(s, "r"); s.reports.unshift({ id, ...r }); s.reports = s.reports.slice(0, 60); s.unread.push(id); };
+const report = (s: FSave, r: Omit<Report, "id">) => { const id = uid(s, "r"); s.reports.unshift({ id, ...r }); s.unread.push(id);
+  // Scans come in by the dozen, so they never push a battle out of the list.
+  let scans = 0, others = 0;
+  s.reports = s.reports.filter((x) => (x.kind === "scan" ? ++scans : ++others) <= (x.kind === "scan" ? 40 : 60));
+  s.unread = s.unread.filter((u) => s.reports.some((x) => x.id === u)); };
 const some = (f: Force): Force => Object.fromEntries(Object.entries(f).filter(([, n]) => (n ?? 0) > 0));
 const sides = (r: BattleResult, you: "attacker" | "defender"): Report["sides"] => ({ attacker: some(r.attacker.start), defender: some(r.defender.start), you });
 export const addReport = report;
@@ -279,6 +285,13 @@ export const fuelCost = (coord: string, ships: Partial<Ships>): Cost => ({ miner
 /** Travel, fuel and ships as they are for this run, with system and shipyard bonuses. */
 export const fleetMinutes = (s: FSave, coord: string, ships: Partial<Ships>) => Math.round(travelMinutes(coord, ships) * (1 - YARD_SPEED * yardLevels(s)) * (ownsSystem(s, 8) ? 0.85 : 1) * (projectOn(s, "jump_gate") ? 0.5 : 1));
 export const fleetFuel = (s: FSave, coord: string, ships: Partial<Ships>): Cost => ({ minerals: mine(s, "long_tanks") ? 0 : Math.ceil((fuelCost(coord, ships).minerals ?? 0) * (ownsSystem(s, 3) ? 0.5 : 1)) });
+/** Full burn: there in 60% of the time, for four times the fuel. Long Tanks make the normal fuel free, not the extra. */
+export const BURN_TIME = 0.6;
+export const BURN_FUEL = 3;
+export const flightMinutes = (s: FSave, coord: string, ships: Partial<Ships>, burn = false) => Math.round(fleetMinutes(s, coord, ships) * (burn ? BURN_TIME : 1));
+export const flightFuel = (s: FSave, coord: string, ships: Partial<Ships>, burn = false): Cost => ({
+  minerals: (fleetFuel(s, coord, ships).minerals ?? 0) + (burn ? Math.ceil(BURN_FUEL * (fuelCost(coord, ships).minerals ?? 0) * (ownsSystem(s, 3) ? 0.5 : 1)) : 0),
+});
 export function shipsCost(s: FSave, id: ShipId, n: number): Cost {
   const c = shipDef(id).cost, f = yardFactor(s).cost * n;
   return { metals: Math.ceil((c.metals ?? 0) * f), minerals: Math.ceil((c.minerals ?? 0) * f), data: Math.ceil((c.data ?? 0) * f) };
@@ -307,12 +320,12 @@ const myMods = (s: FSave): Mods => ({
   screen: mine(s, "shepherds") ? ["lander", "escort"] : undefined, vs: mine(s, "siege_lances") ? { escort: { turret: 1 } } : undefined,
 });
 export const landingMods = (s: FSave): Mods => ({ ...myMods(s), first: mine(s, "cold_approach") });
-const guardMods = (s: FSave, shielded: boolean): Mods => ({ ...myMods(s), first: mine(s, "early_guns"), shield: (shielded ? 0.1 * (s.levels.shield_generator ?? 0) : 0) + (projectOn(s, "sector_shield") ? 0.15 : 0) });
-const raidMods = (s: FSave): Mods => ({
+export const guardMods = (s: FSave, shielded: boolean): Mods => ({ ...myMods(s), first: mine(s, "early_guns"), shield: (shielded ? 0.1 * (s.levels.shield_generator ?? 0) : 0) + (projectOn(s, "sector_shield") ? 0.15 : 0) });
+export const raidMods = (s: FSave): Mods => ({
   attack: 1, hull: 1, shield: theirs(s, "shared_shield") ? 0.15 : 0, first: theirs(s, "cold_approach"),
   screen: theirs(s, "shepherds") ? ["raider", "drone"] : undefined, vs: theirs(s, "siege_lances") ? { drone: { turret: 1 } } : undefined,
 });
-const groundMods = (s: FSave, adapted = 0): Mods => ({ attack: 1 + 0.1 * adapted, hull: 1, shield: 0, first: theirs(s, "early_guns") });
+export const groundMods = (s: FSave, adapted = 0): Mods => ({ attack: 1 + 0.1 * adapted, hull: 1, shield: 0, first: theirs(s, "early_guns") });
 
 /** Ships at home, as a force. */
 export const homeForce = (s: FSave): Force => ({ ...s.ships, turret: gunsPerLevel(s) * (s.levels.gun_platform ?? 0) });
@@ -680,7 +693,7 @@ function arrive(s: FSave, f: Fleet) {
 }
 
 export function goHome(s: FSave, f: Fleet, at: number) {
-  const back = Math.round(Math.max(0, f.arrivesAt - f.launchedAt) * (onPath(s, "privateer") ? 0.5 : 1));
+  const back = Math.round((Math.max(0, f.arrivesAt - f.launchedAt) / (f.burn ? BURN_TIME : 1)) * (onPath(s, "privateer") ? 0.5 : 1));
   f.phase = shipCount(f.ships) > 0 ? "back" : "home";
   f.backAt = at;
   f.returnsAt = at + back;
@@ -1204,7 +1217,7 @@ export function scan(save: FSave, kind: ScanKind, coord: string, now: number, se
   return s;
 }
 
-export function launch(save: FSave, coord: string, ships: Partial<Ships>, now: number, seed = Math.floor(Math.random() * 2 ** 31), order?: LandingOrder, partner?: FactionId): FSave {
+export function launch(save: FSave, coord: string, ships: Partial<Ships>, now: number, seed = Math.floor(Math.random() * 2 ** 31), order?: LandingOrder, partner?: FactionId, burn = false): FSave {
   const s = advance(save, now);
   const def = planetAt(s.seed, coord);
   if (order?.choice === "claim" && !isRole(order.role)) throw new GameError("Pick a role for the planet.");
@@ -1221,12 +1234,12 @@ export function launch(save: FSave, coord: string, ships: Partial<Ships>, now: n
     if (why) throw new GameError(`${factionDef(partner).name}: ${why}.`);
     if (shipCount(partnerShips(s, partner, send)) === 0) throw new GameError("Send a larger fleet, or they won't bother to join.");
   }
-  const fuel = fleetFuel(s, coord, send);
+  const fuel = flightFuel(s, coord, send, burn);
   if (!canPay(s.stock, fuel)) throw new GameError("Not enough Minerals for fuel.");
   s.stock = pay(s.stock, fuel);
   for (const k of SHIP_IDS) s.ships[k] -= send[k];
-  const minutes = fleetMinutes(s, coord, send);
-  const f: Fleet = { id: uid(s, "f"), coord, ships: send, seed, launchedAt: now, arrivesAt: now + minutes * 60_000, phase: "out", cargo: noCargo(), order: s.colonies[coord] ? undefined : order };
+  const minutes = flightMinutes(s, coord, send, burn);
+  const f: Fleet = { id: uid(s, "f"), coord, ships: send, seed, launchedAt: now, arrivesAt: now + minutes * 60_000, phase: "out", cargo: noCargo(), order: s.colonies[coord] ? undefined : order, ...(burn ? { burn } : {}) };
   if (partner) {
     f.partner = { id: partner, ships: partnerShips(s, partner, send) };
     s.factions!.of[partner].jointAt = now + JOINT_EVERY_H * H;

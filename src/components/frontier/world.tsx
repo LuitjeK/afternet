@@ -10,8 +10,9 @@ import { answerEvent, eventDef, eventOptions, optionBlocked } from "@/game/front
 import { LEADERS, type Message } from "@/game/frontier/leaders";
 import { planText } from "@/game/frontier/plans";
 import { planetAt } from "@/game/frontier/sector";
-import { CostLine, Countdown, Panel, Progress, when } from "../ui";
+import { Countdown, Panel, Progress, when } from "../ui";
 import { Emblem, PEOPLE_COLOR } from "./ships";
+import { Price } from "./parts";
 import { useFrontier } from "./state";
 
 export function EventCard() {
@@ -29,7 +30,7 @@ export function EventCard() {
             <button key={o.label} className="choice" disabled={!!why} onClick={() => g.run((sv, t) => answerEvent(sv, i, t), "Decided. The log tells you what came of it.")}>
               <b>{o.label}</b>
               <span className="muted">{o.text}</span>
-              {o.cost && <CostLine cost={o.cost} have={g.stock} />}
+              {o.cost && <Price cost={o.cost} />}
               {why && <span className="gold" style={{ fontSize: 12 }}>{why}</span>}
             </button>
           );

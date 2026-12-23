@@ -7,8 +7,9 @@ import * as F from "@/game/frontier/engine";
 import { PATHS, TURN_H, pathDef, type PathId } from "@/game/frontier/paths";
 import { UNITS, type RoleId } from "@/game/frontier/config";
 import { planetAt } from "@/game/frontier/sector";
-import { CostLine, Countdown, Panel, Progress } from "../ui";
+import { Countdown, Panel, Progress } from "../ui";
 import { RolePicker } from "./realm";
+import { Price } from "./parts";
 import { useFrontier } from "./state";
 
 /** Shown on Command: the choice while it is open, then what your path can do right now. */
@@ -78,7 +79,7 @@ export function TurnWorld({ coord }: { coord: string }) {
       <h3 className="sub-h">Turn this world</h3>
       <p className="muted" style={{ fontSize: 13, margin: "0 0 8px" }}>{held ? `Agents talk the occupiers off the planet in ${TURN_H} h, without a fight.` : `Agents talk the planet over in ${TURN_H} h, without a fight. It fails if anything alarms them before then.`}</p>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <CostLine cost={o.cost} have={g.stock} />
+        <Price cost={o.cost} />
         <button className="btn sm" style={{ marginLeft: "auto" }} disabled={!o.ok} aria-expanded={open} onClick={() => held ? g.run((sv, t) => F.turnWorld(sv, coord, held.role, t), "Your agents are on their way.") : setOpen(!open)}>Send agents</button>
       </div>
       {o.why && <p className="gold" style={{ fontSize: 12, margin: "6px 0 0" }}>{o.why}</p>}
