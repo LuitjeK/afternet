@@ -93,9 +93,9 @@ export function intercept(save: FSave, system: number, ships: Partial<Ships>, mo
 }
 
 /** The fight between the systems. You were waiting for them, so you fire first. There are no turrets here. */
-export function meetBattle(s: FSave, ships: Force, r: Raid, seed: number, lead: Led & Pick<Lead, "retreat"> = {}) {
-  const m = ledMods(s, lead, raidFormation(r), landingMods(s), true);
-  return battle(ships, r.force, seed, { ...m, attack: m.attack * openFlank(s, r), first: true }, { ...stands(raidMods(s), lead.approach, raidFormation(r), "raid"), first: false }, breakOff(lead));
+export function meetBattle(s: FSave, ships: Force, r: Raid, seed: number, lead: Led & Pick<Lead, "retreat"> = {}, form = raidFormation(r)) {
+  const m = ledMods(s, lead, form, landingMods(s), true);
+  return battle(ships, r.force, seed, { ...m, attack: m.attack * openFlank(s, r), first: true }, { ...stands(raidMods(s), lead.approach, form, "raid"), first: false }, breakOff(lead));
 }
 
 /** How much of the wrecks you can use, by your approach and how they flew. */

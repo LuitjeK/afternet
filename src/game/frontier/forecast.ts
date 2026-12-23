@@ -11,6 +11,7 @@ import { cutOf, jointHush, partnerShips, splitBattle } from "./joint";
 import type { Cost } from "../config";
 import { captainHold, captainOf } from "./captains";
 import { mine } from "./breakthroughs";
+import { readRaid } from "./generals";
 import { meetBattle, type Lead } from "./raids";
 import { APPROACHES, FORMATIONS, RING_FORMATION, knownFormation, stands, type ApproachId, type Formation } from "./tactics";
 import { projectOn } from "./war";
@@ -108,7 +109,8 @@ export function forecastRaid(s: FSave, r: Raid): Forecast {
 export function forecastMeet(s: FSave, send: Partial<Ships>, r: Raid, lead: Lead = {}): Forecast | null {
   const out = { ...send, lander: 0 }, sent = lostShips(out);
   if (!sent) return null;
-  return sum(times((seed) => { const res = meetBattle(s, out, r, seed, lead), lost = lostShips(res.attacker.lost); return { won: res.won, lost: Math.round(mine(s, "lifeboats") ? (lost * 2) / 3 : lost) }; }), sent, false);
+  const known = readRaid(s, r), any: Formation[] = ["wall", "swarm", "open"];
+  return sum(times((seed, i) => { const res = meetBattle(s, out, r, seed, lead, known ?? any[i % 3]), lost = lostShips(res.attacker.lost); return { won: res.won, lost: Math.round(mine(s, "lifeboats") ? (lost * 2) / 3 : lost) }; }), sent, false);
 }
 
 /** An attack on the ring of The Bastion that stands. */
