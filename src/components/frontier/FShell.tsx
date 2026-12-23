@@ -2,7 +2,10 @@
 
 import { useState, type ComponentType, type SVGProps } from "react";
 import * as I from "../icons";
-import { badgeCount, fmt, short, usePhone, useSide } from "../ui";
+import { badgeCount, duration, fmt, short, usePhone, useSide } from "../ui";
+import type { Stock } from "@/game/config";
+import { hoursToFull } from "@/game/economy";
+import { economyExtra } from "@/game/frontier/colonies";
 import * as F from "@/game/frontier/engine";
 import { type Clock, type Ended, type FTransfer, badCodeMessage, fclockFor, importFrontierCode, loadFrontier, readClipboard } from "@/game/storage";
 import { FactionsScreen } from "./factions";
@@ -147,10 +150,11 @@ function TopBar() {
     <header className="topbar">
       <div className="res-strip">
         {items.map((i) => (
-          <div className="res" key={i.l} title={i.l}>
+          <div className="res" key={i.l} title={phone ? i.l : undefined} tabIndex={phone ? undefined : 0}>
             <span className="l"><span className="dot" style={{ color: i.c }} /><span className="res-name">{i.l}</span></span>
             <span className="v"><span className="long">{i.n === undefined ? energy : fmt(i.n)}</span><span className="brief-n" aria-label={i.l}>{i.n === undefined ? energy : short(i.n)}</span></span>
             <span className={`r ${i.warn ? "warn" : ""}`}><span className="long">{i.r === undefined ? `${e.produced}/${e.consumed}` : `+${fmt(i.r)}/h`}</span><span className="brief-n">{i.r === undefined ? "energy" : `+${short(i.r)}/h`}</span></span>
+            {!phone && <ResInfo name={i.l} stock={i.n} rate={i.r} />}
           </div>
         ))}
       </div>
@@ -165,5 +169,28 @@ function TopBar() {
         <button className="icon-btn" aria-label="Profile" aria-current={g.view === "profile" ? "page" : undefined} onClick={() => g.setView("profile")}><I.IconProfile /></button>
       </div>
     </header>
+  );
+}
+
+/** Under a resource on a desktop: how full its storage is, and more when you point at it. */
+function ResInfo({ name, stock, rate }: { name: string; stock?: number; rate?: number }) {
+  const g = useFrontier(), e = g.rates.energy;
+  if (stock === undefined || rate === undefined) return (
+    <div className="hud res-tip" role="tooltip"><b>{name}</b>
+      <dl className="kv"><dt>Made</dt><dd>{e.produced}</dd><dt>Used</dt><dd>{e.consumed}</dd></dl>
+      <span className={e.efficiency < 1 ? "gold" : "muted"}>{e.efficiency < 1 ? `Too little: your base works at ${Math.round(e.efficiency * 100)}%. Raise the Solar Array.` : "Enough for everything you have. Below zero, your base slows down."}</span>
+    </div>
+  );
+  const flat = economyExtra(g.save).flat[name.toLowerCase() as Stock], left = hoursToFull(stock, rate, g.cap), share = Math.min(1, stock / g.cap);
+  const time = left === null ? null : left > 48 ? `${Math.floor(left / 24)} days` : duration(Math.ceil(left * 60) * 60_000);
+  const tone = left === 0 ? "danger-text" : left !== null && left < 8 ? "gold" : "muted";
+  return (
+    <>
+      <span className={`res-room ${tone}`}><i><i style={{ width: `${share * 100}%` }} /></i>{left === 0 ? "full" : time && `full in ${time}`}</span>
+      <div className="hud res-tip" role="tooltip"><b>{name}</b>
+        <dl className="kv"><dt>In storage</dt><dd>{fmt(stock)}</dd><dt>Room for</dt><dd>{fmt(g.cap)}</dd><dt>Your base</dt><dd>+{fmt(rate - flat)}/h</dd><dt>Your colonies</dt><dd>+{fmt(flat)}/h</dd></dl>
+        <span className={tone}>{left === 0 ? "Full. Whatever you make now is lost. Spend some, or raise the Storage Depot." : time ? `Full in ${time}. After that, whatever you make is lost.` : "You make none of this."}</span>
+      </div>
+    </>
   );
 }

@@ -846,3 +846,16 @@ details.fold[open] > summary::after { content: "▴"; }
 .build-needs:empty { display: none; }
 .build-more { color: var(--muted); }
 .cols .offer-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+/* Pointing at something with a mouse says more about it. */
+.hint, .res-tip { display: grid; gap: 4px; width: 250px; padding: 10px 14px; font-size: 13px; line-height: 1.4; pointer-events: none; }
+.hint { position: absolute; z-index: 5; }
+.hint b, .res-tip b { font-weight: 600; }
+.hint > .muted, .res-tip > .muted { font-size: 12px; }
+.res { position: relative; }
+.res-tip { position: absolute; z-index: 30; top: calc(100% + 12px); left: -10px; background: #0b0c22; visibility: hidden; opacity: 0; transition: opacity .12s; }
+.res-tip .kv { margin: 0; gap: 2px 16px; }
+.res:hover .res-tip, .res:focus-visible .res-tip { visibility: visible; opacity: 1; }
+.res-room { display: flex; align-items: center; gap: 7px; margin-top: 3px; font-size: 11px; white-space: nowrap; }
+.res-room > i { width: 38px; height: 3px; border-radius: 2px; background: #ffffff1c; overflow: hidden; }
+.res-room > i > i { display: block; height: 100%; background: currentColor; }
+@media (min-width: 900px) { .topbar { align-items: flex-start; } .res { cursor: default; border-radius: 4px; } }

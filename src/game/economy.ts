@@ -64,3 +64,6 @@ export function pay(stock: Amounts, cost: Partial<Amounts>): Amounts {
     data: stock.data - (cost.data ?? 0),
   };
 }
+
+/** Hours until a stockpile is full: 0 when it is, null when it isn't growing. */
+export const hoursToFull = (stock: number, perHour: number, cap: number): number | null => (stock >= cap ? 0 : perHour > 0 ? (cap - stock) / perHour : null);

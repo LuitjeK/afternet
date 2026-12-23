@@ -3,7 +3,7 @@
 // The map of the sector (Plan 5, 1.1 and Plan 6, 1.1 and 6.1): suns with their planets in orbit, territory you can see
 // at a glance, everything that moves, and fog where you haven't been. The screen around it is in mapscreen.tsx.
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type PointerEvent, type ReactNode } from "react";
 import { rand } from "@/game/rand";
 import { nameOfSystem, systemOf } from "@/game/frontier/colonies";
 import { roleDef, scanDef } from "@/game/frontier/config";
@@ -20,7 +20,7 @@ import { PlanetArt, lookFor } from "../art";
 import { doneShare, duration, range } from "../ui";
 import { Backdrop, type Clear, type Glow } from "./backdrop";
 import { Emblem, PEOPLE_COLOR, ShipShape, type People } from "./ships";
-import { ScanBar } from "./parts";
+import { ForceLine, ScanBar } from "./parts";
 import { useFrontier } from "./state";
 
 type Point = [number, number];
@@ -58,13 +58,12 @@ function along(points: Point[], t: number): { x: number; y: number; angle: numbe
 const line = (ps: Point[]) => `M${ps.map((p) => p.map((v) => v.toFixed(1)).join(" ")).join("L")}`;
 const id = (c: string) => c.slice(1);
 
-function Mover({ points, t, back, color, label, clock, onClick, children }: { points: Point[]; t: number; back?: boolean; color: string; label: string; /** time left, written above it */ clock?: string; onClick: () => void; children: ReactNode }) {
+function Mover({ points, t, back, color, label, clock, onClick, onHint, children }: { points: Point[]; t: number; back?: boolean; color: string; label: string; /** time left, written above it */ clock?: string; onClick: () => void; /** pointed at with a mouse, or no longer */ onHint: (at: Point | null) => void; children: ReactNode }) {
   const p = along(points, t);
   return (
     <g className="mover">
       <path d={line(points)} className="route" style={{ stroke: color }} />
-      <g transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`} role="button" tabIndex={0} aria-label={label} onClick={onClick} onKeyDown={(e) => { if (e.key === "Enter") onClick(); }}>
-        <title>{label}</title>
+      <g transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`} role="button" tabIndex={0} aria-label={label} onClick={onClick} onKeyDown={(e) => { if (e.key === "Enter") onClick(); }} {...pointing((on) => onHint(on ? [p.x, p.y] : null))}>
         <circle r="22" fill="transparent" />
         <g transform={`rotate(${(p.angle + (back ? 180 : 0)).toFixed(0)})`}><path d="M-14 0H-46" stroke={color} strokeWidth="5" strokeOpacity=".28" strokeLinecap="round" />{children}</g>
         {clock && <g transform="translate(0 -28)"><rect x="-34" y="-11" width="68" height="21" rx="10.5" fill="#0b0c22" fillOpacity=".9" stroke={color} /><text y="4" className="clock" style={{ fill: color }}>{clock}</text></g>}
@@ -72,11 +71,40 @@ function Mover({ points, t, back, color, label, clock, onClick, children }: { po
     </g>
   );
 }
+/** Only a mouse can point at something without pressing it. */
+const pointing = (set: (on: boolean) => void) => ({ onPointerEnter: (e: PointerEvent) => { if (e.pointerType === "mouse") set(true); }, onPointerLeave: () => set(false) });
+
+type Hint = { at: Point } & ({ planet: string } | { fleet: string } | { raid: true });
+/** What you point at, in a few lines beside it (desktop). */
+function HintCard({ m, hint }: { m: Layout; hint: Hint }) {
+  const g = useFrontier(), s = g.save, [x, y] = hint.at;
+  const box = (title: ReactNode, body: ReactNode, foot: string) => (
+    <div className="hud hint" role="status" style={{ ...(x > m.w - 290 ? { right: m.w - x + 20 } : { left: x + 20 }), ...(y > m.h / 2 ? { bottom: m.h - y - 10 } : { top: y - 10 }) }}>
+      <b>{title}</b>{body}<span className="muted">{foot}</span>
+    </div>
+  );
+  if ("planet" in hint) {
+    const p = F.planets(s).find((q) => q.coord === hint.planet);
+    if (!p) return null;
+    return box(p.owner === "home" ? s.homeName : p.name, <><span><PlanetLine p={p} open /></span>{p.scanning.length > 0 && <span className="blue">Scan running, {duration(p.scanning[0].finishesAt - g.now)}</span>}</>, p.owner === "home" || p.known || p.colony || p.faction ? `${p.kind} · ${p.coord}` : p.coord);
+  }
+  if ("raid" in hint) {
+    const raid = s.incoming;
+    return raid && box(<span className="danger-text">Raid on {raid.target ? planetAt(s.seed, raid.target)?.name : s.homeName}</span>, <ForceLine force={raid.force} />, `Arrives in ${duration(raid.arrivesAt - g.now)}`);
+  }
+  const f = s.fleets.find((q) => q.id === hint.fleet);
+  if (!f) return null;
+  const place = f.find ? "a strange signal" : f.hunt ? "an ambush" : planetAt(s.seed, f.coord)?.name ?? f.coord;
+  return box(f.phase === "back" ? "Fleet coming home" : f.phase === "out" ? `Fleet to ${place}` : `Fleet at ${place}`, <ForceLine force={f.ships} />,
+    f.phase === "out" ? `Arrives in ${duration(f.arrivesAt - g.now)}` : f.phase === "back" ? `Home in ${duration((f.returnsAt ?? g.now) - g.now)}` : f.phase === "holding" ? "Holding the planet until the outpost stands" : "Waits for your orders");
+}
+
 const until = (ms: number) => duration(ms).replace(/ \d\ds$/, "");
 
 export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; systems: SystemView[]; picked: number | null; onPick: (n: number) => void; onScout: () => void }) {
   const g = useFrontier();
   const { save: s, now } = g;
+  const [hint, setHint] = useState<Hint | null>(null);
   const you = s.race, tone = (h: Holder) => colorOf(h, you);
   const sight = (n: number) => systems[n - 1].sight;
   const lanes = viewLanes(s, systems).filter(({ a, b }) => sight(a) !== "dark" && sight(b) !== "dark" && (sight(a) === "open" || sight(b) === "open"));
@@ -144,7 +172,8 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
                 {v.dots.map((d) => {
                   const [dx, dy] = dotAt(m, v.n, d.slot), size = (d.home ? 8.5 : 4.8 + rand(v.n * 31 + d.slot) * 2.8) * Math.max(0.85, m.k), done = project(d.coord), known = d.holder !== "unknown";
                   return (
-                    <g key={d.coord} transform={`translate(${dx.toFixed(1)} ${dy.toFixed(1)})`}>
+                    <g key={d.coord} transform={`translate(${dx.toFixed(1)} ${dy.toFixed(1)})`} {...pointing((on) => setHint(on ? { at: [dx, dy], planet: d.coord } : null))}>
+                      <circle r="13" fill="transparent" />
                       <circle r={size} fill={known ? `url(#pl${id(lookFor(planetAt(s.seed, d.coord)!.kind).light)})` : "#1b1a35"} stroke={known ? "none" : "#b4b8d8"} strokeDasharray={known ? undefined : "2 2"} />
                       {known && d.holder !== "wild" && <circle r={size + 3.4} fill="none" stroke={d.lost ? PEOPLE_COLOR.remnant : tone(d.holder)} strokeWidth={d.lost ? 3 : 1.9} strokeDasharray={d.lost ? "4 3" : undefined} />}
                       {done && <path d="M0 -15L3 -11L0 -7L-3 -11Z" fill={done.done >= 3 ? "#ffe9a8" : "none"} stroke="#ffe9a8" strokeWidth="1.4" className={done.until ? "twinkle" : undefined} />}
@@ -176,7 +205,7 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
           const end = f.phase === "out" ? f.arrivesAt : f.phase === "back" ? f.returnsAt ?? now : now;
           const label = f.find && f.phase === "out" ? `Fleet to a signal, ${duration(end - now)}` : f.hunt && f.phase === "out" ? `Ambush, ${duration(end - now)}` : f.phase === "out" ? `Fleet to ${f.coord}, ${duration(end - now)}` : f.phase === "back" ? `Fleet coming home, ${duration(end - now)}` : `Fleet on ${f.coord}`;
           return (
-            <Mover key={f.id} points={path(n, sight(n) === "open" && !f.hunt && !f.find ? f.coord : undefined)} t={p.at} back={p.homeward} color={PEOPLE_COLOR[you]} label={label} clock={end > now ? until(end - now) : undefined} onClick={() => onPick(n)}>
+            <Mover key={f.id} points={path(n, sight(n) === "open" && !f.hunt && !f.find ? f.coord : undefined)} t={p.at} back={p.homeward} color={PEOPLE_COLOR[you]} label={label} clock={end > now ? until(end - now) : undefined} onClick={() => onPick(n)} onHint={(at) => setHint(at && { at, fleet: f.id })}>
               <ShipShape unit="escort" people={you} />
               {F.shipCount(f.ships) > 3 && <g transform="translate(-16 10) scale(.7)"><ShipShape unit="striker" people={you} /></g>}
               {f.partner && f.phase === "out" && <g transform="translate(-14 -11) scale(.7)"><ShipShape unit="escort" people={f.partner.id} /></g>}
@@ -195,13 +224,14 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
         ); })}
         {next && sight(systemOf(next.coord)) === "open" && (() => { const [x, y] = dotAt(m, systemOf(next.coord), slotOf(next.coord)); return <g className="front-goal"><title>{next.dig ? "The Remnant digs in here next" : "The front comes here next"}</title><circle cx={x} cy={y} r="13" className="pulse" /><path d={`M${x} ${y - 14}l-5 -9h10Z`} /></g>; })()}
         {raid && (
-          <Mover points={outOfFog(raidRoute(raid))} t={raidAt(raid, now)} color="#ff6a52" label={`Remnant raid, ${duration(raid.arrivesAt - now)}`} clock={until(raid.arrivesAt - now)} onClick={() => onPick(hit)}>
+          <Mover points={outOfFog(raidRoute(raid))} t={raidAt(raid, now)} color="#ff6a52" label={`Remnant raid, ${duration(raid.arrivesAt - now)}`} clock={until(raid.arrivesAt - now)} onClick={() => onPick(hit)} onHint={(at) => setHint(at && { at, raid: true })}>
             <ShipShape unit="raider" people="remnant" />
             <g transform="translate(-14 -11) scale(.7)"><ShipShape unit="drone" people="remnant" /></g>
             <g transform="translate(-14 11) scale(.7)"><ShipShape unit="drone" people="remnant" /></g>
           </Mover>
         )}
       </svg>
+      {hint && <HintCard m={m} hint={hint} />}
     </>
   );
 }
@@ -253,6 +283,12 @@ export function Key({ systems }: { systems: SystemView[] }) {
   return <div className="map-key">{items.map(([n, c]) => <span key={n}><i style={{ background: c }} />{n}</span>)}<span><i className="open" />Not scanned</span></div>;
 }
 
+/** Who holds a planet, as far as you know. */
+function PlanetLine({ p, open }: { p: F.PlanetView; open: boolean }) {
+  const owner = p.owner === "home" ? "home" : p.colony ? "yours" : p.known;
+  return <>{!open ? "scan it to see what it is" : owner === "home" ? "your base" : p.colony ? <span className={p.colony.occupier ? "danger-text" : "teal"}>{p.colony.occupier ? "occupied by the Remnant" : `yours · ${roleDef(p.colony.role).name} ${p.colony.level}`}</span> : p.faction ? <span style={{ color: PEOPLE_COLOR[p.faction] }}>{factionDef(p.faction).name}</span> : owner === "remnant" ? `Remnant${p.defence ? ` · ${range(p.defence.drones)} drones, ${range(p.defence.turrets)} turrets` : ""}` : owner === "wild" ? "unclaimed" : "not scanned yet"}</>;
+}
+
 /** The planets of one system, one line each. A signal only shows that something is there. */
 export function PlanetRows({ v }: { v: SystemView }) {
   const g = useFrontier();
@@ -260,14 +296,13 @@ export function PlanetRows({ v }: { v: SystemView }) {
   return (
     <div className="rows">
       {F.planets(s).filter((p) => p.system === v.n).map((p) => {
-        const owner = p.owner === "home" ? "home" : p.colony ? "yours" : p.known;
         return (
           <button key={p.coord} className={`row planet-row ${g.target === p.coord ? "on" : ""}`} onClick={() => (p.owner === "home" ? g.setView("base") : g.setTarget(p.coord))}>
             <PlanetArt kind={p.kind} id={p.coord} size={38} hidden={!open || (!p.known && !p.colony && !p.faction)} role={p.colony?.role} level={p.colony?.level} lost={!!p.colony?.occupier} tone={PEOPLE_COLOR[s.race]} />
             <span className="grow" style={{ textAlign: "left" }}>
               {p.owner === "home" ? s.homeName : open ? p.name : `Signal ${"ABCDEF"[p.slot - 1]}`} <span className="mono muted" style={{ fontSize: 11 }}>{p.coord}</span>
               <div className="muted" style={{ fontSize: 12 }}>
-                {!open ? "scan it to see what it is" : owner === "home" ? "your base" : p.colony ? <span className={p.colony.occupier ? "danger-text" : "teal"}>{p.colony.occupier ? "occupied by the Remnant" : `yours · ${roleDef(p.colony.role).name} ${p.colony.level}`}</span> : p.faction ? <span style={{ color: PEOPLE_COLOR[p.faction] }}>{factionDef(p.faction).name}</span> : owner === "remnant" ? `Remnant${p.defence ? ` · ${range(p.defence.drones)} drones, ${range(p.defence.turrets)} turrets` : ""}` : owner === "wild" ? "unclaimed" : "not scanned yet"}
+                <PlanetLine p={p} open={open} />
               </div>
               {p.scanning.map((j) => <ScanBar key={j.id} job={j} named />)}
             </span>

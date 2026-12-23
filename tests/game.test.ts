@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BASE_TRICKLE, buildingCost, hourlyRates, storageCap, BUILDINGS, type Levels } from "@/game/config";
-import { accrue, settle, pay, type EconState } from "@/game/economy";
+import { accrue, hoursToFull, settle, pay, type EconState } from "@/game/economy";
 
 const H = 3_600_000;
 const levels = (l: Partial<Levels> = {}): Levels => ({ metal_extractor: 0, mineral_refinery: 0, solar_array: 0, data_uplink: 0, storage_depot: 0, ...l });
@@ -57,5 +57,14 @@ describe("settle", () => {
   it("refuses to spend more than you have", () => {
     const cost = buildingCost(BUILDINGS[0], 1);
     expect(() => pay({ metals: 0, minerals: 0, data: 0 }, cost)).toThrow();
+  });
+});
+
+describe("room in storage", () => {
+  it("says how long until a stockpile is full", () => {
+    expect(hoursToFull(1000, 500, 5000)).toBe(8);
+    expect(hoursToFull(5000, 500, 5000)).toBe(0);
+    expect(hoursToFull(6000, 500, 5000)).toBe(0);
+    expect(hoursToFull(1000, 0, 5000)).toBeNull();
   });
 });
