@@ -62,7 +62,7 @@ export function LeadPicker({ value, onChange, formation, unknown, fight = true, 
         <label className="check burn"><input type="checkbox" checked={!!value.retreat} onChange={(e) => onChange({ ...value, retreat: e.target.checked || undefined })} /><span>Turn back at {Math.round(RETREAT_AT * 100)}% losses<span className="muted"> Saves ships when it goes badly, but sometimes gives up a fight you would have won.</span></span></label>
       </>}
       {captains.length > 0 && (
-        <div className="crew-pick" role="group" aria-label="Captain">
+        <div className="crew-box"><b>Who leads</b><div className="crew-pick" role="group" aria-label="Captain">
           <button type="button" aria-pressed={!value.captain} onClick={() => onChange({ ...value, captain: undefined })}><span className="face nobody" aria-hidden>–</span><b>Nobody</b></button>
           {captains.map((c) => { const why = captainBlocked(s, c, g.now); return (
             <button key={c.id} type="button" aria-pressed={value.captain === c.id} disabled={!!why} title={c.traits.map((t) => `${TRAITS[t].name}. ${TRAITS[t].text}`).join(" ") || undefined} onClick={() => onChange({ ...value, captain: c.id })}>
@@ -70,7 +70,7 @@ export function LeadPicker({ value, onChange, formation, unknown, fight = true, 
               <span className="muted">{why ?? c.traits.map((t) => TRAITS[t].name.toLowerCase()).join(", ")}</span>
             </button>
           ); })}
-        </div>
+        </div></div>
       )}
     </div>
   );

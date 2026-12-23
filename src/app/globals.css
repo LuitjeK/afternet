@@ -747,6 +747,7 @@ details.fold[open] > summary::after { content: "▴"; }
 .captains .who > div { flex: 1; min-width: 0; }
 .captains .who header { flex-wrap: wrap; gap: 0 10px; }
 .captains .who p { margin-top: 4px; }
+.crew-box > b { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 .crew-pick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .crew-pick button { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 7px 3px; border: 1px solid var(--line-2); border-radius: 8px; background: none; color: var(--ink); font-size: 11px; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
 .crew-pick button b { font-size: 13px; font-weight: 600; }
