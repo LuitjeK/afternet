@@ -9,7 +9,8 @@ import { nameOfSystem, systemOf } from "@/game/frontier/colonies";
 import { roleDef, scanDef } from "@/game/frontier/config";
 import * as F from "@/game/frontier/engine";
 import { FACTIONS, factionDef } from "@/game/frontier/factions";
-import { fleetAt, gatherings, raidAt, raidFrom, raidTarget, route, viewLanes, type Holder, type SystemView } from "@/game/frontier/map";
+import { meetPoints, raidRoute } from "@/game/frontier/raids";
+import { fleetAt, gatherings, raidAt, raidTarget, route, viewLanes, type Holder, type SystemView } from "@/game/frontier/map";
 import { RINGS } from "@/game/frontier/finale";
 import { planetAt } from "@/game/frontier/sector";
 import { actAt } from "@/game/frontier/season";
@@ -96,6 +97,7 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
     const a = m.at[nodes[i - 1]], b = m.at[nodes[i]];
     return [[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ...nodes.slice(i).map((n) => m.at[n])];
   };
+  const next = s.world?.front.next;
   const raid = s.incoming, hit = raid ? raidTarget(raid) : 0;
   const project = (c: string) => warOf(s).projects.find((p) => p.site === c);
   const scout = s.world?.event?.key === "scout";
@@ -169,9 +171,9 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
         {s.fleets.filter((f) => f.phase !== "home").map((f) => {
           const n = systemOf(f.coord), p = fleetAt(f, now);
           const end = f.phase === "out" ? f.arrivesAt : f.phase === "back" ? f.returnsAt ?? now : now;
-          const label = f.phase === "out" ? `Fleet to ${f.coord}, ${duration(end - now)}` : f.phase === "back" ? `Fleet coming home, ${duration(end - now)}` : `Fleet on ${f.coord}`;
+          const label = f.hunt && f.phase === "out" ? `Ambush, ${duration(end - now)}` : f.phase === "out" ? `Fleet to ${f.coord}, ${duration(end - now)}` : f.phase === "back" ? `Fleet coming home, ${duration(end - now)}` : `Fleet on ${f.coord}`;
           return (
-            <Mover key={f.id} points={path(n, sight(n) === "open" ? f.coord : undefined)} t={p.at} back={p.homeward} color={PEOPLE_COLOR[you]} label={label} clock={end > now ? until(end - now) : undefined} onClick={() => onPick(n)}>
+            <Mover key={f.id} points={path(n, sight(n) === "open" && !f.hunt ? f.coord : undefined)} t={p.at} back={p.homeward} color={PEOPLE_COLOR[you]} label={label} clock={end > now ? until(end - now) : undefined} onClick={() => onPick(n)}>
               <ShipShape unit="escort" people={you} />
               {F.shipCount(f.ships) > 3 && <g transform="translate(-16 10) scale(.7)"><ShipShape unit="striker" people={you} /></g>}
               {f.partner && f.phase === "out" && <g transform="translate(-14 -11) scale(.7)"><ShipShape unit="escort" people={f.partner.id} /></g>}
@@ -184,8 +186,13 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
             <g className="hover"><g transform="rotate(152)"><ShipShape unit="drone" people="remnant" /></g><circle cx="9" cy="-6" r="3" fill="#ffb95e" className="twinkle" /><circle cx="14" cy="-9" r="4" fill="#9fa3bd" opacity=".4" className="smoke" /></g>
           </g>
         ); })()}
+        {/* Where you can still catch the raid, and when it passes. */}
+        {raid && meetPoints(s, raid, now).map((p) => { const [x, y] = m.at[p.system]; return (
+          <g key={p.system} className="meet-point" transform={`translate(${x} ${y - 40 * m.k})`}><title>The raid passes here</title><rect x="-31" y="-11" width="62" height="20" rx="10" /><text y="3">{until(p.at - now)}</text></g>
+        ); })}
+        {next && sight(systemOf(next.coord)) === "open" && (() => { const [x, y] = dotAt(m, systemOf(next.coord), slotOf(next.coord)); return <g className="front-goal"><title>{next.dig ? "The Remnant digs in here next" : "The front comes here next"}</title><circle cx={x} cy={y} r="13" className="pulse" /><path d={`M${x} ${y - 14}l-5 -9h10Z`} /></g>; })()}
         {raid && (
-          <Mover points={outOfFog(route(raidFrom(s), hit))} t={raidAt(raid, now)} color="#ff6a52" label={`Remnant raid, ${duration(raid.arrivesAt - now)}`} clock={until(raid.arrivesAt - now)} onClick={() => onPick(hit)}>
+          <Mover points={outOfFog(raidRoute(raid))} t={raidAt(raid, now)} color="#ff6a52" label={`Remnant raid, ${duration(raid.arrivesAt - now)}`} clock={until(raid.arrivesAt - now)} onClick={() => onPick(hit)}>
             <ShipShape unit="raider" people="remnant" />
             <g transform="translate(-14 -11) scale(.7)"><ShipShape unit="drone" people="remnant" /></g>
             <g transform="translate(-14 11) scale(.7)"><ShipShape unit="drone" people="remnant" /></g>

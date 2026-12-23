@@ -1,7 +1,8 @@
 // Browser persistence and the game clock. The clock can run faster than real time (speed control);
 // time that passes while the page is closed always counts at 1×.
 
-import { isFSave, type FSave } from "./frontier/engine";
+import { F_SAVE_VERSION, isFSave, type FSave } from "./frontier/engine";
+import type { Honour } from "./frontier/finale";
 
 
 export interface Clock { realAnchor: number; gameAnchor: number; speed: number }
@@ -74,7 +75,7 @@ export function cleanCode(input: string): [string, string, string] | null {
 export function badCodeMessage(input: string) {
   const m = cleanCode(input);
   if (!m) return "No save code found. It should start with AFN2: — copy it again from Profile on the other device.";
-  return `That save code is damaged or incomplete (${m[2].length} characters came through). Copy it again with the Copy save code button and try Paste from clipboard.`;
+  return `That save code is damaged or incomplete (${m[2].length} characters came through). It can also be from an earlier version, whose season has ended. Copy it again with the Copy save code button and try Paste from clipboard.`;
 }
 
 /** The JSON inside a save code, or null. */
@@ -105,12 +106,13 @@ function loadClock(key: string, real: number): Clock {
   return { realAnchor: real, gameAnchor: gameTime(stored, lastReal) + Math.max(0, real - lastReal), speed: stored.speed };
 }
 
-/** `ended` is set when this browser holds a run from before the seasons: only its names are still of use. */
-export function loadFrontier(real = Date.now()): { save: FSave | null; clock: Clock; ended?: { alias: string; home: string } } {
+export interface Ended { alias: string; home: string; n: number; honours: Honour[] }
+/** `ended` is set when this browser holds a run from an earlier version: its names and its hall of honour are still of use. */
+export function loadFrontier(real = Date.now()): { save: FSave | null; clock: Clock; ended?: Ended } {
   const save: unknown = read(FKEY), clock = loadClock(FCLOCK, real);
   if (isFSave(save)) return { save, clock };
-  const old = save as { alias?: string; homeName?: string } | null;
-  return { save: null, clock, ended: old?.alias ? { alias: old.alias, home: old.homeName ?? "" } : undefined };
+  const old = save as { alias?: string; homeName?: string; season?: { n: number }; honours?: Honour[] } | null;
+  return { save: null, clock, ended: old?.alias ? { alias: old.alias, home: old.homeName ?? "", n: old.season?.n ?? 1, honours: old.honours ?? [] } : undefined };
 }
 export function persistFrontier(save: FSave, clock: Clock, real = Date.now()) {
   write(FCLOCK, { ...clock, lastReal: real });
@@ -119,6 +121,11 @@ export function persistFrontier(save: FSave, clock: Clock, real = Date.now()) {
 export async function importFrontierCode(input: string): Promise<FTransfer | null> {
   const p = (await decodeCode(input)) as { save?: unknown; gameNow?: unknown } | null;
   return p && isFSave(p.save) ? { save: p.save, gameNow: Number(p.gameNow) || p.save.stockAt } : null;
+}
+/** A game from before the last change that ended every season. It can't be played any more. */
+export async function isOldGame(input: string): Promise<boolean> {
+  const p = (await decodeCode(input)) as { save?: { version?: number } } | null;
+  return typeof p?.save?.version === "number" && p.save.version < F_SAVE_VERSION;
 }
 /** A clock that continues from the imported game's time (never earlier than anything in the save). */
 export function fclockFor(t: FTransfer, real = Date.now()): Clock {

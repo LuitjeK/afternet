@@ -4,12 +4,13 @@ import { useState, type ComponentType, type SVGProps } from "react";
 import * as I from "../icons";
 import { fmt, short } from "../ui";
 import * as F from "@/game/frontier/engine";
-import { type Clock, type FTransfer, badCodeMessage, fclockFor, importFrontierCode, loadFrontier, readClipboard } from "@/game/storage";
+import { type Clock, type Ended, type FTransfer, badCodeMessage, fclockFor, importFrontierCode, loadFrontier, readClipboard } from "@/game/storage";
 import { FactionsScreen } from "./factions";
 import { ResearchScreen } from "./lab";
-import { Briefing, RealmScreen } from "./realm";
+import { RealmScreen } from "./realm";
 import { FrontierProvider, useFrontier, type FView } from "./state";
 import { SectorScreen, useWaiting } from "./mapscreen";
+import { Recap } from "./recap";
 import { PlanetSheet } from "./planet";
 import { Emblem, PEOPLE_COLOR } from "./ships";
 import { ProjectsScreen } from "./war";
@@ -42,7 +43,7 @@ export function FrontierRoot() {
     // On a linked device the new season takes over everywhere.
     const l = loadLink();
     if (l) storeLink({ ...l, dirty: true });
-    setState({ save: F.newFrontier(alias, home, gameNow(state.clock), undefined, race), clock: state.clock });
+    setState({ save: F.newFrontier(alias, home, gameNow(state.clock), undefined, race, state.ended && { n: state.ended.n, honours: state.ended.honours }), clock: state.clock });
   }} onImport={(t) => setState({ save: t.save, clock: fclockFor(t) })} />;
   return (
     <FrontierProvider save={F.advance(state.save, Math.max(state.save.stockAt, gameNow(state.clock)))} clock={state.clock}>
@@ -51,7 +52,7 @@ export function FrontierRoot() {
   );
 }
 
-function Start({ ended, onStart, onImport }: { ended?: { alias: string; home: string }; onStart: (alias: string, home: string, race: RaceId) => void; onImport: (t: FTransfer) => void }) {
+function Start({ ended, onStart, onImport }: { ended?: Ended; onStart: (alias: string, home: string, race: RaceId) => void; onImport: (t: FTransfer) => void }) {
   const [importing, setImporting] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -61,7 +62,7 @@ function Start({ ended, onStart, onImport }: { ended?: { alias: string; home: st
         <div className="brand" style={{ padding: "0 0 22px" }}><img className="brand-mark" src="./icon.svg" alt="" /><b>AFTERNET</b><span>frontier</span></div>
         <section className="panel" style={{ padding: 22 }}>
           {!importing ? <>
-            <SeasonStart alias={ended?.alias} home={ended?.home} ended={!!ended} onStart={onStart} />
+            <SeasonStart alias={ended?.alias} home={ended?.home} ended={!!ended} n={ended?.n} onStart={onStart} />
             <h2 style={{ fontSize: 14, margin: "24px 0 8px" }}>Already playing on another device?</h2>
             <JoinForm note="Get the code there, in Profile." onJoin={(l, t) => { storeLink(l); onImport(t); }} />
             <p className="muted" style={{ fontSize: 13, margin: "14px 0 0" }}><button type="button" className="teal linkish" onClick={() => setImporting(true)}>Load a save code</button></p>
@@ -118,11 +119,11 @@ function Frame() {
           {tab.views.map(([v, label]) => <button key={v} aria-pressed={g.view === v} onClick={() => g.setView(v)}>{label}{badge(v) > 0 && v !== "sector" && <span className="badge">{count(badge(v))}</span>}</button>)}
         </div>
         <main className={`content ${onMap ? "on-map" : ""}`}>
-          {onMap ? g.briefing && <div className="over"><Briefing /></div> : <Briefing />}
           <Screen />
         </main>
       </div>
       <PlanetSheet />
+      {g.briefing && !(s.ending && !s.ending.seen) && <Recap key={g.briefing.at} />}
       {s.ending && !s.ending.seen && <SeasonReport onClose={() => {}} />}
       <SyncConflict />
       {g.toast && <div role="status" className={`toast ${g.toast.tone}`} onClick={() => g.setToast(null)}>{g.toast.text}</div>}

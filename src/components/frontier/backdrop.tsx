@@ -74,6 +74,6 @@ export const Backdrop = memo(function Backdrop({ w, h, seed, glows, clear }: { w
     const s = seed % 100_000;
     if (sky.current) paint(sky.current, w, h, s, glows, clear);
     if (dots.current) stars(dots.current, w, h, s, clear);
-  }); // eslint-disable-line react-hooks/exhaustive-deps
+  });
   return <><canvas ref={sky} className="map-sky" aria-hidden /><canvas ref={dots} className="map-sky" aria-hidden /></>;
 }, (a, b) => a.look === b.look);

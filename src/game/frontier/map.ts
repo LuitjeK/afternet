@@ -76,18 +76,14 @@ export function fleetAt(f: Fleet, now: number): { at: number; homeward: boolean 
   return { at: reached * (1 - share(now, turned, f.returnsAt ?? turned)), homeward: true };
 }
 
-/** Raids leave from the farthest system the Remnant still holds. */
-export function raidFrom(s: FSave): number {
-  return [...SYSTEMS].reverse().find((n) => sector(s.seed).some((p) => p.system === n && p.owner === "remnant" && !factionAt(s, p.coord) && (!s.colonies[p.coord] || s.colonies[p.coord].occupier))) ?? SYSTEM_COUNT;
-}
 export const raidAt = (r: Raid, now: number) => share(now, r.launchedAt, r.arrivesAt);
 export const raidTarget = (r: Raid) => (r.target ? systemOf(r.target) : 1);
 
 /** Where the Remnant gathers, as far as you know, and which system it threatens from there. */
 export function gatherings(s: FSave): { at: string; system: number }[] {
-  const plan = s.world?.plan, blockade = s.world?.blockade;
+  const blockade = s.world?.blockade;
   return [
-    ...(plan?.known ? [{ at: plan.staging, system: planTarget(s, plan) }] : []),
+    ...(s.world?.plans ?? []).filter((p) => p.known).map((p) => ({ at: p.staging, system: planTarget(s, p) })),
     ...(blockade ? [{ at: blockade.staging, system: blockade.system }] : []),
   ];
 }

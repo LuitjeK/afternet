@@ -3,26 +3,20 @@
 // Your realm: the supply map, your colonies and what each one is for, and the report when you return.
 
 import { useState } from "react";
-import { MAX_BREAKTHROUGHS } from "@/game/frontier/breakthroughs";
 import * as C from "@/game/frontier/colonies";
 import * as F from "@/game/frontier/engine";
 import { friendHolds, friendlySystems } from "@/game/frontier/factions";
 import { sightOf } from "@/game/frontier/fog";
 import { LANES, MAX_COLONIES, ROLES, SYSTEM_BONUS, SYSTEM_COUNT, roleDef, workCost, workSeconds, type ColonyWork, type RoleId } from "@/game/frontier/config";
-import { eventDef } from "@/game/frontier/events";
-import { siegeBlocked } from "@/game/frontier/finale";
-import { PROJECTS, phaseCost, projectBlocked, warOf } from "@/game/frontier/war";
-import { planText } from "@/game/frontier/plans";
 import { planetAt, sector } from "@/game/frontier/sector";
 import type { Stock } from "@/game/config";
 import { PlanetArt } from "../art";
-import { Countdown, PageHead, Panel, Progress, duration, fmt, when } from "../ui";
+import { Countdown, PageHead, Panel, Progress, duration, fmt } from "../ui";
 import { missing, roleNeeds } from "@/game/frontier/needs";
-import { specsOpen } from "@/game/frontier/specs";
 import { Needs, useLive } from "./needs";
 import { ForceLine, Price } from "./parts";
 import { PEOPLE_COLOR } from "./ships";
-import { useFrontier, type FView } from "./state";
+import { useFrontier } from "./state";
 
 const income = (i: { metals: number; minerals: number; data: number }) =>
   (["metals", "minerals", "data"] as Stock[]).filter((k) => i[k] > 0).map((k) => `+${fmt(i[k])} ${k[0].toUpperCase()}${k.slice(1)}/h`).join(" · ");
@@ -241,53 +235,4 @@ export function RealmScreen() {
 
 // ---------- report on return (4.4) ----------
 
-export function Briefing() {
-  const g = useFrontier();
-  const b = g.briefing;
-  if (!b) return null;
-  const s = g.save;
-  const news = s.log.filter((l) => l.at > b.at && l.at <= b.until);
-  const gain = (["metals", "minerals", "data"] as Stock[]).map((k) => ({ k, n: Math.round(b.now[k] - b.stock[k]) }));
-  const todo: { text: string; view: FView; urgent?: boolean }[] = [];
-  if (s.incoming) todo.push({ text: `A raid reaches ${s.incoming.target ? planetAt(s.seed, s.incoming.target)?.name : s.homeName} in ${duration(s.incoming.arrivesAt - g.now)}`, view: "command", urgent: true });
-  for (const c of Object.values(s.colonies)) if (c.occupier) todo.push({ text: `${planetAt(s.seed, c.coord)?.name} is occupied`, view: "realm", urgent: true });
-  for (const f of s.fleets) {
-    if (f.phase === "landed") todo.push({ text: `Your fleet on ${f.coord} waits for orders`, view: "command" });
-    if (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer) todo.push({ text: `Reinforcements are heading for ${f.coord}`, view: "command", urgent: true });
-  }
-  if (s.ending) todo.push({ text: "The season is over: read the report", view: "command" });
-  else if (!siegeBlocked({ ...s, levels: g.levels }, g.now)) todo.push({ text: "The Bastion can be attacked", view: "command" });
-  if (!s.ending && PROJECTS.some((d) => !projectBlocked(s, d.id) && F.payable(s, phaseCost(warOf(s).projects.find((p) => p.id === d.id)?.done ?? 0)))) todo.push({ text: "You can pay for work on a grand project", view: "projects" });
-  if (s.world?.event) todo.push({ text: eventDef(s.world.event.key).title, view: "command" });
-  if (s.world?.plan) todo.push({ text: s.world.plan.known ? `${planText(s, s.world.plan)}: that is their plan` : "The Remnant is planning something", view: "command" });
-  if (s.world?.unread) todo.push({ text: s.world.unread === 1 ? "A message for you" : `${s.world.unread} messages for you`, view: "factions" });
-  if (!s.queues.some((q) => q.kind === "building")) todo.push({ text: "Nothing is being built at your base", view: "base" });
-  if (s.lab.offer) todo.push({ text: "A breakthrough waits for your choice", view: "research" });
-  else if (!s.lab.study && s.lab.mine.length < MAX_BREAKTHROUGHS) todo.push({ text: "The lab is idle", view: "research" });
-  const idle = Object.values(s.colonies).filter((c) => !c.occupier && !c.queue.length && (c.level < F.workMax("role") || c.bulwark < F.workMax("bulwark"))).length;
-  if (idle) todo.push({ text: `${idle} ${idle === 1 ? "colony has" : "colonies have"} nothing to build`, view: "realm" });
-  if (specsOpen(s).length) todo.push({ text: "A level 5 building waits for its choice", view: "base" });
-  if (F.pathOpen(s)) todo.push({ text: "Choose your commander path", view: "command" });
-  if (F.shipCount(s.ships) > 0 && !s.fleets.length) todo.push({ text: `${F.shipCount(s.ships)} ships are waiting at home`, view: "sector" });
-  return (
-    <section className="panel briefing" aria-label="While you were away">
-      <div className="panel-h"><h2>While you were away</h2><span className="mono">{duration(b.until - b.at)}</span></div>
-      <div className="mono brief-stock">{gain.map(({ k, n }) => <span key={k} className={n < 0 ? "gold" : "teal"}>{n < 0 ? "−" : "+"}{fmt(Math.abs(n))} {k[0].toUpperCase()}{k.slice(1)}</span>)}</div>
-      <div className="brief-cols">
-        <div>
-          <h3 className="sub-h">What happened</h3>
-          {news.length === 0 && <div className="empty">A quiet time. Your mines kept working.</div>}
-          <div className="rows">{news.slice(0, 7).map((l) => <div key={l.id} className="row" style={{ fontSize: 13, alignItems: "flex-start", padding: "7px 0" }}><span className="grow">{l.text}</span><span className="muted mono" style={{ fontSize: 11 }}>{when(l.at, g.now)}</span></div>)}</div>
-          {news.length > 7 && <p className="muted" style={{ fontSize: 12 }}>And {news.length - 7} more, in the log.</p>}
-        </div>
-        <div>
-          <h3 className="sub-h">What needs you</h3>
-          {todo.length === 0 && <div className="empty">Nothing. Everything is running.</div>}
-          <div className="rows">{todo.map((t) => <button key={t.text} className="row planet-row" style={{ fontSize: 13 }} onClick={() => { g.setView(t.view); g.setBriefing(null); }}><span className={`dot ${t.urgent ? "danger-text" : "teal"}`} /><span className="grow" style={{ textAlign: "left" }}>{t.text}</span><span className="teal">Go</span></button>)}</div>
-        </div>
-      </div>
-      <button className="btn primary" style={{ marginTop: 14 }} onClick={() => g.setBriefing(null)}>Continue</button>
-    </section>
-  );
-}
 

@@ -67,3 +67,7 @@
 | 2026-12-23 | **Fog hides systems you have not reached** (Plan 6, 1.1); sight is computed from scans, landings and colonies | Seeing everything on day one left nothing to discover. Nothing to store means nothing to get out of step |
 | 2026-12-23 | **One main mission** instead of a list of objectives (Plan 6, 2.1); objectives stay as side goals | Kevin did not know what to do or why. One next step with a button answers both |
 | 2026-12-23 | The map is the main screen and ten menu items became four (Plan 6, 5.1) | The world is the game; the tables are tools. Every screen kept its own address |
+| 2026-12-23 | **Three plans at once** instead of one secret plan (Plan 6, 3.1): goals are visible, places are not | Tension comes from choosing what to let go, not from being surprised |
+| 2026-12-23 | **The front takes only free worlds**, then digs in; everything you let happen strengthens The Bastion | In simulation a builder who ignored the Remnant won every season. Now doing nothing has a price, and a few days away stays recoverable |
+| 2026-12-23 | Raids are rarer and 30% heavier, and can be caught, held up or beaten at the world they left (3.3) | From 23 to 43 raids a season to 11 to 13. Each one is now worth a decision |
+| 2026-12-23 | Save version 10 ends earlier seasons once; a linked device may overwrite an ended season | Announced to Kevin beforehand. Migrating a half-played season into other rules would be neither fair nor testable |

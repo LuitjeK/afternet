@@ -4,6 +4,7 @@
 
 import type { FSave } from "./engine";
 import type { FactionId } from "./factions";
+import { newFront, type Front } from "./front";
 import type { Blockade, Plan } from "./plans";
 import type { Quarrel, WorldEvent } from "./events";
 import { toldNow, type Message } from "./leaders";
@@ -11,9 +12,15 @@ import { toldNow, type Message } from "./leaders";
 const DAY = 86_400_000;
 
 export interface World {
-  plan: Plan | null;
+  /** What the Remnant is working on, up to three at once, and how many waves there were. */
+  plans: Plan[];
+  wave: number;
   nextPlanAt: number;
-  plans: number;
+  /** Worlds with a running war foundry. */
+  forges: string[];
+  front: Front;
+  /** Heat brings no new raid before this. */
+  calmUntil: number;
   blockade: Blockade | null;
   event: WorldEvent | null;
   nextEventAt: number;
@@ -28,13 +35,12 @@ export interface World {
 }
 
 export const FIRST_EVENT_DAY = 1.5;
-export const FIRST_PLAN_DAY = 5;
+export const FIRST_PLAN_DAY = 3;
 
-/** A season that began before all this joins in from where it is. */
 export function newWorld(s: FSave, at: number): World {
   return {
-    plan: null, nextPlanAt: Math.max(at + DAY, s.createdAt + FIRST_PLAN_DAY * DAY), plans: 0, blockade: null,
-    event: null, nextEventAt: Math.max(at + DAY / 2, s.createdAt + FIRST_EVENT_DAY * DAY), events: 0, had: [],
+    plans: [], wave: 0, nextPlanAt: at + FIRST_PLAN_DAY * DAY, forges: [], front: newFront(at), calmUntil: at, blockade: null,
+    event: null, nextEventAt: at + FIRST_EVENT_DAY * DAY, events: 0, had: [],
     quarrel: null, messages: [], unread: 0, told: toldNow(s),
   };
 }

@@ -6,6 +6,8 @@ import type { FSave } from "./engine";
 import { nameOfSystem } from "./colonies";
 import { ACTS, actStart, seasonEnd } from "./season";
 import { planetAt } from "./sector";
+import { sightAt } from "./fog";
+import { PLAN_TITLE } from "./plans";
 import { RINGS } from "./finale";
 
 const H = 3_600_000;
@@ -14,17 +16,21 @@ export interface Coming { id: string; at: number; kind: "threat" | "fleet" | "sc
 export function coming(s: FSave, now: number): Coming[] {
   const out: Coming[] = [], w = s.world, name = (c: string) => planetAt(s.seed, c)?.name ?? c;
   if (s.incoming) out.push({ id: s.incoming.id, at: s.incoming.arrivesAt, kind: "threat", text: `Raid on ${s.incoming.target ? name(s.incoming.target) : s.homeName}`, view: "command" });
-  if (w?.plan) out.push({ id: "plan", at: w.plan.until, kind: "threat", text: w.plan.known ? "Their plan is ready" : "Something is being prepared", view: "command" });
+  for (const p of w?.plans ?? []) out.push({ id: p.id, at: p.until, kind: "threat", text: PLAN_TITLE[p.kind], ...(p.known ? { coord: p.staging } : { view: "command" as const }) });
+  if (w?.front.next && sightAt(s, w.front.next.coord) === "open") out.push({ id: "front", at: w.front.next.at, kind: "threat", text: `${w.front.next.dig ? "They dig in on" : "The front reaches"} ${name(w.front.next.coord)}`, coord: w.front.next.coord });
+  else if (w?.front.next) out.push({ id: "front", at: w.front.next.at, kind: "threat", text: "The front moves", view: "command" });
   if (w?.blockade) out.push({ id: "blockade", at: w.blockade.until, kind: "threat", text: `Blockade of ${nameOfSystem(s, w.blockade.system)} ends`, view: "command" });
   if (w?.event) out.push({ id: "event", at: w.event.until, kind: "season", text: "Answer needed", view: "command" });
   for (const f of s.fleets) {
     const c = f.coord;
-    if (f.phase === "out") out.push({ id: f.id, at: f.arrivesAt, kind: "fleet", text: f.siege ? `Fleet at ${RINGS[s.war?.siege.ring ?? 0]?.name ?? "The Bastion"}` : `Fleet lands on ${name(c)}`, view: "fleet" });
+    if (f.phase === "out") out.push({ id: f.id, at: f.arrivesAt, kind: "fleet", text: f.hunt ? "Your ambush meets the raid" : f.siege ? `Fleet at ${RINGS[s.war?.siege.ring ?? 0]?.name ?? "The Bastion"}` : `Fleet lands on ${name(c)}`, view: "fleet" });
     else if (f.phase === "back") out.push({ id: f.id, at: f.returnsAt!, kind: "fleet", text: "Fleet comes home", view: "fleet" });
     else if (f.phase === "holding") out.push({ id: f.id, at: f.claim!.until, kind: "fleet", text: `${name(c)} becomes yours`, view: "fleet" });
     else if (f.phase === "landed") out.push({ id: f.id, at: (f.landedAt ?? f.arrivesAt) + LANDING_WAIT_H * H, kind: "fleet", text: `Orders on ${name(c)} expire`, view: "command" });
   }
-  for (const j of s.scans) out.push({ id: j.id, at: j.finishesAt, kind: "scan", text: `${scanDef(j.kind).name} of ${j.coord}`, coord: j.coord });
+  // Scans come by the dozen: together they are one line, so they never hide a threat.
+  const [scan] = [...s.scans].sort((a, b) => a.finishesAt - b.finishesAt);
+  if (scan) out.push({ id: scan.id, at: scan.finishesAt, kind: "scan", text: s.scans.length > 1 ? `First of ${s.scans.length} scans` : `${scanDef(scan.kind).name} of ${scan.coord}`, coord: scan.coord });
   for (const q of s.queues) out.push({ id: q.id, at: q.finishesAt, kind: "work", text: q.kind === "ship" ? `${q.count} ${UNITS[q.target as ShipId].name}${q.count === 1 ? "" : "s"}` : `${ALL_FBUILDINGS.find((b) => b.id === q.target)?.name} ${q.targetLevel}`, view: "base" });
   for (const c of Object.values(s.colonies)) { const j = c.queue[0]; if (j) out.push({ id: j.id, at: j.finishesAt, kind: "work", text: `${name(c.coord)}: ${j.work === "role" ? roleDef(c.role).name : "Bulwark"} ${j.targetLevel}`, coord: c.coord }); }
   if (s.lab.study) out.push({ id: "study", at: s.lab.study.finishesAt, kind: "work", text: "Breakthrough", view: "research" });

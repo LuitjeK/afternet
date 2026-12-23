@@ -15,11 +15,11 @@ export function ForceLine({ force, empty = "none" }: { force: Force; empty?: str
   return <span className="mono" style={{ fontSize: 12 }}>{parts.join(" · ") || empty}</span>;
 }
 
-export function ShipPicker({ value, onChange, max }: { value: Record<ShipId, number>; onChange: (v: Record<ShipId, number>) => void; max: Record<ShipId, number> }) {
+export function ShipPicker({ value, onChange, max, armed }: { /** no landers */ armed?: boolean; value: Record<ShipId, number>; onChange: (v: Record<ShipId, number>) => void; max: Record<ShipId, number> }) {
   const { race } = useFrontier().save;
   return (
     <div className="ship-picker">
-      {SHIP_IDS.filter((k) => COMMON_SHIPS.includes(k) || max[k] > 0).map((k) => (
+      {SHIP_IDS.filter((k) => !(armed && k === "lander") && (COMMON_SHIPS.includes(k) || max[k] > 0)).map((k) => (
         <label key={k}>
           <span className="race-h"><ShipArt unit={k} people={race} size={34} /><span>{UNITS[k].name} <span className="muted">/ {max[k]}</span></span></span>
           <span className="stepper">

@@ -1,6 +1,6 @@
 # Frontier
 
-The game. It grew from Kevin's picks in Plans 3, 4 and 5.
+The game. It grew from Kevin's picks in Plans 3 to 6.
 Goal: the tension of scanning a target, sending ships you might lose, and seeing an attack coming at you.
 
 ## The season (Plan 5, 2.1 and 3.2, `season.ts`)
@@ -44,6 +44,8 @@ At level 5 the Shipyard, Research Lab, Scanner Array, Gun Platform and Metal Ext
 5. **Landing orders** after a win: plunder (needs landers), salvage (needs a defence scan), copy archives (needs a surface scan), sabotage (needs an activity scan; heat −2), leave. Unavailable orders show why. No answer in 12 h = plunder if possible.
 6. **Heat**: fights +1, plunder +2, salvage/archives +1, sabotage −2, cools 1 per day. At 4 the Remnant sends a raid (heat −3).
 7. **Raids**: visible from launch with ETA. ETA starts at 12 h and drops 0.5 h per breakthrough, never below 8 h. Defenders: ships at home + 2 turrets per Gun Platform level, Shield Generator blocks 10% per level. Surviving raiders take up to 30% of each stockpile. Buildings and the base are never lost (always recoverable).
+
+8. **Catch a raid** (`raids.ts`, Plan 6, 3.3): a raid leaves one Remnant world and passes the systems on its way at set times. *Catch* it in between (you fire first, no turrets; what survives flies on), *hold it up* once (6 h later and 10% smaller, for a quarter of the ships you send), or win on the world it left, which has 40% of its garrison: then the raid falls apart. After a raid, Heat brings no new one for 36 h, and raids are 30% larger in return.
 
 Planets regrow loot over 48 h and rebuild losses over 24 h; each win makes that planet 10% stronger (max +50%).
 
@@ -103,6 +105,7 @@ Simulated at 1× (4 seeds, 28 days), compared with no path: Privateer brings hom
 
 - **On landing**, per fleet at launch: any landing order, or claim with a role. If it isn't possible on arrival, the fleet waits for the player.
 - **Reinforcements** (all fleets): fly on, turn back when the extra drones are worth more than a third of the fleet's power, or always turn back. The player can still answer by hand.
+- **Raids on their way**: half the warships at home try to catch them, only when that works out in at least 60% of 24 trial fights.
 - **Raided colony**: send half the warships at home if they arrive before the raid. Survivors fly home afterwards.
 - **Warden**: Call to Arms as soon as a raid is seen.
 
@@ -160,9 +163,11 @@ Three peoples answer after your first win or claim. Everything is rule-based and
 
 ## A world that moves (Plan 5, 1.2–1.5)
 
-State in `save.world` (`world.ts`); runs from before it get it filled in by `advance`, without a reset.
+State in `save.world` (`world.ts`); filled in at the start of a season.
 
-- **Remnant plans** (`plans.ts`): from day 5, one goal at a time. They gather on one world (garrison ×1.6) for 72 h (60 h in act 3, 48 h in act 4), then act. *Retake* sends a raid of 1.7 times the usual size at one colony. *Encircle* takes one system off your supply lines for 48 h. *Strike* costs a faction a world. The plan is hidden until an activity scan of any Remnant planet, Drift intel, a listening post nearby or a Drift alliance shows it. A won landing where they gather cancels it: Heat −2, and +10 trust from a faction you saved.
+- **Three threats, too few hands** (`plans.ts`, Plan 6, 3.1): waves from day 3, two plans at once in act 1 and three after that, each with its own goal, gathering place and deadline (the first after 60 to 40 h depending on the act, the others 16 h apart). You always see the goal and the time. *Where* they gather (garrison ×1.6) takes an activity scan (the next one), a listening post nearby, or the Drift or Deep Array (all). *Retake* sends a large raid at a colony, *encircle* cuts a system off for 48 h, *strike* costs a faction a world (never its home), *push* settles up to two free worlds, *forge* builds a war foundry: every raid 15% larger until you win there (three at most). A won landing where they gather cancels a plan: Heat −2, and +10 trust from a faction you saved.
+- **The moving front** (`front.ts`, 3.2): every 60, 48, 36 or 24 h (per act) the Remnant settles a free world, the farthest from you first, and the goal is announced one step ahead. With no free world left it digs in next to you: +15% garrison, three times at most. A won landing frees a settled world or fills in the trenches. It never enters your home system and never takes a claimed world, so a long absence costs chances and not the realm. `worldAt` and `worlds` give planets as they are this season; use those in rules instead of `planetAt` and `sector`.
+- **What you let happen comes back**: foundries (12%), settled worlds (4%) and trenches (3%) make The Bastion stronger, 60% at most.
 - **Factions among themselves**: every third event is a quarrel. Back one (they win; +9/−12 trust), mediate (Data, both at 0 trust or more) or stay out. After 36 h the loser gives up a world. Nobody ever loses their last one.
 - **Events** (`events.ts`): every 48 to 72 h, 24 h to answer. The last option is always free and safe, and happens if you don't answer. No event returns within a season. Amounts grow with the day of the season.
 - **Leaders** (`leaders.ts`): fixed texts, each tied to a number in the save passing a mark. Nothing is generated.
@@ -188,8 +193,12 @@ Profile gives a link code of 16 characters; typing it on another device links it
 - **The siege** (`finale.ts`): in act four. Three rings, one after the other. Damage stays, 20% of a ring is repaired a day, and the next ring can be reached 36 hours after one breaks, so the finale takes most of the week. `readiness` is the only place that adds up strength: stockpile, ally, friends, kept promises and the Jump Gate.
 - **Endings**: `broken` (all rings), `peace` (50 scans, at most 3 plunders, 8 gentle landings, the Deep Array, 15k Data, 24 hours of talks), `held` (day 28, after one last raid on the base). No game over. After an ending there are no raids, plans or events, and you can keep looking around.
 - **Next season**: another arm of the sector with its own names (the arm is stored in the seed). `honours` carries over and nothing with power does. Starting over early keeps the season number and gives no honour.
-- New fields (`world`, `war`, `ending`, `honours`) are optional and filled in by `advance`, so running games go on.
+- Save version 10 (Plan 6, step 2) ended all earlier seasons once. Name and hall of honour carry over.
 - Balance (bot, 18 seasons each): four visits a day breaks The Bastion on day 26 to 27 every time; two visits and small orders does so in 7 of 18. A bot that plays for peace gets it in about half of its seasons.
+
+## Back in one minute (Plan 6, 5.3)
+
+After more than half an hour away you go card by card through it (`recap.ts`, `recap.tsx`): the gains, at most three fights with losses first, what the Remnant did, every decision that waits (answered on the card itself), and what stands still.
 
 ## Next
 

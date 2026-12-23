@@ -27,10 +27,10 @@ import { useFrontier } from "./state";
 import { SiegePanel } from "./war";
 import { EventCard, NewMessage, PlanCard } from "./world";
 
-interface Item { key: string; text: string; tone: "danger" | "gold" | "calm"; /** opens over the map */ card?: ReactNode; go?: () => void }
+export interface Item { key: string; text: string; tone: "danger" | "gold" | "calm"; /** opens over the map */ card?: ReactNode; go?: () => void }
 
 /** Everything that waits for you, the most urgent first. */
-function useItems(): Item[] {
+export function useItems(): Item[] {
   const g = useFrontier(), s = g.save, now = g.now, out: Item[] = [];
   if (s.ending) out.push({ key: "ending", text: "The season is over", tone: "gold", go: () => g.setView("command") });
   if (s.incoming) out.push({ key: "raid", text: `Raid on ${s.incoming.target ? planetAt(s.seed, s.incoming.target)?.name : s.homeName} in ${duration(s.incoming.arrivesAt - now)}`, tone: "danger", card: <Incoming /> });
@@ -43,7 +43,8 @@ function useItems(): Item[] {
   if (s.lab.offer) out.push({ key: "offer", text: "Choose a breakthrough", tone: "gold", card: <OfferCard /> });
   if (F.pathOpen(s)) out.push({ key: "path", text: "Choose your commander path", tone: "gold", card: <PathCard /> });
   if (specsOpen({ specs: s.specs, levels: g.levels }).length) out.push({ key: "spec", text: "A level 5 building can specialise", tone: "gold", go: () => g.setView("base") });
-  if (s.world?.plan || s.world?.blockade) out.push({ key: "plan", text: s.world.blockade ? `${nameOfSystem(s, s.world.blockade.system)} is cut off` : s.world.plan!.known ? "You know their plan" : "The Remnant prepares something", tone: "danger", card: <PlanCard /> });
+  const plans = s.world?.plans ?? [], block = s.world?.blockade;
+  if (plans.length || block) out.push({ key: "plan", text: [block && `${nameOfSystem(s, block.system)} is cut off`, plans.length > 0 && `${plans.length} ${plans.length === 1 ? "threat" : "threats"}, the first in ${duration(Math.min(...plans.map((p) => p.until)) - now)}`].filter(Boolean).join(". "), tone: "danger", card: <PlanCard /> });
   if (s.world?.unread) out.push({ key: "message", text: s.world.unread === 1 ? "A message for you" : `${s.world.unread} messages for you`, tone: "calm", card: s.world.unread === 1 ? <NewMessage /> : undefined, go: s.world.unread > 1 ? () => g.setView("factions") : undefined });
   return out;
 }

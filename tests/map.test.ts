@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
-import { fleetAt, gatherings, raidAt, raidFrom, route, viewLanes, viewSystems } from "@/game/frontier/map";
+import { fleetAt, gatherings, route, viewLanes, viewSystems } from "@/game/frontier/map";
 import { sector } from "@/game/frontier/sector";
 import { lifted, start } from "./help";
 
@@ -48,12 +48,6 @@ describe("the living map", () => {
     expect(fleetAt(back, 3 * H)).toEqual({ at: 0.25, homeward: true });
   });
 
-  it("sends raids from the farthest Remnant system", () => {
-    const s = start(0, 5);
-    expect(raidFrom(s)).toBe(9);
-    expect(raidAt({ launchedAt: 0, arrivesAt: 10 } as F.Raid, 5)).toBe(0.5);
-  });
-
   it("keeps both sides of a battle in its report, for the replay", () => {
     let s = start(0, 5);
     const p = sector(s.seed).find((x) => x.owner === "remnant" && x.system === 2)!;
@@ -70,11 +64,11 @@ describe("the living map", () => {
     const s = start(0, 5);
     const blockade = { at: "7:4:2", system: 2 };
     s.world!.blockade = { system: 2, until: 48 * H, staging: "7:4:2" };
-    s.world!.plan = null;
     expect(gatherings(s)).toEqual([blockade]);
-    s.world!.plan = { kind: "encircle", since: 0, until: 72 * H, staging: "7:5:1", system: 3, known: false };
+    const plan = { id: "p", kind: "encircle" as const, since: 0, until: 72 * H, staging: "7:5:1", system: 3, known: false };
+    s.world!.plans = [plan];
     expect(gatherings(s)).toEqual([blockade]);
-    s.world!.plan.known = true;
+    s.world!.plans = [{ ...plan, known: true }];
     expect(gatherings(s)).toEqual([{ at: "7:5:1", system: 3 }, blockade]);
   });
 });

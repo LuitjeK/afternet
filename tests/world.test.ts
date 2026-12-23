@@ -3,7 +3,8 @@ import * as F from "@/game/frontier/engine";
 import { suppliedSystems, type Colony } from "@/game/frontier/colonies";
 import { answerEvent, endQuarrel, eventOptions, optionBlocked, raiseEvent } from "@/game/frontier/events";
 import { factionAt } from "@/game/frontier/factions";
-import { BLOCKADE_H, PLAN_H, carryOutPlan, learnPlan, makePlan, wonAt, type Plan, type PlanKind } from "@/game/frontier/plans";
+import { BLOCKADE_H, PLAN_COUNT, carryOutPlan, learnPlan, makePlans, planOf, wonAt, type PlanKind } from "@/game/frontier/plans";
+import { worldAt } from "@/game/frontier/front";
 import { sector } from "@/game/frontier/sector";
 import { neutral, start } from "./help";
 
@@ -18,48 +19,54 @@ function run(seed = 4242) {
   for (const sys of [2, 3]) { const p = sector(seed).find((x) => x.system === sys)!; s.colonies[p.coord] = colony(p.coord); }
   return neutral(F.advance(s, T0));
 }
-const plan = (s: F.FSave, kind: PlanKind): Plan => {
-  for (let i = 0; i < 60; i++) {
-    s.world!.plan = null;
-    makePlan(s, T0);
-    const p = s.world!.plan as Plan | null;
-    if (p?.kind === kind) return p;
-  }
-  throw new Error(`no ${kind}`);
+/** The only plan there is, of the kind you ask for. */
+const plan = (s: F.FSave, kind: PlanKind) => {
+  s.world!.plans = [];
+  const p = planOf(s, kind, T0, T0 + 48 * H, (k) => k / 10);
+  if (!p) throw new Error(`no ${kind}`);
+  s.world!.plans = [p];
+  return p;
 };
 
 describe("The Remnant's plans", () => {
-  it("start in the second act, and gather on a Remnant world nobody holds", () => {
-    const s = F.advance(run(), T0 + 4.9 * DAY);
-    expect(s.world!.plan).toBeNull();
-    const later = F.advance(s, T0 + 5.1 * DAY), p = later.world!.plan!;
-    expect(sector(s.seed).find((x) => x.coord === p.staging)!.owner).toBe("remnant");
-    expect(factionAt(later, p.staging)).toBeNull();
-    expect(p.until - p.since).toBe(PLAN_H[2] * H);
+  it("come in waves from day three: different goals, different places, one after the other", () => {
+    expect(F.advance(run(), T0 + 2.9 * DAY).world!.plans).toEqual([]);
+    for (const [day, act] of [[3.1, 1], [8, 2]] as const) for (let seed = 1; seed < 12; seed++) {
+      const s = run(seed), w = s.world!;
+      if (act === 2) w.nextPlanAt = T0 + 7.9 * DAY;
+      const plans = F.advance(s, T0 + day * DAY).world!.plans;
+      expect(plans).toHaveLength(PLAN_COUNT[act]);
+      expect(new Set(plans.map((p) => p.staging)).size).toBe(plans.length);
+      expect(new Set(plans.map((p) => p.kind)).size).toBe(plans.length);
+      expect(new Set(plans.map((p) => p.until)).size).toBe(plans.length);
+      expect(plans.every((p) => sector(seed).some((x) => x.coord === p.staging) && !factionAt(s, p.staging))).toBe(true);
+    }
   });
 
-  it("stay hidden until a scan shows them", () => {
+  it("you learn where the next one gathers from a scan, one at a time", () => {
     let s = run();
-    plan(s, "retake");
-    expect(s.world!.plan!.known).toBe(false);
+    makePlans(s, T0);
+    s.world!.plans.forEach((p) => { p.known = false; });
     const p = sector(s.seed).find((x) => x.system === 2 && x.owner === "remnant" && !s.colonies[x.coord])!;
     s = F.scan(s, "activity", p.coord, T0, 1);
     s = F.advance(s, s.scans[0].finishesAt);
-    expect(s.world!.plan!.known).toBe(true);
-    expect(s.log.some((l) => l.text.includes("Their plan"))).toBe(true);
+    const known = s.world!.plans.filter((x) => x.known);
+    expect(known).toHaveLength(1);
+    expect(known[0].until).toBe(Math.min(...s.world!.plans.map((x) => x.until)));
+    expect(s.log.some((l) => l.text.includes("Their plan there"))).toBe(true);
   });
 
   it("retake: a large raid heads for the colony they want", () => {
     const s = run(), p = plan(s, "retake");
-    carryOutPlan(s, p.until);
-    expect(s.incoming!.target).toBe(p.coord);
-    expect(s.world!.plan).toBeNull();
+    carryOutPlan(s, p, p.until);
+    expect(s.incoming).toMatchObject({ target: p.coord, home: p.staging });
+    expect(s.world!.plans).toEqual([]);
   });
 
   it("encircle: the system sends nothing home until the blockade ends or is broken", () => {
     const s = run(), p = plan(s, "encircle");
     expect(suppliedSystems(s).has(p.system!)).toBe(true);
-    carryOutPlan(s, T0);
+    carryOutPlan(s, p, T0);
     expect(suppliedSystems(s).has(p.system!)).toBe(false);
     const broken = structuredClone(s);
     wonAt(broken, p.staging, T0);
@@ -70,15 +77,30 @@ describe("The Remnant's plans", () => {
 
   it("strike: a faction loses a world, but never the last one", () => {
     const s = run(), f = s.factions!.of.clans;
-    const extra = sector(s.seed).find((x) => x.system === 5 && !factionAt(s, x.coord))!.coord;
-    f.planets.push(extra);
+    f.planets.push(sector(s.seed).find((x) => x.system === 5 && !factionAt(s, x.coord))!.coord);
     const p = plan(s, "strike");
-    carryOutPlan(s, T0);
+    carryOutPlan(s, p, T0);
     expect(f.planets).not.toContain(p.coord);
     expect(f.planets).toHaveLength(1);
-    s.world!.plan = { ...p, coord: f.planets[0] };
-    carryOutPlan(s, T0);
+    carryOutPlan(s, { ...p, coord: f.planets[0] }, T0);
     expect(f.planets).toHaveLength(1);
+  });
+
+  it("push: free worlds become theirs, unless you were first", () => {
+    const s = run(), p = plan(s, "push"), mine = p.worlds![0];
+    s.colonies[mine] = colony(mine);
+    carryOutPlan(s, p, T0);
+    expect(worldAt(s, mine)!.owner).toBe("wild");
+    for (const c of p.worlds!.slice(1)) expect(worldAt(s, c)!.owner).toBe("remnant");
+  });
+
+  it("forge: raids grow until you win on that world", () => {
+    const s = run(), size = (x: F.FSave) => { const y = structuredClone(x); y.world!.calmUntil = 0; F.sendRaid(y, T0, { heat: 8, home: true }); return F.power(y.incoming!.force); };
+    const before = size(s), p = plan(s, "forge");
+    carryOutPlan(s, p, T0);
+    expect(size(s)).toBeGreaterThan(before * 1.05);
+    wonAt(s, p.staging, T0);
+    expect(size(s)).toBe(before);
   });
 
   it("are off when you win where they gather", () => {
@@ -86,7 +108,7 @@ describe("The Remnant's plans", () => {
     learnPlan(s, T0, "Test");
     s.heat = 5; s.heatAt = T0;
     wonAt(s, p.staging, T0);
-    expect(s.world!.plan).toBeNull();
+    expect(s.world!.plans).toEqual([]);
     expect(s.heat).toBe(3);
     expect(s.stats.foiled).toBe(1);
   });
@@ -156,14 +178,6 @@ describe("The world around a season", () => {
     for (let h = 5; h <= 480; h += 5) step = F.advance(step, T0 + h * H);
     expect(step.world).toEqual(jump.world);
     expect(step.stock).toEqual(jump.stock);
-  });
-
-  it("joins a season that began before it existed", () => {
-    const old = run();
-    delete old.world;
-    const s = F.advance(old, T0 + 10 * DAY);
-    expect(s.world!.messages.length + s.world!.events).toBeGreaterThan(0);
-    expect(F.isFSave(JSON.parse(JSON.stringify(s)))).toBe(true);
   });
 
   it("leaders speak once about what you did", () => {

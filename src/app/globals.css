@@ -682,3 +682,29 @@ details.fold[open] > summary::after { content: "▴"; }
 .small .waiting { display: flex; overflow-x: auto; scrollbar-width: none; margin-right: -8px; padding-right: 8px; }
 .small .waiting button { flex: none; }
 @media (max-width: 899px) { .frontier .tab .badge { right: auto; left: calc(50% + 8px); } }
+
+/* ---------- threats, the front and catching raids (Plan 6, step 2) ---------- */
+.threats { display: grid; gap: 10px; }
+.threats article { border: 1px solid var(--line); border-left: 4px solid var(--tone); border-radius: 10px; padding: 10px 14px 12px; }
+.threats header { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.threats header b { font-weight: 600; color: var(--tone); }
+.threats p { margin: 8px 0; font-size: 13.5px; }
+.threats p.muted { font-size: 12.5px; margin-top: 0; }
+.meet { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--line); }
+.meet .seg { display: flex; flex-wrap: wrap; }
+.meet-point rect { fill: #2a0d10e6; stroke: #ff6a52; stroke-dasharray: 3 3; }
+.starmap .meet-point text { font: 600 12px var(--font-plex), sans-serif; fill: #ffb3a4; text-anchor: middle; stroke: none; }
+.front-goal circle { fill: none; stroke: #ff9f5e; stroke-width: 2; }
+.front-goal path { fill: #ff9f5e; }
+.recap { width: min(560px, 100%); display: flex; flex-direction: column; min-height: min(440px, 80vh); max-height: 88vh; }
+.recap-body { flex: 1; overflow-y: auto; animation: moment-fade .2s ease-out; }
+.recap-body > .panel { padding: 0; border: 0; box-shadow: none; background: none; }
+.recap h2.big { margin: 4px 0 10px; font-size: 22px; line-height: 1.2; font-weight: 600; }
+.recap-dots { display: flex; gap: 4px; margin-bottom: 14px; }
+.recap-dots i { flex: 1; height: 3px; border-radius: 2px; background: #ffffff1f; }
+.recap-dots .on { background: var(--race); }
+.recap-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; }
+.recap-gain { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+.recap-gain b { display: block; font: 600 20px var(--font-mono), monospace; }
+.recap .rows .row { font-size: 13.5px; }
+@media (max-width: 899px) { .recap { min-height: 62vh; } }

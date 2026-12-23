@@ -4,6 +4,7 @@ import { neutral, start } from "./help";
 import * as D from "@/game/frontier/diplomacy";
 import { factionAt, factionTick } from "@/game/frontier/factions";
 import { askText, type Ask } from "@/game/frontier/promises";
+import { worldAt } from "@/game/frontier/front";
 import { planetAt, sector } from "@/game/frontier/sector";
 
 const H = 3_600_000;
@@ -32,7 +33,7 @@ describe("Promises", () => {
         for (const [id, a] of Object.entries(s.factions!.asks)) {
           kinds.add(`${id} ${a.kind}`);
           expect(askText(s, a)).not.toMatch(/undefined|NaN/);
-          if ("coord" in a) { expect(planetAt(seed, a.coord)!.owner).toBe("remnant"); expect(planetAt(seed, a.coord)!.system).toBeLessThanOrEqual(3); expect(factionAt(s, a.coord)).toBeNull(); }
+          if ("coord" in a) { expect(worldAt(s, a.coord)!.owner).toBe("remnant"); expect(planetAt(seed, a.coord)!.system).toBeLessThanOrEqual(3); expect(factionAt(s, a.coord)).toBeNull(); }
         }
       }
       expect(Math.min(...trust(s))).toBeGreaterThanOrEqual(0); // ignoring them is free

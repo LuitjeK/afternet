@@ -9,6 +9,7 @@ import type { FactionId } from "./factions";
 import { bonusOf, ringNow } from "./finale";
 import { partnerShips } from "./joint";
 import { mine } from "./breakthroughs";
+import { meetBattle } from "./raids";
 import { projectOn } from "./war";
 
 export interface Forecast {
@@ -62,6 +63,13 @@ export function forecastRaid(s: FSave, r: Raid): Forecast {
     return { won: held, lost: lostShips(res.defender.lost) };
   });
   return sum(results, lostShips(def), false);
+}
+
+/** Lying in wait for a raid between the systems. */
+export function forecastMeet(s: FSave, send: Partial<Ships>, r: Raid): Forecast | null {
+  const out = { ...send, lander: 0 }, sent = lostShips(out);
+  if (!sent) return null;
+  return sum(times((seed) => { const res = meetBattle(s, out, r, seed), lost = lostShips(res.attacker.lost); return { won: res.won, lost: Math.round(mine(s, "lifeboats") ? (lost * 2) / 3 : lost) }; }), sent, false);
 }
 
 /** An attack on the ring of The Bastion that stands. */
