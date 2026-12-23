@@ -142,7 +142,7 @@ export function endQuarrel(s: FSave, at: number) {
     w.of[lose].planets.pop();
     s.stats.factionLost = { ...s.stats.factionLost, [lose]: (s.stats.factionLost?.[lose] ?? 0) + 1 };
     if (win !== "drift") w.of[win].planets.push(lost);
-    addLog(s, "faction", `${Name(win)} won the quarrel. ${planetAt(s.seed, lost)!.name} ${win === "drift" ? `was left empty by ${theName(lose)}` : `changed hands: ${theName(lose)} had to leave`}.`, at);
+    addLog(s, "faction", `${Name(win)} won the quarrel. ${planetAt(s.seed, lost)!.name} ${win === "drift" ? `was left empty by ${theName(lose)}` : `changed hands: ${theName(lose)} had to leave`}.`, at, { kind: "quarrel", place: planetAt(s.seed, lost)!.name });
   }
 }
 

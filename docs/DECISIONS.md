@@ -75,3 +75,5 @@
 | 2026-12-23 | **Captains are captured, never killed** (Plan 6, 4.2) | Loss must be recoverable, and somebody to free is a reason to go back |
 | 2026-12-23 | **Three generals with a weak spot** (Plan 6, 3.4) that works by itself once known | The enemy gets a face, and what you learned stays useful even though they grow |
 | 2026-12-23 | Plans you broke now count at The Bastion, the rings are about 10% stronger, and what you let happen can add up to 75% | In simulation a builder who never fought still did as well at the siege as somebody who fought all season |
+| 2026-12-23 | **The base drawing replaces the list of buildings** (Plan 6, 5.2) | Two ways to do the same thing on one page made the page long and the drawing a decoration |
+| 2026-12-23 | Moments, film and paper are computed from what the save already holds | Nothing can disagree with what happened, and saves from step 2 keep working |
