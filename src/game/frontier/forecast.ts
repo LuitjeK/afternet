@@ -13,7 +13,7 @@ import { captainHold, captainOf } from "./captains";
 import { mine } from "./breakthroughs";
 import { readRaid } from "./generals";
 import { meetBattle, type Lead } from "./raids";
-import { APPROACHES, FORMATIONS, RING_FORMATION, knownFormation, stands, type ApproachId, type Formation } from "./tactics";
+import { APPROACHES, FORMATIONS, RING_FORMATION, gritOf, knownFormation, stands, type ApproachId, type Formation } from "./tactics";
 import { projectOn } from "./war";
 
 export interface Forecast {
@@ -57,7 +57,7 @@ export function forecastLanding(s: FSave, coord: string, send: Partial<Ships>, p
   let claimed = 0, loot = 0;
   const results = times((seed, i) => {
     const them: Force = free ?? { drone: range(p.defence!.drones, rand(seed + 1)), turret: range(p.defence!.turrets, rand(seed + 2)) };
-    const how = form ?? any[i % 3], fought = total(them) > 0, after = aftermath(s, { ...lead, form: how, fought }), strikes = p.known === "remnant" ? strikeGuess(s, coord, after) : 0;
+    const how = form ?? any[i % 3], fought = total(them) > 0, after = aftermath(s, { ...lead, form: how, fought, grit: gritOf(them) }), strikes = p.known === "remnant" ? strikeGuess(s, coord, after) : 0;
     const load = (left: Partial<Ships>) => { loot += Math.min(cargoRoom(s, left) * captainHold(captainOf(s, lead.captain)), all_ * keep) * after.loot; };
     // Holding on: a lander has to be left after the landing, and after their counterattack if it comes.
     const holds = (left: Partial<Ships>) => {
@@ -80,15 +80,17 @@ export function forecastLanding(s: FSave, coord: string, send: Partial<Ships>, p
   return { ...sum(results, sent, !free && !p.defence!.exact), ...(landers ? { claim: claimed / RUNS } : {}), ...(there && !free ? { loot: Math.round(loot / RUNS) } : {}) };
 }
 
-/** The three approaches next to each other for one landing. What you don't know stays null. */
-export interface LandingOption { id: ApproachId; odds: Forecast | null; /** chance that they call for help */ help: number; wait: number; hold: number; outpost: Cost; level: number; /** from the fight itself */ heat: number }
+/** The three approaches next to each other for one landing. Without an exact scan the hours and the level are a range. */
+export interface LandingOption { id: ApproachId; odds: Forecast | null; /** chance that they call for help */ help: number; wait: [number, number]; hold: number; outpost: Cost; level: [number, number]; /** from the fight itself */ heat: number }
 export function compareLandings(s: FSave, coord: string, send: Partial<Ships>, partner: FactionId | undefined, lead: Lead, now: number): LandingOption[] {
-  const form = knownFormation(s, coord, now), price = nextClaimCost(s);
+  const p = planets(s).find((x) => x.coord === coord)!, form = knownFormation(s, coord, now), price = nextClaimCost(s), held = p.colony?.occupier, d = p.defence;
+  const grit = held ? [gritOf(held), gritOf(held)] : d ? [0, 1].map((i) => gritOf({ drone: d.drones[i], turret: d.turrets[i] })) : [0, 1];
   return APPROACHES.map(({ id }) => {
-    const l = { ...lead, approach: id }, a = approachFor(s, l), after = aftermath(s, { ...l, form: form ?? "wall", fought: true }), hidden = !partner && !a.wait && unseen(send);
+    const at = (g: number) => { const l = { ...lead, approach: id, grit: g }; return { a: approachFor(s, l), after: aftermath(s, { ...l, form: form ?? "wall", fought: true }) }; };
+    const lo = at(grit[0]), hi = at(grit[1]), { a, after } = at((grit[0] + grit[1]) / 2), hidden = !partner && !a.wait && unseen(send);
     return {
-      id, odds: forecastLanding(s, coord, send, partner, l, now), help: hidden ? 0 : helpGuess(s, coord, a.help) * jointHush(partner && { id: partner, ships: fleetSet({}) }), wait: a.wait, hold: holdHours(s, coord, after.hold),
-      outpost: { metals: Math.round((price.metals ?? 0) * after.outpost), minerals: Math.round((price.minerals ?? 0) * after.outpost) }, level: after.level, heat: hidden ? 0 : a.heat + (form ? FORMATIONS[form].heat : 0),
+      id, odds: forecastLanding(s, coord, send, partner, { ...lead, approach: id }, now), help: hidden ? 0 : helpGuess(s, coord, a.help) * jointHush(partner && { id: partner, ships: fleetSet({}) }), wait: [lo.a.wait, hi.a.wait], hold: holdHours(s, coord, after.hold),
+      outpost: { metals: Math.round((price.metals ?? 0) * after.outpost), minerals: Math.round((price.minerals ?? 0) * after.outpost) }, level: [lo.after.level, hi.after.level], heat: hidden ? 0 : a.heat + (form ? FORMATIONS[form].heat : 0),
     };
   });
 }
