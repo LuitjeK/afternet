@@ -35,7 +35,7 @@ At level 5 the Shipyard, Research Lab, Scanner Array, Gun Platform and Metal Ext
 
 1. **Scan** a planet in Sector 7 (coordinates `7:system:planet`, home `7:1:1`).
    - Surface scan: owner, loot, defences as a rough range (the range is skewed, so the middle is not the truth).
-   - Defence scan: exact drones and turrets *at that moment*. Intel shows its age.
+   - Defence scan: exact drones and turrets *at that moment*. Intel shows its age and its source: a trap's transmitter, the old telescope, the scout or the Drift also give exact numbers, and the planet panel says so.
    - Activity scan: alert level and the chance they call for help.
    - Every scan can be noticed (10 / 30 / 20%): alert +1, which means +15% defenders and +15% reinforcement chance. Alert drops 1 per 12 h.
 2. **Send a fleet**: escorts (beat drones), strikers (beat turrets), landers (carry 250 each). Fleet speed = slowest ship. Fuel in Minerals.

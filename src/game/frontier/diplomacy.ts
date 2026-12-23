@@ -90,7 +90,7 @@ export function buyIntel(save: FSave, coord: string, now: number): FSave {
   if (!def || def.owner === "home" || s.colonies[coord] || factionAt(s, coord)) throw new GameError("Pick another planet.");
   if (!canPay(s.stock, cost)) throw new GameError("Not enough Data.");
   s.stock = pay(s.stock, cost);
-  s.intel[coord] = fullIntel(s, coord, now);
+  s.intel[coord] = fullIntel(s, coord, now, "the Drift");
   learnPlan(s, now, "The Drift told you");
   s.factions!.of.drift.dealAt = now + INTEL_EVERY_H * H;
   return s;

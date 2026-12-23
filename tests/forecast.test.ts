@@ -23,7 +23,7 @@ describe("The forecast", () => {
 
   it("agrees with what really happens", () => {
     const base = run();
-    base.intel[target.coord] = F.fullIntel(base, target.coord, T0);
+    base.intel[target.coord] = F.fullIntel(base, target.coord, T0, "the Drift");
     for (const send of [{ escort: 2, striker: 1 }, { escort: 3, striker: 3 }, { escort: 5, striker: 5 }, { escort: 20, striker: 20 }]) {
       const f = forecastLanding(base, target.coord, send)!;
       let won = 0, n = 0;

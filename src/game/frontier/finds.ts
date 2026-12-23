@@ -77,12 +77,12 @@ export function findOptions(s: FSave, f: Fleet, at: number): FindOption[] {
   if (kind === "ambush") {
     const bait = baitForce(s, n, at), d = grown(s, 60 + 30 * n, at);
     return [
-      { label: "Turn and fight", text: `${bait.drone} drones. Beat them and the transmitter is yours: +${d} Data, and a scan of every world here.`, run: (x, g, t) => {
+      { label: "Turn and fight", text: `${bait.drone} drones. Beat them and the transmitter is yours: +${d} Data, and the exact defences of every world here.`, run: (x, g, t) => {
         const res = battle({ ...g.ships }, bait, g.seed + 5, captainMods(landingMods(x), captainOf(x, g.captain)), raidMods(x)), before = shipCount(g.ships), gone = surviveBattle(x, g, res), lost = shipCount(gone), won = res.won && shipCount(g.ships) > 0;
         x.stats.shipsLost += lost;
         afterFight(x, g.captain, { won, share: lost / before, wiped: shipCount(g.ships) === 0, right: false, where: worlds(x).find((p) => p.system === n && p.owner === "remnant" && !x.colonies[p.coord])?.coord, seed: g.seed }, t);
-        if (won) { load(g, { data: d }); lookAround(x, n, t); }
-        const body = won ? `You broke the trap and lost ${lost} ship${lost === 1 ? "" : "s"}. The transmitter held ${d} Data, and the plans of every world around it.` : `The trap held. You lost ${lost} ship${lost === 1 ? "" : "s"}${shipCount(g.ships) ? ", the rest got away" : ", and nobody came home"}.`;
+        if (won) { load(g, { data: d }); lookAround(x, n, t, "the transmitter in the trap"); }
+        const body = won ? `You broke the trap and lost ${lost} ship${lost === 1 ? "" : "s"}. The transmitter held ${d} Data, and the exact defences of every world in this system.` : `The trap held. You lost ${lost} ship${lost === 1 ? "" : "s"}${shipCount(g.ships) ? ", the rest got away" : ", and nobody came home"}.`;
         addReport(x, { at: t, kind: "battle", title: won ? "The trap broke" : "Lost in a trap", body, won, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: battleSides(res, "attacker") });
         return body;
       } },
@@ -93,7 +93,7 @@ export function findOptions(s: FSave, f: Fleet, at: number): FindOption[] {
     const big = grown(s, 90 + 60 * n, at), small = grown(s, 30 + 20 * n, at);
     return [
       { label: "Push the reactor", text: `Two in three: the whole archive, +${big} Data. Otherwise it blows, and you lose one ship in five.`, run: (x, g) => { if (rand(g.seed + 9) < 2 / 3) { load(g, { data: big }); return `The archive opened all at once. +${big} Data.`; } const k = shipCount(g.ships) > 1 ? shed(x, g, 0.2) : 0; return `The reactor went. It took ${k ? `${k} ship${k === 1 ? "" : "s"} and ` : ""}the archive with it.`; } },
-      { label: "Turn the telescope around", text: "An exact scan of every world in this system and the ones next to it.", run: (x, _, t) => { lookAround(x, n, t, true); return "The old telescope still knew where to look. You have an exact scan of everything around here."; } },
+      { label: "Turn the telescope around", text: "An exact scan of every world in this system and the ones next to it.", run: (x, _, t) => { lookAround(x, n, t, "the old telescope", true); return "The old telescope still knew where to look. You have an exact scan of everything around here."; } },
       { label: "Copy what still works", text: `+${small} Data. No risk.`, run: (_, g) => { load(g, { data: small }); return `You copied what still worked: +${small} Data.`; } },
     ];
   }
@@ -107,9 +107,9 @@ export function findOptions(s: FSave, f: Fleet, at: number): FindOption[] {
 }
 
 /** Exact intel on everything in a system, and next to it. */
-function lookAround(s: FSave, n: number, at: number, wide = false) {
+function lookAround(s: FSave, n: number, at: number, from: string, wide = false) {
   const near = new Set([n, ...(wide ? LANES.flatMap(([a, b]) => (a === n ? [b] : b === n ? [a] : [])) : [])]);
-  for (const p of worlds(s)) if (near.has(p.system) && p.owner !== "home" && !s.colonies[p.coord] && !factionAt(s, p.coord)) s.intel[p.coord] = fullIntel(s, p.coord, at);
+  for (const p of worlds(s)) if (near.has(p.system) && p.owner !== "home" && !s.colonies[p.coord] && !factionAt(s, p.coord)) s.intel[p.coord] = fullIntel(s, p.coord, at, from);
 }
 
 export function exploreBlocked(s: FSave, system: number): string | null {

@@ -55,7 +55,7 @@ export interface FQueue { id: string; kind: "building" | "ship"; target: string;
 export interface PlanetState { alert: number; alertAt: number; lostDrones: number; lostTurrets: number; lostAt: number; taken: number; takenAt: number; adapted: number; /** a fleet of yours stood here */ landed?: boolean }
 export interface Intel {
   surface?: { at: number; owner: Owner; loot: Required<Cost>; drones: [number, number]; turrets: [number, number] };
-  defence?: { at: number; drones: number; turrets: number };
+  defence?: { at: number; drones: number; turrets: number; /** who told you, if it wasn't a scan of your own */ from?: string };
   activity?: { at: number; alert: number; reinforce: number };
 }
 export interface ScanJob { id: string; kind: ScanKind; coord: string; startedAt: number; finishesAt: number; seed: number }
@@ -562,12 +562,12 @@ function surfaceIntel(s: FSave, coord: string, at: number, seed: number): Intel[
 /** You see for yourself who is there now. */
 export const reveal = (s: FSave, coord: string, at: number) => { s.intel[coord] = { surface: surfaceIntel(s, coord, at, s.seed + Math.round(at / H)) }; };
 
-/** Everything about one planet, exactly. */
-export function fullIntel(s: FSave, coord: string, at: number): Intel {
+/** Everything about one planet, exactly, and who told you. */
+export function fullIntel(s: FSave, coord: string, at: number, from: string): Intel {
   const g = garrisonNow(s, coord, at);
   return {
     surface: { at, owner: worldAt(s, coord)!.owner, loot: lootNow(s, coord, at), drones: [g.drones, g.drones], turrets: [g.turrets, g.turrets] },
-    defence: { at, ...g },
+    defence: { at, ...g, from },
     activity: { at, alert: alertNow(s, coord, at), reinforce: reinforceChance(s, coord, at) },
   };
 }
@@ -580,7 +580,7 @@ function shareScan(s: FSave, at: number) {
   const seen = (p: PlanetDef) => s.intel[p.coord]?.surface?.at ?? -1;
   const p = [...open].sort((a, b) => seen(a) - seen(b) || a.system - b.system)[0];
   if (!p) return;
-  if (ally.id === "drift") s.intel[p.coord] = fullIntel(s, p.coord, at);
+  if (ally.id === "drift") s.intel[p.coord] = fullIntel(s, p.coord, at, "your allies, the Drift");
   else s.intel[p.coord] = { ...s.intel[p.coord], surface: surfaceIntel(s, p.coord, at, s.seed + s.factions!.tick * 613) };
   log(s, "faction", `Your allies shared a scan of ${p.name} (${p.coord}).`, at);
 }
@@ -1611,15 +1611,18 @@ export interface PlanetView extends PlanetDef {
   /** The faction that lives here, if any. */
   faction: FactionId | null;
   /** What you believe about the defences: exact (from a defence scan), a range, or unknown. */
-  defence: { drones: [number, number]; turrets: [number, number]; exact: boolean; at: number } | null;
+  defence: { drones: [number, number]; turrets: [number, number]; exact: boolean; at: number; /** where you know it from */ from: string } | null;
 }
+
+/** Where exact numbers come from. Saves from before this was kept: a full report has every part from the same moment. */
+const toldBy = (i: Intel) => i.defence!.from ?? (i.surface?.at === i.defence!.at && i.activity?.at === i.defence!.at ? "a full report" : "defence scan");
 
 export function planets(s: FSave): PlanetView[] {
   return worlds(s).map((p) => {
     const intel = s.intel[p.coord] ?? {}, raid = s.incoming;
     const d0 = intel.defence && (!intel.surface || intel.defence.at >= intel.surface.at)
-      ? { drones: [intel.defence.drones, intel.defence.drones] as [number, number], turrets: [intel.defence.turrets, intel.defence.turrets] as [number, number], exact: true, at: intel.defence.at }
-      : intel.surface ? { drones: intel.surface.drones, turrets: intel.surface.turrets, exact: false, at: intel.surface.at } : null;
+      ? { drones: [intel.defence.drones, intel.defence.drones] as [number, number], turrets: [intel.defence.turrets, intel.defence.turrets] as [number, number], exact: true, at: intel.defence.at, from: toldBy(intel) }
+      : intel.surface ? { drones: intel.surface.drones, turrets: intel.surface.turrets, exact: false, at: intel.surface.at, from: "surface scan" } : null;
     // A raid left from here after you looked: most of its ships are gone, and you can tell.
     const thin = (r: [number, number]): [number, number] => [Math.round(r[0] * EMPTY_HOME), Math.round(r[1] * EMPTY_HOME)];
     const d = d0 && raid?.home === p.coord && d0.at < raid.launchedAt ? { ...d0, drones: thin(d0.drones), turrets: thin(d0.turrets) } : d0;

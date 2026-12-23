@@ -8,7 +8,7 @@ import { sector } from "@/game/frontier/sector";
 const MIN = 60_000, H = 60 * MIN, DAY = 24 * H, T0 = Date.UTC(2026, 11, 23, 12);
 const fresh = (seed = 4242) => { const s = F.newFrontier("tester", "", T0, seed, "vael"); s.stock = { metals: 90_000, minerals: 90_000, data: 90_000 }; s.levels.scanner_array = 6; return s; };
 const inSystem = (n: number, seed = 4242) => sector(seed).filter((p) => p.system === n);
-const look = (s: F.FSave, coord: string) => { s.intel[coord] = F.fullIntel(s, coord, T0); return s; };
+const look = (s: F.FSave, coord: string) => { s.intel[coord] = F.fullIntel(s, coord, T0, "the Drift"); return s; };
 
 describe("Fog", () => {
   it("starts with your own system and two signals", () => {
