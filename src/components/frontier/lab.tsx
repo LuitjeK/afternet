@@ -5,7 +5,7 @@
 import { useState } from "react";
 import type { Stock } from "@/game/config";
 import * as F from "@/game/frontier/engine";
-import { AREAS, BREAKTHROUGHS, MAX_BREAKTHROUGHS, breakDef, mine, remnantTakes, type BreakId } from "@/game/frontier/breakthroughs";
+import { AREAS, BREAKTHROUGHS, MAX_BREAKTHROUGHS, breakDef, mine, remnantTakes, studySeconds, type BreakId } from "@/game/frontier/breakthroughs";
 import { missing, studyNeeds } from "@/game/frontier/needs";
 import { offerSize } from "@/game/frontier/races";
 import { spec } from "@/game/frontier/specs";
@@ -100,7 +100,7 @@ export function ResearchScreen() {
       <div className="grid g2">
         <OfferCard />
         <StudyPanel />
-        <Held title="Your breakthroughs" ids={s.lab.mine} side="mine" empty="None yet. Your first study takes 6 hours." />
+        <Held title="Your breakthroughs" ids={s.lab.mine} side="mine" empty={`None yet. Your first study takes ${duration(studySeconds(0) * 1000)}.`} />
         <Held title="In Remnant hands" ids={s.lab.theirs} side="theirs" empty="Nothing yet. They take one every time you choose." />
       </div>
       <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Every breakthrough also brings raids half an hour closer: they now take {F.raidEtaHours(s)} h, never less than {spec(s, "open_institute") ? 6 : 8} h.</p>

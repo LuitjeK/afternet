@@ -34,9 +34,9 @@ export const UNITS: Record<UnitId, UnitDef> = {
 
 export interface ShipDef { id: ShipId; cost: Cost; seconds: number; /** travel time factor; a fleet moves at its slowest ship */ speed: number }
 export const SHIPS: ShipDef[] = [
-  { id: "escort", cost: { metals: 120, minerals: 40 }, seconds: 90, speed: 1 },
-  { id: "striker", cost: { metals: 160, minerals: 90, data: 10 }, seconds: 120, speed: 1.15 },
-  { id: "lander", cost: { metals: 140, minerals: 80 }, seconds: 100, speed: 1.3 },
+  { id: "escort", cost: { metals: 110, minerals: 48 }, seconds: 90, speed: 1 },
+  { id: "striker", cost: { metals: 145, minerals: 95, data: 10 }, seconds: 120, speed: 1.15 },
+  { id: "lander", cost: { metals: 130, minerals: 85 }, seconds: 100, speed: 1.3 },
   { id: "corsair", cost: { metals: 190, minerals: 100, data: 10 }, seconds: 130, speed: 0.9 },
   { id: "sentinel", cost: { metals: 220, minerals: 110, data: 5 }, seconds: 150, speed: 1.3 },
   { id: "phantom", cost: { metals: 170, minerals: 130, data: 25 }, seconds: 140, speed: 0.8 },
@@ -129,9 +129,9 @@ export function workSeconds(work: ColonyWork, target: number) {
   return Math.round(work === "role" ? 7200 * 2.3 ** (target - 2) : 2700 * 2.1 ** (target - 1));
 }
 /** Every colony makes the next one more expensive. */
-export const claimCost = (colonies: number): Cost => grow({ metals: 400, minerals: 250 }, 1.5 ** colonies);
+export const claimCost = (colonies: number): Cost => grow({ metals: 350, minerals: 250 }, 1.5 ** colonies);
 /** Hours your fleet must hold a planet before the outpost stands. */
-export const HOLD_WILD_H = 2;
+export const HOLD_WILD_H = 1;
 export const HOLD_REMNANT_H = 8;
 /** Extra chance (on top of the planet's call for help) that the Remnant strikes back while you hold it. */
 export const STRIKE_BASE = 0.25;
@@ -161,10 +161,10 @@ export const SYSTEM_BONUS: Record<number, string> = {
 
 export type FBuildingId = "shipyard" | "research_lab" | "scanner_array" | "gun_platform" | "shield_generator";
 export const FRONTIER_BUILDINGS: (Omit<BuildingDef, "id"> & { id: FBuildingId })[] = [
-  { id: "shipyard", name: "Shipyard", blurb: "Builds escorts, strikers and landers. Every level also makes your ships better.", baseCost: { metals: 200, minerals: 120 }, baseSeconds: 300, max: 10, effect: "Ships build 10% faster, hit and hold 3% more, fly 2% faster" },
-  { id: "research_lab", name: "Research Lab", blurb: "Where studies happen. Later studies need a higher level, and from level 3 the heavier breakthroughs come within reach.", baseCost: { metals: 220, minerals: 200, data: 40 }, baseSeconds: 900, max: 5, effect: "Studies 6% faster, and the next studies open up" },
+  { id: "shipyard", name: "Shipyard", blurb: "Builds escorts, strikers and landers. Every level also makes your ships better.", baseCost: { metals: 185, minerals: 125 }, baseSeconds: 300, max: 10, effect: "Ships build 10% faster, hit and hold 3% more, fly 2% faster" },
+  { id: "research_lab", name: "Research Lab", blurb: "Where studies happen. Later studies need a higher level, and from level 3 the heavier breakthroughs come within reach.", baseCost: { metals: 210, minerals: 200, data: 40 }, baseSeconds: 900, max: 5, effect: "Studies 6% faster, and the next studies open up" },
   { id: "scanner_array", name: "Scanner Array", blurb: "Runs scans on other planets. One scan at a time per level.", baseCost: { metals: 150, minerals: 150, data: 30 }, baseSeconds: 300, max: 6, effect: "+1 scan at a time, scans 10% faster" },
-  { id: "gun_platform", name: "Gun Platform", blurb: "Two turrets that defend your home when the Remnant comes.", baseCost: { metals: 250, minerals: 100 }, baseSeconds: 420, max: 10, effect: "+2 home turrets" },
+  { id: "gun_platform", name: "Gun Platform", blurb: "Two turrets that defend your home when the Remnant comes.", baseCost: { metals: 230, minerals: 110 }, baseSeconds: 420, max: 10, effect: "+2 home turrets" },
   { id: "shield_generator", name: "Shield Generator", blurb: "A dome over your home. Weakens every shot fired at it.", baseCost: { metals: 300, minerals: 250, data: 40 }, baseSeconds: 600, max: 5, effect: "−10% damage taken at home" },
 ];
 /** Production buildings: the base economy. */
@@ -177,8 +177,10 @@ export const ALL_FBUILDINGS = [...ECON_BUILDINGS, ...FRONTIER_BUILDINGS] as (Omi
  * planets should matter more than one more level at home.
  */
 type AnyBuilding = Omit<BuildingDef, "id"> & { id: string };
+/** The first levels cost a fraction of the curve, so the first days are for building. From level 6 it is the full price. */
+const EARLY = [0.5, 0.5, 0.6, 0.75, 0.9];
 export const baseCost = (def: AnyBuilding, target: number): Cost => {
-  const c = buildingCost(def as BuildingDef, target), f = 1.18 ** (target - 1);
+  const c = buildingCost(def as BuildingDef, target), f = 1.18 ** (target - 1) * (EARLY[target - 1] ?? 1);
   return Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round((v ?? 0) * f)])) as Cost;
 };
 export const baseSeconds = (def: AnyBuilding, target: number) => Math.round(buildingSeconds(def as BuildingDef, target) * 1.15 ** (target - 1));
@@ -195,5 +197,5 @@ export const F_START_LEVELS: Record<string, number> = {
   metal_extractor: 2, mineral_refinery: 2, solar_array: 3, data_uplink: 1, storage_depot: 0,
   shipyard: 1, research_lab: 1, scanner_array: 1, gun_platform: 1, shield_generator: 0,
 };
-export const F_START_STOCK = { metals: 1200, minerals: 700, data: 150 };
+export const F_START_STOCK = { metals: 1800, minerals: 1200, data: 260 };
 export const F_START_SHIPS: Record<ShipId, number> = { escort: 4, striker: 3, lander: 2, corsair: 0, sentinel: 0, phantom: 0 };

@@ -860,13 +860,15 @@ function dock(s: FSave, f: Fleet) {
 export interface FObjective { id: string; text: string; reward: Cost; done: (s: FSave) => boolean }
 export const F_OBJECTIVES: FObjective[] = [
   { id: "f-scan", text: "Scan a planet", reward: { data: 60 }, done: (s) => s.stats.scans >= 1 },
+  { id: "f-mine", text: "Raise the Metal Extractor to level 3", reward: { metals: 250, minerals: 100 }, done: (s) => (s.levels.metal_extractor ?? 0) >= 3 },
+  { id: "f-claim", text: "Claim your first planet: send a lander to an unclaimed world in your home system", reward: { metals: 500, minerals: 400 }, done: (s) => (s.stats.claimed ?? 0) >= 1 },
   { id: "f-dscan", text: "Run a defence scan", reward: { data: 80 }, done: (s) => s.stats.defenceScans >= 1 },
   { id: "f-break", text: "Make your first breakthrough", reward: { metals: 400, data: 60 }, done: (s) => s.lab.mine.length >= 1 },
+  { id: "f-yard", text: "Raise the Shipyard to level 2", reward: { metals: 300, minerals: 200 }, done: (s) => (s.levels.shipyard ?? 0) >= 2 },
   { id: "f-lab", text: "Raise the Research Lab to level 2", reward: { minerals: 300, data: 80 }, done: (s) => (s.levels.research_lab ?? 0) >= 2 },
   { id: "f-ships", text: "Build 5 ships", reward: { metals: 300, minerals: 200 }, done: (s) => s.stats.shipsBuilt >= 5 },
   { id: "f-win", text: "Win a landing on a Remnant planet", reward: { metals: 500 }, done: (s) => s.stats.wins >= 1 },
   { id: "f-plunder", text: "Bring home 3,000 resources", reward: { minerals: 600 }, done: (s) => s.stats.plundered >= 3000 },
-  { id: "f-claim", text: "Claim your first planet", reward: { metals: 400, minerals: 300 }, done: (s) => (s.stats.claimed ?? 0) >= 1 },
   { id: "f-path", text: "Choose your commander path", reward: { metals: 300, minerals: 300 }, done: (s) => !!s.path },
   { id: "f-realm", text: "Hold 3 colonies at once", reward: { metals: 800, minerals: 500 }, done: (s) => activeColonies(s).length >= 3 },
   { id: "f-friend", text: "Win the trust of a faction (30 or more)", reward: { data: 200 }, done: (s) => !!s.factions && Object.values(s.factions.of).some((f) => f.trust >= 30) },
@@ -1490,7 +1492,8 @@ export function renameHome(save: FSave, name: string, now: number): FSave {
 
 export interface PlanetView extends PlanetDef {
   intel: Intel;
-  scanning: ScanKind[];
+  /** Scans of this planet that are running, the first to finish first. */
+  scanning: ScanJob[];
   fleet: Fleet | undefined;
   colony: Colony | undefined;
   /** The faction that lives here, if any. */
@@ -1507,7 +1510,7 @@ export function planets(s: FSave): PlanetView[] {
       : intel.surface ? { drones: intel.surface.drones, turrets: intel.surface.turrets, exact: false, at: intel.surface.at } : null;
     return {
       ...p, intel, defence: d, colony: s.colonies[p.coord], faction: factionAt(s, p.coord),
-      scanning: s.scans.filter((j) => j.coord === p.coord).map((j) => j.kind),
+      scanning: s.scans.filter((j) => j.coord === p.coord).sort((a, b) => a.finishesAt - b.finishesAt),
       fleet: s.fleets.find((f) => f.coord === p.coord && f.phase !== "home"),
     };
   });

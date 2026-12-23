@@ -100,7 +100,7 @@ describe("Factions", () => {
   it("offer a market, a warband and intel, each with its own wait and better terms for friends", () => {
     let s = run();
     s = D.market(s, "metals", "data", 9_000, T0);
-    expect(s.stock).toMatchObject({ metals: 47_000, data: 5_750 });
+    expect(s.stock).toMatchObject({ metals: 47_000, data: 6_000 });
     expect(() => D.market(s, "metals", "data", 100, T0)).toThrow(/Ready again/);
     s = D.hireWarband(s, T0);
     expect(s.ships).toMatchObject({ escort: 65, striker: 43 });

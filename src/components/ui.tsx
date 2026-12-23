@@ -38,9 +38,11 @@ export function Countdown({ endsAt, now }: { endsAt: number; now: number }) {
   return <span className="mono" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{endsAt <= now ? "complete" : duration(endsAt - now)}</span>;
 }
 
+/** How far along something is, 0 to 1. */
+export const doneShare = (startedAt: number, endsAt: number, now: number) => Math.min(1, Math.max(0, (now - startedAt) / (endsAt - startedAt)));
+
 export function Progress({ startedAt, endsAt, now, tone }: { startedAt: number; endsAt: number; now: number; tone?: "gold" | "blue" }) {
-  const pct = Math.min(100, Math.max(0, ((now - startedAt) / (endsAt - startedAt)) * 100));
-  return <div className={`bar ${tone ?? ""}`}><i style={{ width: `${pct}%` }} /></div>;
+  return <div className={`bar ${tone ?? ""}`}><i style={{ width: `${doneShare(startedAt, endsAt, now) * 100}%` }} /></div>;
 }
 
 interface PanelProps { title?: ReactNode; meta?: ReactNode; children: ReactNode; className?: string }

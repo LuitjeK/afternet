@@ -13,7 +13,7 @@ import { IconClose } from "../icons";
 import { RewardLine, ago, duration, range, usePhone } from "../ui";
 import { flightNeeds, missing, roleNeeds } from "@/game/frontier/needs";
 import { Needs, useLive } from "./needs";
-import { ForceLine, ORDER_LABEL, ShipPicker } from "./parts";
+import { ForceLine, ORDER_LABEL, ScanBar, ShipPicker } from "./parts";
 import { TurnWorld } from "./path";
 import { PEOPLE_COLOR } from "./ships";
 import { useFrontier } from "./state";
@@ -127,13 +127,14 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
       <div className="scan-grid">
         {SCANS.map((k) => {
           const cost = F.scanCost(s, k.id, coord);
-          const running = p.scanning.includes(k.id);
+          const running = p.scanning.find((j) => j.kind === k.id);
           return (
             <div key={k.id} className="scan-opt">
               <b>{k.name}</b>
               <span className="muted">{k.blurb}</span>
               <span className="mono" style={{ fontSize: 11 }}>{F.scanMinutes(s, k.id, coord, g.levels)} min · {cost.data} Data · {Math.round(F.noticeChance(s, k.id, coord) * 100)}% they notice</span>
-              <button className="btn sm" disabled={running || !g.canAfford(cost)} onClick={() => g.run((sv, t) => F.scan(sv, k.id, coord, t), `${k.name} started.`)}>{running ? "Scanning…" : "Scan"}</button>
+              <button className="btn sm" disabled={!!running || !g.canAfford(cost)} onClick={() => g.run((sv, t) => F.scan(sv, k.id, coord, t), `${k.name} started.`)}>{running ? "Scanning…" : "Scan"}</button>
+              {running && <ScanBar job={running} />}
             </div>
           );
         })}

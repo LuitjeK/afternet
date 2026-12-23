@@ -49,7 +49,7 @@ Planets regrow loot over 48 h and rebuild losses over 24 h; each win makes that 
 
 ## Your realm (Plan 4, step 1)
 
-- **Claim** (landing order): needs a lander, a free slot (8 colonies) and 400 Metals / 250 Minerals, ×1.5 per colony. Your fleet holds the planet for 2 h (unclaimed) or 8 h (Remnant). A Remnant planet may strike back at 60% of that time; without a surviving lander the claim is lost. One lander stays behind.
+- **Claim** (landing order): needs a lander, a free slot (8 colonies) and 350 Metals / 250 Minerals, ×1.5 per colony. Your fleet holds the planet for 1 h (unclaimed) or 8 h (Remnant). A Remnant planet may strike back at 60% of that time; without a surviving lander the claim is lost. One lander stays behind.
 - **Role** per planet: mining world, shipyard world, fortress, listening post or archive world, five levels. Changing role resets it to level 1; the Bulwark (+2 turrets per level) stays.
 - **Supply**: a colony only works if a chain of systems with a colony of yours connects it to home. A fortress works without supply.
 - **Whole system**: owning every planet gives a bonus (`SYSTEM_BONUS`) and the right to name it.
@@ -60,9 +60,16 @@ Planets regrow loot over 48 h and rebuild losses over 24 h; each win makes that 
 
 Simulated with a bot at 1× and 4 visits a day (3 seeds, 28 days): 2 colonies on day 1, 8 around day 8–11, The Bastion beaten around day 15. Late in the run stock still piles up; step 2 has to give it a use.
 
+## The opening
+
+- Your people bring in 150 Metals, 90 Minerals and 12 Data an hour without any building. That carries the first days and hardly counts later.
+- Building levels 2 to 5 cost 50, 60, 75 and 90% of the curve. From level 6 it is the full price.
+- You start with enough for a study, a first claim and two buildings at once. The first objectives pay for the next steps.
+- Simulated at 1× (6 runs, a player who looks every 5 minutes): about 23 orders in the first hour instead of 13, first breakthrough after 1.5 h instead of 6. Income after day 1 is about half as high again. Over 28 days the realm ends up about as big, and where The Bastion falls it is still on day 26 or 27.
+
 ## Breakthroughs (Plan 4, step 2a)
 
-- A **study** costs Metals, Minerals and Data and takes 6 h at first, ×1.35 each time. It ends in three breakthroughs from three areas. The choice waits for the player.
+- A **study** costs Metals, Minerals and Data and takes 1.5 h the first time and 4 h the second, then about 11 h, ×1.35 each time. It ends in three breakthroughs from three areas. The choice waits for the player.
 - You keep one. **The Remnant takes the one it wants most** of the other two; the screen shows which before you confirm. The third goes back in the pool.
 - **8 of 24** per run. Each has its own effect for the player and for the Remnant (`breakthroughs.ts`); rules check `mine(s, id)` and `theirs(s, id)` at the place they apply.
 - The old percentage research is gone. Levels already researched keep working. Shipyard levels now add 3% attack and hull and 2% speed to ships.
@@ -96,7 +103,7 @@ Three peoples answer after your first win or claim. Everything is rule-based and
 
 | Faction | Plan | Likes | Service (better for friends) |
 |---|---|---|---|
-| Tessari Combine | settles unclaimed planets, up to 3 | claims, raids held | market, 4 for 1 (2 for 1), every 12 h |
+| Tessari Combine | settles unclaimed planets, up to 3 | claims, raids held | market, 3 for 1 (2 for 1), every 12 h, also on the Base screen |
 | Korr Clans | takes planets from the Remnant, up to 3, and can lose them | wins, raids destroyed | warband, ready at once (a third cheaper), every 48 h |
 | The Drift | moves its camp every 3 days | sabotage, archives, leaving planets alone | full unnoticed scan (free), every 24 h |
 
@@ -152,6 +159,7 @@ State in `save.world` (`world.ts`); runs from before it get it filled in by `adv
 ## What you see (Plan 5, 1.1 and 6.1–6.4)
 
 - **Map**: `map.ts` decides who holds what, which lanes are supply, front or Remnant, and how far each fleet is. `components/frontier/map.tsx` draws it: wide on a desktop, home at the bottom on a phone. Planets you never scanned stay open circles, and their system counts as Remnant space until you know better. The list is the second view.
+- **Scans** that are running show as a beam from your base with a bar at the planet, and as a bar with the time left in the planet list and the planet panel.
 - **Raids** leave from the farthest system the Remnant still holds and fly along the lanes, so you see them coming.
 - **Base** (`base.tsx`): every building stands there, grows with its level, and has a crane while it is being worked on.
 - **Planets** show their role and level (`PlanetArt`), and turn red when occupied.

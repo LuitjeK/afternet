@@ -187,7 +187,8 @@ input.field:focus, select.field:focus, textarea.field:focus { outline: none; bor
 @keyframes pulse { 0% { opacity: .9; transform: scale(.6); } 100% { opacity: 0; transform: scale(2.2); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .route, .pulse { animation: none; }
+  .route, .pulse, .scan-mark .beam { animation: none; }
+  .scan-mark .fill { transition: none; }
   .bar > i { transition: none; }
 }
 .brand { white-space: nowrap; }
@@ -313,6 +314,9 @@ details.fold[open] > summary::after { content: "▴"; }
 .scan-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .scan-opt { display: flex; flex-direction: column; gap: 4px; font-size: 13px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
 .scan-opt .btn { margin-top: auto; }
+.scan-bar { display: block; margin-top: 6px; }
+.scan-bar > span { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--blue); margin-bottom: 4px; }
+.planet-sheet .scan-opt .scan-bar { grid-column: 1 / -1; }
 .sub-h { font-size: 13px; font-weight: 600; margin: 18px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .planet-row { width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; color: inherit; font: inherit; cursor: pointer; padding-left: 4px; padding-right: 4px; }
 .planet-row:disabled { cursor: default; }
@@ -535,7 +539,12 @@ details.fold[open] > summary::after { content: "▴"; }
 }
 
 /* Events, plans and messages (Plan 5, 1.2 to 1.5) */
-.starmap .plan { pointer-events: none; }
+.starmap .plan, .starmap .scan-mark { pointer-events: none; }
+.scan-mark circle { fill: none; stroke: #9cc0ff; stroke-width: 1.6; }
+.scan-mark .beam { stroke: #9cc0ff; stroke-width: 1.8; stroke-opacity: .85; stroke-dasharray: 2 7; animation: beam 1.2s linear infinite; }
+@keyframes beam { to { stroke-dashoffset: -9; } }
+.scan-mark .track { fill: #0c0920; stroke: #9cc0ff; stroke-opacity: .6; stroke-width: 1; }
+.scan-mark .fill { fill: #9cc0ff; transition: width 1s linear; }
 .threat { fill: none; stroke: #ff7a5c; stroke-width: 2; stroke-dasharray: 3 7; animation: dash 1.6s linear infinite; }
 .spark { transform-box: fill-box; transform-origin: center; animation: blast 1.5s ease-out infinite; }
 .letter { display: flex; gap: 12px; padding: 12px; border-left: 3px solid var(--from); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--from) 7%, transparent); }

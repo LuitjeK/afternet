@@ -53,7 +53,7 @@ export function giveGift(save: FSave, id: FactionId, now: number): FSave {
   return s;
 }
 
-export const marketRate = (s: FSave) => (isFriendly(s, "combine") ? 2 : 4);
+export const marketRate = (s: FSave) => (isFriendly(s, "combine") ? 2 : 3);
 /** Combine market: hand in up to 3,000 at a time. */
 export function market(save: FSave, from: Stock, to: Stock, amount: number, now: number): FSave {
   const s = advance(save, now);

@@ -13,7 +13,7 @@ import { CostLine, Countdown, PageHead, Panel, Progress, RewardLine, duration, f
 import { useFrontier } from "./state";
 import { ExchangePanel, OfferCard } from "./lab";
 import { allShips, partnerName } from "@/game/frontier/joint";
-import { Promises } from "./factions";
+import { Promises, TradePost } from "./factions";
 import { CallToArms, PathCard } from "./path";
 import { buildingNeeds, missing, shipNeeds } from "@/game/frontier/needs";
 import { buildLanes, perOrder, raceDef } from "@/game/frontier/races";
@@ -362,6 +362,7 @@ export function BaseScreen() {
           </dl>
         </Panel>
       </div>
+      <TradePost />
       <ExchangePanel />
       <Panel title="Construction" meta={`${queue.length}/${F.queueLength(s)} orders`} className="build-queue">
         {queue.length === 0 ? <div className="empty">Nothing is being built. Line up {F.queueLength(s)} orders. {buildLanes(s) > 1 ? "Two are built at the same time." : "They run one after the other."}</div> : <>
