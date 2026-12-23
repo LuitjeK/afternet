@@ -200,6 +200,15 @@ Profile gives a link code of 16 characters; typing it on another device links it
 
 After more than half an hour away you go card by card through it (`recap.ts`, `recap.tsx`): the gains, at most three fights with losses first, what the Remnant did, every decision that waits (answered on the card itself), and what stands still.
 
+## Who leads and how (Plan 6, 1.2, 3.4, 4.1 and 4.2)
+
+- **Battle plans** (`tactics.ts`): Remnant defenders stand as a wall, a swarm or an open ring and change it every 48 hours. A defence scan shows it for as long as it lasts. Flank breaks a wall, siege a swarm, quick strike an open ring (+25% attack, +15% hull), and each runs into one other (−20%, −10%). Steady is the default and does nothing either way. The rings of The Bastion always stand the same way; a raid's formation is readable once you have dealt with its general.
+- **Captains** (`captains.ts`): one from the start, four at most (three wins or four claims, fourteen wins, or a find). Deeds become traits, three at most. A lost or costly fight can wound them (30 h). A fleet that is wiped out leaves its captain on that world: win there, or wait six days. They never die.
+- **Generals** (`generals.ts`): Vann leads the attacks on colonies and heavy raids, Toller fast raids and strikes at factions, Keel foundries, blockades and settlements. Two encounters or activity scans where they gather show the weak spot, which then works by itself. Every defeat makes them 8% stronger, three times at most. The last raid of a season belongs to whichever raider did best against you.
+- **Strange signals** (`finds.ts`): each system except yours hides a wreck, an ambush, a station or people, each twice, spread by the seed. The signal shows once you know the system; only a fleet finds out what it is. It then waits 12 hours for a choice, and the last option is always safe and happens by itself. Rewards grow by the day and by system.
+- All fields are optional: saves from step 2 keep working, and get a first captain on their next event.
+- Balance: see `DECISIONS.md`. Plans you broke count at The Bastion (+1.5% each, 20% at most).
+
 ## Next
 
 Later (Plan 5): the Ossari (4.4) and leader portraits (6.5).

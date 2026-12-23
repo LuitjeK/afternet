@@ -71,3 +71,7 @@
 | 2026-12-23 | **The front takes only free worlds**, then digs in; everything you let happen strengthens The Bastion | In simulation a builder who ignored the Remnant won every season. Now doing nothing has a price, and a few days away stays recoverable |
 | 2026-12-23 | Raids are rarer and 30% heavier, and can be caught, held up or beaten at the world they left (3.3) | From 23 to 43 raids a season to 11 to 13. Each one is now worth a decision |
 | 2026-12-23 | Save version 10 ends earlier seasons once; a linked device may overwrite an ended season | Announced to Kevin beforehand. Migrating a half-played season into other rules would be neither fair nor testable |
+| 2026-12-23 | **A battle plan is a choice you can skip** (Plan 6, 4.1): Steady is neutral, and the right plan needs a scan | It gives scans a second use and rewards looking first, without a chore on every flight |
+| 2026-12-23 | **Captains are captured, never killed** (Plan 6, 4.2) | Loss must be recoverable, and somebody to free is a reason to go back |
+| 2026-12-23 | **Three generals with a weak spot** (Plan 6, 3.4) that works by itself once known | The enemy gets a face, and what you learned stays useful even though they grow |
+| 2026-12-23 | Plans you broke now count at The Bastion, the rings are about 10% stronger, and what you let happen can add up to 75% | In simulation a builder who never fought still did as well at the siege as somebody who fought all season |

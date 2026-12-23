@@ -4,12 +4,13 @@
 import { rand } from "../rand";
 import { battle, total, type Force, type Mods } from "./combat";
 import { SHIP_IDS, type ShipId } from "./config";
-import { defenceAgainst, groundMods, guardMods, landingMods, planets, power, raidMods, type FSave, type Raid, type Ships } from "./engine";
+import { defenceAgainst, groundMods, guardMods, ledMods, planets, power, raidMods, type FSave, type Raid, type Ships } from "./engine";
 import type { FactionId } from "./factions";
 import { bonusOf, ringNow } from "./finale";
 import { partnerShips } from "./joint";
 import { mine } from "./breakthroughs";
-import { meetBattle } from "./raids";
+import { meetBattle, type Lead } from "./raids";
+import { RING_FORMATION, knownFormation, type Formation } from "./tactics";
 import { projectOn } from "./war";
 
 export interface Forecast {
@@ -33,7 +34,7 @@ function sum(results: { won: boolean; lost: number }[], sent: number, rough: boo
 const times = <T,>(f: (seed: number, i: number) => T) => Array.from({ length: RUNS }, (_, i) => f(7001 + i * 389, i));
 
 /** A landing, or freeing one of your own planets. Null when you know nothing about who waits there. */
-export function forecastLanding(s: FSave, coord: string, send: Partial<Ships>, partner?: FactionId): Forecast | null {
+export function forecastLanding(s: FSave, coord: string, send: Partial<Ships>, partner?: FactionId, lead: Lead = {}, now?: number): Forecast | null {
   const p = planets(s).find((x) => x.coord === coord)!, sent = lostShips(send);
   if (!sent) return null;
   const free = p.colony?.occupier;
@@ -43,10 +44,12 @@ export function forecastLanding(s: FSave, coord: string, send: Partial<Ships>, p
   const all: Force = Object.fromEntries(SHIP_IDS.map((k) => [k, (send[k] ?? 0) + ((along as Partial<Ships>)[k] ?? 0)]));
   const range = ([lo, hi]: [number, number], r: number) => Math.round(lo + (hi - lo) * r);
   const mine_ = sent / Math.max(1, lostShips(all));
-  const results = times((seed) => {
+  // How they stand is only certain from a fresh defence scan.
+  const form = now === undefined ? null : knownFormation(s, coord, now), any: Formation[] = ["wall", "swarm", "open"];
+  const results = times((seed, i) => {
     const them: Force = free ?? { drone: range(p.defence!.drones, rand(seed + 1)), turret: range(p.defence!.turrets, rand(seed + 2)) };
     if (!total(them)) return { won: true, lost: 0 };
-    const res = battle(all, them, seed, landingMods(s), groundMods(s, free ? 0 : s.planets[coord]?.adapted ?? 0));
+    const res = battle(all, them, seed, ledMods(s, lead, form ?? any[i % 3]), groundMods(s, free ? 0 : s.planets[coord]?.adapted ?? 0));
     const lost = lostShips(res.attacker.lost) * mine_;
     return { won: res.won && lostShips(res.attacker.end) > 0, lost: Math.round(mine(s, "lifeboats") ? (lost * 2) / 3 : lost) };
   });
@@ -66,17 +69,17 @@ export function forecastRaid(s: FSave, r: Raid): Forecast {
 }
 
 /** Lying in wait for a raid between the systems. */
-export function forecastMeet(s: FSave, send: Partial<Ships>, r: Raid): Forecast | null {
+export function forecastMeet(s: FSave, send: Partial<Ships>, r: Raid, lead: Lead = {}): Forecast | null {
   const out = { ...send, lander: 0 }, sent = lostShips(out);
   if (!sent) return null;
-  return sum(times((seed) => { const res = meetBattle(s, out, r, seed), lost = lostShips(res.attacker.lost); return { won: res.won, lost: Math.round(mine(s, "lifeboats") ? (lost * 2) / 3 : lost) }; }), sent, false);
+  return sum(times((seed) => { const res = meetBattle(s, out, r, seed, lead), lost = lostShips(res.attacker.lost); return { won: res.won, lost: Math.round(mine(s, "lifeboats") ? (lost * 2) / 3 : lost) }; }), sent, false);
 }
 
 /** An attack on the ring of The Bastion that stands. */
-export function forecastSiege(s: FSave, send: Record<ShipId, number>, now: number): Forecast | null {
+export function forecastSiege(s: FSave, send: Record<ShipId, number>, now: number, lead: Lead = {}): Forecast | null {
   const ring = ringNow(s, now), sent = lostShips(send);
   if (!ring || !sent) return null;
-  const b = bonusOf(s), m = landingMods(s), mods = { ...m, attack: m.attack * (1 + b), hull: m.hull * (1 + b / 2), shield: projectOn(s, "sector_shield") ? 0.2 : 0 };
+  const b = bonusOf(s), m = ledMods(s, lead, RING_FORMATION[s.war!.siege.ring]), mods = { ...m, attack: m.attack * (1 + b), hull: m.hull * (1 + b / 2), shield: projectOn(s, "sector_shield") ? 0.2 : 0 };
   return sum(times((seed) => {
     const res = battle({ ...send }, { drone: ring.drones, turret: ring.turrets }, seed, mods), lost = lostShips(res.attacker.lost);
     return { won: res.won, lost: Math.round(mine(s, "lifeboats") ? (lost * 2) / 3 : lost) };

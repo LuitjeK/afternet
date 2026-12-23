@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { raidHaste } from "@/game/frontier/generals";
 import * as F from "@/game/frontier/engine";
 import { neutral, start } from "./help";
 import * as D from "@/game/frontier/diplomacy";
@@ -159,7 +160,8 @@ describe("Factions", () => {
       expect(alone).toBeTruthy();
       expect(clans.force.drone).toBeLessThan(drift.force.drone!);
       expect(drift.force.drone).toBeLessThan(alone.force.drone!);
-      expect(drift.arrivesAt - drift.launchedAt - (alone.arrivesAt - alone.launchedAt)).toBe(4 * H);
+      const eta = (r: F.Raid) => r.arrivesAt - r.launchedAt - raidHaste(r.general!) * H;
+      expect(eta(drift) - eta(alone)).toBe(4 * H);
     });
 
     it("the Combine pays back half of what raiders steal", () => {

@@ -28,6 +28,8 @@ import { HallOfHonour, NewSeason, SeasonOver } from "./ending";
 import { SiegePanel } from "./war";
 import { SyncPanel } from "./sync";
 import { EventCard, NewMessage, PlanCard } from "./world";
+import { CaptainsPanel, FindCard, GeneralLine, LeadLine, LeadPicker } from "./command";
+import { readRaid } from "@/game/frontier/generals";
 import { ForceLine, ForecastLine, ShipPicker, orderText, Price } from "./parts";
 import { RolePicker } from "./realm";
 import { BaseScene } from "./base";
@@ -67,6 +69,7 @@ export function Incoming() {
   return (
     <Panel title={<span className="danger-text">Raid heading for {place}{r.target ? ` (${r.target})` : ""}</span>} meta={<Countdown endsAt={r.arrivesAt} now={g.now} />} className="span2 danger-panel">
       <Progress startedAt={r.launchedAt} endsAt={r.arrivesAt} now={g.now} tone="gold" />
+      <GeneralLine id={r.general} />
       <dl className="kv" style={{ marginTop: 12 }}>
         <dt>Remnant force</dt><dd><ForceLine force={r.force} /></dd>
         <dt>Their power</dt><dd>{F.power(r.force)}</dd>
@@ -91,10 +94,11 @@ function Meet({ r }: { r: F.Raid }) {
   const spots = R.meetPoints(s, r, g.now), waiting = s.fleets.find((f) => f.hunt?.raid === r.id && f.phase === "out");
   const [spot, setSpot] = useState<number | null>(null);
   const [send, setSend] = useState<Record<ShipId, number>>(F.fleetSet({}));
+  const [lead, setLead] = useState<R.Lead>({});
   const at = spots.find((p) => p.system === spot) ?? spots[0], name = (n: number) => (sightAt(s, coordOf(n, 1)) === "open" ? nameOfSystem(s, n) : `system ${n}`);
   const home = r.home && sightAt(s, r.home) !== "dark" ? r.home : null;
-  const odds = at ? forecastMeet(s, send, r) : null;
-  const plan = (mode: R.HuntMode) => R.meetPlan(s, r, at.system, send, mode, g.now), go = (mode: R.HuntMode) => g.run((sv, t) => R.intercept(sv, at.system, send, mode, t), "Your ships are on their way to the ambush.");
+  const odds = at ? forecastMeet(s, send, r, lead) : null;
+  const plan = (mode: R.HuntMode) => R.meetPlan(s, r, at.system, send, mode, g.now, lead.captain), go = (mode: R.HuntMode) => g.run((sv, t) => R.intercept(sv, at.system, send, mode, t, undefined, lead), "Your ships are on their way to the ambush.");
   return (
     <div className="meet">
       <h3 className="sub-h">Meet them on the way</h3>
@@ -103,6 +107,7 @@ function Meet({ r }: { r: F.Raid }) {
         <div className="seg" role="group" aria-label="Where" style={{ marginBottom: 10 }}>{spots.map((p) => <button key={p.system} aria-pressed={p === at} onClick={() => setSpot(p.system)}>{name(p.system)} <span className="mono" style={{ opacity: 0.75, fontSize: 12 }}>{duration(p.at - g.now)}</span></button>)}</div>
         <ShipPicker value={send} onChange={(v) => setSend({ ...v, lander: 0 })} max={s.ships} armed />
         {F.shipCount(send) > 0 && <>
+          <div style={{ marginTop: 12 }}><LeadPicker value={lead} onChange={setLead} formation={readRaid(s, r)} unknown="You will read this general once you have met before." /></div>
           {odds && <div style={{ marginTop: 12 }}><ForecastLine f={odds} goal="to destroy them there" /></div>}
           {plan("catch").why ? <p className="gold" style={{ fontSize: 13, margin: "8px 0 0" }}>{plan("catch").why}</p> : <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>Fuel {plan("catch").fuel.minerals} Minerals{plan("catch").burn ? ", on full burn to be there in time" : ""}. You fire first, but there are no turrets out there. What gets through flies on.</p>}
           <div className="choices" style={{ marginTop: 10 }}>
@@ -184,6 +189,7 @@ function Decisions() {
       <OfferCard />
       {g.save.fleets.filter((f) => f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer).map((f) => <ReinforceCard key={f.id} f={f} />)}
       {g.save.fleets.filter((f) => f.phase === "landed").map((f) => <LandingCard key={f.id} f={f} />)}
+      {g.save.fleets.filter((f) => f.phase === "exploring").map((f) => <FindCard key={f.id} f={f} />)}
     </>
   );
 }
@@ -220,11 +226,12 @@ function FleetRows() {
       {fleets.map((f) => {
         const end = f.phase === "holding" ? f.claim!.until : f.phase === "out" ? f.arrivesAt : f.phase === "back" ? f.returnsAt! : (f.landedAt ?? f.arrivesAt) + 12 * H;
         const start = f.phase === "out" ? f.launchedAt : f.phase === "back" ? f.backAt ?? f.arrivesAt : f.landedAt ?? f.arrivesAt;
-        const label = f.hunt && f.phase === "out" ? `Lying in wait near ${nameOfSystem(g.save, systemOf(f.coord))}` : f.phase === "out" ? `To ${f.coord}` : f.phase === "back" ? `Back from ${f.hunt ? nameOfSystem(g.save, systemOf(f.coord)) : f.coord}` : f.phase === "holding" ? `Holding ${f.coord} for your outpost` : `On ${f.coord}, waiting for orders`;
+        const near = `the signal near ${nameOfSystem(g.save, systemOf(f.coord))}`;
+        const label = f.find ? (f.phase === "out" ? `To ${near}` : f.phase === "back" ? `Back from ${near}` : `At ${near}, waiting for orders`) : f.hunt && f.phase === "out" ? `Lying in wait near ${nameOfSystem(g.save, systemOf(f.coord))}` : f.phase === "out" ? `To ${f.coord}` : f.phase === "back" ? `Back from ${f.hunt ? nameOfSystem(g.save, systemOf(f.coord)) : f.coord}` : f.phase === "holding" ? `Holding ${f.coord} for your outpost` : `On ${f.coord}, waiting for orders`;
         return (
           <div className="row" key={f.id} style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
-              <span><b style={{ fontWeight: 500 }}>{label}</b>{f.reinforce?.seen && f.phase === "out" && <span className="chip gold" style={{ marginLeft: 6 }}>+{f.reinforce.drones} drones</span>}<div><ForceLine force={f.ships} /></div>{f.siege && <div className="danger-text" style={{ fontSize: 12 }}>The siege of The Bastion</div>}{f.phase === "out" && f.partner && <div className="blue-text" style={{ fontSize: 12 }}>With {partnerName(f.partner)}: <ForceLine force={f.partner.ships} /></div>}{f.phase === "out" && f.order && <div className="muted" style={{ fontSize: 12 }}>On landing: {orderText(f.order)}</div>}</span>
+              <span><b style={{ fontWeight: 500 }}>{label}</b>{f.reinforce?.seen && f.phase === "out" && <span className="chip gold" style={{ marginLeft: 6 }}>+{f.reinforce.drones} drones</span>}<div><ForceLine force={f.ships} /></div>{f.siege && <div className="danger-text" style={{ fontSize: 12 }}>The siege of The Bastion</div>}{f.phase === "out" && f.partner && <div className="blue-text" style={{ fontSize: 12 }}>With {partnerName(f.partner)}: <ForceLine force={f.partner.ships} /></div>}{f.phase === "out" && f.order && <div className="muted" style={{ fontSize: 12 }}>On landing: {orderText(f.order)}</div>}<LeadLine f={f} /></span>
               <span style={{ display: "flex", gap: 8, alignItems: "center", flex: "none" }}>
                 <Countdown endsAt={end} now={g.now} />
                 {f.phase === "out" && <button className="btn sm" onClick={() => g.run((s, t) => F.recall(s, f.id, t), "Fleet turned back.")}>Recall</button>}
@@ -458,6 +465,7 @@ export function FleetScreen() {
           </dl>
           <button className="btn" style={{ width: "100%", marginTop: 12 }} onClick={() => g.setView("base")}>Build ships</button>
         </Panel>
+        <CaptainsPanel />
         <StandingOrders />
         <Panel fold="units" title="Who beats whom" className="span2">
           <div className="rows">

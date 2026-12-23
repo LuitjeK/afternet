@@ -7,6 +7,7 @@ import { activeColonies, nameOfSystem, near, suppliedSystems, systemOf } from ".
 import { coolTo, addLog, sendRaid, theName, type FSave } from "./engine";
 import { FACTIONS, factionAt, isAlly, shiftTrust, type FactionId } from "./factions";
 import { sightAt } from "./fog";
+import { generalMet, meetGeneral, planGeneral } from "./generals";
 import { freeWorlds, settle, worlds } from "./front";
 import { actAt } from "./season";
 import { planetAt } from "./sector";
@@ -110,6 +111,7 @@ export function makePlans(s: FSave, at: number) {
   if (!w.plans.length) { w.nextPlanAt = at + 24 * H; return; }
   const all = w.plans.length;
   addLog(s, "season", `The Remnant is working on ${all === 1 ? "something" : `${all} things at once`}. ${w.plans.map((p) => `${planText(s, p)}.`).join(" ")}`, at);
+  for (const p of w.plans) meetGeneral(s, planGeneral(p.kind), at);
   if (n === 1) learnPlan(s, at, "They were careless");
   if (projectOn(s, "deep_array")) learnPlan(s, at, "The Deep Listening Array heard everything", w.plans);
   else if (isAlly(s, "drift")) learnPlan(s, at, "Your allies in the Drift saw it", w.plans);
@@ -145,6 +147,8 @@ export function carryOutPlan(s: FSave, p: Plan, at: number) {
   if (p.kind === "retake" && s.incoming && stands(s, p)) { p.until = Math.max(at, s.incoming.arrivesAt) + H; return; }
   close(s, p, at, PLAN_REST_H);
   if (!stands(s, p)) { addLog(s, "season", "The Remnant called off a plan. What it wanted is no longer there.", at); return; }
+  // Vann answers for her raid when it lands.
+  if (p.kind !== "retake") generalMet(s, planGeneral(p.kind), false, at);
   if (p.kind === "retake") sendRaid(s, at, { target: p.coord, size: RETAKE_SIZE, heat: Math.max(4, s.heat), from: p.staging });
   else if (p.kind === "encircle") {
     w.blockade = { system: p.system!, until: at + BLOCKADE_H * H, staging: p.staging };
@@ -182,6 +186,7 @@ export function wonAt(s: FSave, coord: string, at: number) {
   const p = w.plans.find((x) => x.staging === coord);
   if (!p) return;
   close(s, p, at, PLAN_REST_H * 1.5);
+  generalMet(s, planGeneral(p.kind), true, at);
   coolTo(s, at);
   s.heat = Math.max(0, s.heat - FOILED_HEAT);
   s.stats.foiled = (s.stats.foiled ?? 0) + 1;

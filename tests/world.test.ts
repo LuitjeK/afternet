@@ -95,7 +95,7 @@ describe("The Remnant's plans", () => {
   });
 
   it("forge: raids grow until you win on that world", () => {
-    const s = run(), size = (x: F.FSave) => { const y = structuredClone(x); y.world!.calmUntil = 0; F.sendRaid(y, T0, { heat: 8, home: true }); return F.power(y.incoming!.force); };
+    const s = run(), size = (x: F.FSave) => { const y = structuredClone(x); y.world!.calmUntil = 0; y.nextId = 500; F.sendRaid(y, T0, { heat: 8, home: true }); return F.power(y.incoming!.force); };
     const before = size(s), p = plan(s, "forge");
     carryOutPlan(s, p, T0);
     expect(size(s)).toBeGreaterThan(before * 1.05);

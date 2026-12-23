@@ -6,7 +6,10 @@ import { battle, total, type Force } from "./combat";
 import { SHIP_IDS } from "./config";
 import { systemOf } from "./colonies";
 import { canPay, pay } from "../economy";
-import { BURN_TIME, GameError, addLog, addReport, advance, battleSides, coolTo, fleetSet, flightFuel, flightMinutes, goHome, landingMods, raidMods, salvageFrom, shipCount, surviveBattle, takeId, type Fleet, type FSave, type Raid, type Ships } from "./engine";
+import { BURN_TIME, GameError, addLog, addReport, advance, battleSides, coolTo, fleetSet, flightFuel, flightMinutes, goHome, landingMods, ledMods, raidMods, salvageFrom, shipCount, surviveBattle, takeId, type Fleet, type FSave, type Raid, type Ships } from "./engine";
+import { afterFight, checkCaptain, didDeed } from "./captains";
+import { generalMet, knowsWeakness, openFlank } from "./generals";
+import { fitOf, planLine, raidFormation, type TacticId } from "./tactics";
 import { factionAt, react } from "./factions";
 import { sightAt } from "./fog";
 import { worlds } from "./front";
@@ -54,9 +57,9 @@ const warships = (ships: Partial<Ships>): Ships => fleetSet({ ...ships, lander: 
 export const delayNeeds = (r: Raid) => Math.max(2, Math.ceil(total(r.force) * DELAY_NEED));
 
 /** Can these ships be there in time, and what does it cost? They only burn hard if they must. */
-export function meetPlan(s: FSave, r: Raid, system: number, ships: Partial<Ships>, mode: HuntMode, now: number) {
+export function meetPlan(s: FSave, r: Raid, system: number, ships: Partial<Ships>, mode: HuntMode, now: number, captain?: string) {
   const send = warships(ships), coord = coordOf(system, 1), pass = passAt(r, system) ?? 0;
-  const slow = flightMinutes(s, coord, send) * 60_000, burn = now + slow > pass, travel = burn ? slow * BURN_TIME : slow, fuel = flightFuel(s, coord, send, burn);
+  const slow = flightMinutes(s, coord, send, false, captain) * 60_000, burn = now + slow > pass, travel = burn ? slow * BURN_TIME : slow, fuel = flightFuel(s, coord, send, burn);
   const why = !meetPoints(s, r, now).some((p) => p.system === system) ? "The raid doesn't pass there any more."
     : shipCount(send) === 0 ? "Pick at least one warship."
     : missing(s, flightNeeds(s, coord))
@@ -68,39 +71,54 @@ export function meetPlan(s: FSave, r: Raid, system: number, ships: Partial<Ships
   return { why, burn, fuel, travel, pass };
 }
 
-function send(s: FSave, r: Raid, system: number, ships: Partial<Ships>, mode: HuntMode, now: number, seed: number) {
-  const out = warships(ships), p = meetPlan(s, r, system, out, mode, now);
+export interface Lead { tactic?: TacticId; captain?: string }
+function send(s: FSave, r: Raid, system: number, ships: Partial<Ships>, mode: HuntMode, now: number, seed: number, lead: Lead = {}) {
+  const out = warships(ships), p = meetPlan(s, r, system, out, mode, now, lead.captain);
   s.stock = pay(s.stock, p.fuel);
   for (const k of SHIP_IDS) s.ships[k] -= out[k];
   // They leave base now and lie in wait, so the flight on the map ends when the raid passes.
-  s.fleets.push({ id: takeId(s, "f"), coord: coordOf(system, 1), ships: out, seed, launchedAt: p.pass - p.travel, arrivesAt: p.pass, phase: "out", cargo: { metals: 0, minerals: 0, data: 0 }, hunt: { raid: r.id, mode }, ...(p.burn ? { burn: true } : {}) });
+  s.fleets.push({ id: takeId(s, "f"), coord: coordOf(system, 1), ships: out, seed, launchedAt: p.pass - p.travel, arrivesAt: p.pass, phase: "out", cargo: { metals: 0, minerals: 0, data: 0 }, hunt: { raid: r.id, mode }, ...lead, ...(p.burn ? { burn: true } : {}) });
 }
 
-export function intercept(save: FSave, system: number, ships: Partial<Ships>, mode: HuntMode, now: number, seed = Math.floor(Math.random() * 2 ** 31)): FSave {
+export function intercept(save: FSave, system: number, ships: Partial<Ships>, mode: HuntMode, now: number, seed = Math.floor(Math.random() * 2 ** 31), lead: Lead = {}): FSave {
   const s = advance(save, now), r = s.incoming;
   if (!r) throw new GameError("No raid is on its way.");
   const out = warships(ships);
   if (SHIP_IDS.some((k) => out[k] < 0 || out[k] > s.ships[k] || !Number.isInteger(out[k]))) throw new GameError("You don't have that many ships at home.");
-  const { why } = meetPlan(s, r, system, out, mode, now);
+  checkCaptain(s, lead.captain, now);
+  const { why } = meetPlan(s, r, system, out, mode, now, lead.captain);
   if (why) throw new GameError(why);
-  send(s, r, system, out, mode, now, seed);
+  send(s, r, system, out, mode, now, seed, lead);
   return s;
 }
 
 /** The fight between the systems. You were waiting for them, so you fire first. There are no turrets here. */
-export const meetBattle = (s: FSave, ships: Force, r: Raid, seed: number) => battle(ships, r.force, seed, { ...landingMods(s), first: true }, { ...raidMods(s), first: false });
+export function meetBattle(s: FSave, ships: Force, r: Raid, seed: number, lead: Lead = {}) {
+  const m = ledMods(s, lead, raidFormation(r), landingMods(s), true);
+  return battle(ships, r.force, seed, { ...m, attack: m.attack * openFlank(s, r), first: true }, { ...raidMods(s), first: false });
+}
 
 /** Your ships and the raid are in the same place. */
 export function meetRaid(s: FSave, f: Fleet) {
   const at = f.arrivesAt, r = s.incoming, where = systemOf(f.coord);
   if (!r || r.id !== f.hunt!.raid) { addLog(s, "raid", "Your ambush waited for a raid that never came.", at); goHome(s, f, at); return; }
   coolTo(s, at);
+  didDeed(s, f.captain, "catch", at);
   if (f.hunt!.mode === "delay") {
     const cost = Math.ceil(shipCount(f.ships) * DELAY_COST);
     let left = cost;
     for (const k of [...SHIP_IDS].sort((a, b) => f.ships[b] - f.ships[a])) { const n = Math.min(left, Math.ceil(f.ships[k] * DELAY_COST)); f.ships[k] -= n; left -= n; }
     const gone = cost - left;
     s.stats.shipsLost += gone;
+    if (r.general === "thief" && knowsWeakness(s, "thief")) {
+      s.incoming = null;
+      s.stats.raidsSurvived++;
+      s.stats.caught = (s.stats.caught ?? 0) + 1;
+      generalMet(s, r.general, true, at);
+      addLog(s, "raid", `Toller saw ships he hadn't counted on and turned his raid around, as you knew he would. It cost you ${gone} ship${gone === 1 ? "" : "s"}.`, at);
+      goHome(s, f, at);
+      return;
+    }
     r.force = { drone: Math.max(1, Math.round((r.force.drone ?? 0) * (1 - DELAY_HURT))), raider: Math.max(1, Math.round((r.force.raider ?? 0) * (1 - DELAY_HURT))) };
     r.delayed = true;
     r.launchedAt += DELAY_H * H;
@@ -110,19 +128,21 @@ export function meetRaid(s: FSave, f: Fleet) {
     goHome(s, f, at);
     return;
   }
-  const res = meetBattle(s, { ...f.ships }, r, f.seed), gone = surviveBattle(s, f, res), lost = shipCount(gone), won = res.won;
+  const before = shipCount(f.ships), res = meetBattle(s, { ...f.ships }, r, f.seed, f), gone = surviveBattle(s, f, res), lost = shipCount(gone), won = res.won;
   s.stats.shipsLost += lost;
+  afterFight(s, f.captain, { won, share: lost / before, wiped: shipCount(f.ships) === 0, right: fitOf(f.tactic, raidFormation(r)) === "right", where: r.home, seed: f.seed }, at);
   const salvage = salvageFrom(s, res.defender.lost);
   if (won) {
     s.incoming = null;
     s.stats.raidsSurvived++;
     s.stats.raidsRepelled++;
     s.stats.caught = (s.stats.caught ?? 0) + 1;
+    generalMet(s, r.general, true, at);
     react(s, "raidBroken");
   } else r.force = res.defender.end;
   const body = won ? `The raid was destroyed on its way. You lost ${lost} ship${lost === 1 ? "" : "s"} and salvaged ${salvage} Metals.`
     : `The raid fought its way through, with ${res.defender.end.drone ?? 0} drones and ${res.defender.end.raider ?? 0} raiders left. You lost ${lost} ship${lost === 1 ? "" : "s"} and salvaged ${salvage} Metals.`;
-  addReport(s, { at, kind: "battle", title: won ? "Raid caught" : "The raid broke through", body, won, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: battleSides(res, "attacker") });
+  addReport(s, { at, kind: "battle", title: won ? "Raid caught" : "The raid broke through", body: body + planLine(f.tactic, raidFormation(r)), won, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: battleSides(res, "attacker") });
   addLog(s, "raid", `In system ${where}: ${body}`, at);
   goHome(s, f, at);
 }
@@ -130,6 +150,7 @@ export function meetRaid(s: FSave, f: Fleet) {
 /** You won on the world they came from: there is nothing left to go back to. */
 export function homeLost(s: FSave, coord: string, at: number) {
   if (s.incoming?.home !== coord) return;
+  generalMet(s, s.incoming.general, true, at);
   s.incoming = null;
   s.stats.raidsSurvived++;
   s.stats.caught = (s.stats.caught ?? 0) + 1;

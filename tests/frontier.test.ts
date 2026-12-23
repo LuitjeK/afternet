@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { raidHaste } from "@/game/frontier/generals";
 import * as F from "@/game/frontier/engine";
 import { lifted, start } from "./help";
 import { battle } from "@/game/frontier/combat";
@@ -78,7 +79,7 @@ describe("Frontier", () => {
     s = F.launch(s, p.coord, { escort: 30, striker: 30, lander: 0 }, T0, 5);
     s = F.advance(s, T0 + 2 * H);
     expect(s.incoming).not.toBeNull();
-    expect(s.incoming!.arrivesAt - s.incoming!.launchedAt).toBe(12 * H);
+    expect(s.incoming!.arrivesAt - s.incoming!.launchedAt).toBe((12 + raidHaste(s.incoming!.general!)) * H);
     const levels = { ...s.levels };
     s.ships = F.fleetSet({ escort: 0, striker: 0, lander: 0 });
     s.fleets = [];
