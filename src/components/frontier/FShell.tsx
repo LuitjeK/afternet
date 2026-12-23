@@ -2,7 +2,7 @@
 
 import { useState, type ComponentType, type SVGProps } from "react";
 import * as I from "../icons";
-import { fmt, short } from "../ui";
+import { badgeCount, fmt, short, usePhone, useSide } from "../ui";
 import * as F from "@/game/frontier/engine";
 import { type Clock, type Ended, type FTransfer, badCodeMessage, fclockFor, importFrontierCode, loadFrontier, readClipboard } from "@/game/storage";
 import { FactionsScreen } from "./factions";
@@ -13,8 +13,10 @@ import { SectorScreen, useWaiting } from "./mapscreen";
 import { Recap } from "./recap";
 import { Moments } from "./moments";
 import { PlanetSheet } from "./planet";
-import { Emblem, PEOPLE_COLOR } from "./ships";
+import { PEOPLE_COLOR } from "./ships";
 import { ProjectsScreen } from "./war";
+import { Rail } from "./rail";
+import { Side, SideButton } from "./side";
 import { SeasonReport } from "./ending";
 import { SeasonStart } from "./season";
 import { JoinForm, SyncConflict } from "./sync";
@@ -25,7 +27,7 @@ import { specsOpen } from "@/game/frontier/specs";
 import { BaseScreen, CommandScreen, FleetScreen, ProfileScreen, ReportsScreen, SpeedButtons } from "./screens";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
-/** Four places (Plan 6, 5.1). Each holds a few screens, with a switch at the top; the first one opens by default. */
+/** On a phone: four places (Plan 6, 5.1). A desktop has room for every screen in its menu (rail.tsx). Each holds a few screens, with a switch at the top; the first one opens by default. */
 const NAV: { label: string; icon: Icon; views: [FView, string][] }[] = [
   { label: "Map", icon: I.IconGalaxy, views: [["sector", "Map"], ["command", "Overview"]] },
   { label: "Base", icon: I.IconPlanet, views: [["base", "Base"], ["realm", "Colonies"], ["research", "Research"], ["projects", "Projects"]] },
@@ -85,57 +87,53 @@ function Start({ ended, onStart, onImport }: { ended?: Ended; onStart: (alias: s
 }
 
 function Frame() {
-  const g = useFrontier();
+  const g = useFrontier(), side = useSide(), phone = usePhone();
   const Screen = SCREENS[g.view];
   const s = g.save;
   const waiting = useWaiting(), specs = specsOpen({ specs: s.specs, levels: g.levels }).length;
   const badge = (id: FView) => (id === "sector" ? waiting : id === "reports" ? s.unread.length : id === "base" ? specs : id === "research" ? (s.lab.offer ? 1 : 0) : id === "factions" ? s.world?.unread ?? 0 : 0);
-  const count = (n: number) => (n > 99 ? "99+" : n);
   // A place with several screens reopens the one you used last, except the map: that is home.
   const [last, setLast] = useState<Record<string, FView>>({});
   const tab = NAV.find((t) => t.views.some(([v]) => v === g.view))!;
   if (last[tab.label] !== g.view) setLast({ ...last, [tab.label]: g.view });
   const open = (t: (typeof NAV)[number]) => g.setView(t === tab || t.label === "Map" ? t.views[0][0] : last[t.label] ?? t.views[0][0]);
   const onMap = g.view === "sector";
-  const nav = (cls: string) => NAV.map((t) => {
+  const nav = NAV.map((t) => {
     const n = t.views.reduce((a, [v]) => a + badge(v), 0);
     return (
-      <button key={t.label} className={cls} aria-current={t === tab ? "page" : undefined} onClick={() => open(t)}>
+      <button key={t.label} className="tab" aria-current={t === tab ? "page" : undefined} onClick={() => open(t)}>
         <t.icon />{t.label}
-        {n > 0 && <span className={`badge tab-badge ${s.incoming && t.label === "Map" ? "danger" : ""}`}>{count(n)}</span>}
+        {n > 0 && <span className={`badge tab-badge ${s.incoming && t.label === "Map" ? "danger" : ""}`}>{badgeCount(n)}</span>}
       </button>
     );
   });
   return (
     <div className={`shell frontier ${g.calm ? "calm" : ""}`} data-act={actAt(s, g.now).id} style={{ ["--race" as string]: PEOPLE_COLOR[s.race] }}>
       <div className="sky" aria-hidden><div className="sky-stars" /><div className="sky-stars far" /><div className="sky-glow" /></div>
-      <nav className="rail slim" aria-label="Main">
-        <img className="brand-mark" src="./icon.svg" alt="Afternet" />
-        {nav("nav-item")}
-        <div className="rail-foot"><Emblem people={s.race} size={26} /></div>
-      </nav>
+      <Rail badge={badge} />
       <div className="main">
         <TopBar />
-        <div className="seg pair" role="group" aria-label={tab.label}>
-          {tab.views.map(([v, label]) => <button key={v} aria-pressed={g.view === v} onClick={() => g.setView(v)}>{label}{badge(v) > 0 && v !== "sector" && <span className="badge">{count(badge(v))}</span>}</button>)}
-        </div>
+        {phone && <div className="seg pair" role="group" aria-label={tab.label}>
+          {tab.views.map(([v, label]) => <button key={v} aria-pressed={g.view === v} onClick={() => g.setView(v)}>{label}{badge(v) > 0 && v !== "sector" && <span className="badge">{badgeCount(badge(v))}</span>}</button>)}
+        </div>}
         <main className={`content ${onMap ? "on-map" : ""}`}>
           <Screen />
         </main>
       </div>
+      {side && <Side />}
       <PlanetSheet />
       <Moments key={s.createdAt} />
       {g.briefing && !(s.ending && !s.ending.seen) && <Recap key={g.briefing.at} />}
       {s.ending && !s.ending.seen && <SeasonReport onClose={() => {}} />}
       <SyncConflict />
       {g.toast && <div role="status" className={`toast ${g.toast.tone}`} onClick={() => g.setToast(null)}>{g.toast.text}</div>}
-      <nav className="tabbar" aria-label="Main">{nav("tab")}</nav>
+      <nav className="tabbar" aria-label="Main">{nav}</nav>
     </div>
   );
 }
 
 function TopBar() {
-  const g = useFrontier();
+  const g = useFrontier(), phone = usePhone(), side = useSide();
   const e = g.rates.energy;
   const net = e.produced - e.consumed;
   const items = [
@@ -160,6 +158,7 @@ function TopBar() {
         <span className="muted mono speed-label">{g.speed === 1 ? "speed" : "test speed"}</span>
         <SpeedButtons />
       </div>
+      {!phone && !side && <SideButton />}
       <div className="top-icons">
         {g.speed !== 1 && <button className="chip gold" onClick={() => g.setView("profile")} aria-label={`Test speed ${g.speed}×. Change it in Profile.`}>{g.speed}×</button>}
         <button className="icon-btn" aria-label={`Reports${g.save.unread.length ? `, ${g.save.unread.length} new` : ""}`} aria-current={g.view === "reports" ? "page" : undefined} onClick={() => g.setView("reports")}><I.IconComms />{g.save.unread.length > 0 && <span className="badge">{g.save.unread.length > 99 ? "99+" : g.save.unread.length}</span>}</button>

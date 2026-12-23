@@ -5,13 +5,17 @@ import type { Cost, Stock } from "@/game/config";
 import { IconChevron } from "./icons";
 
 const PHONE = "(max-width: 899px)";
-const onPhoneChange = (cb: () => void) => {
-  const m = matchMedia(PHONE);
+const SIDE = "(min-width: 1240px)";
+const watch = (query: string) => (cb: () => void) => {
+  const m = matchMedia(query);
   m.addEventListener("change", cb);
   return () => m.removeEventListener("change", cb);
 };
+const onPhoneChange = watch(PHONE), onSideChange = watch(SIDE);
 /** The phone layout: one column, tab bar at the bottom, panels that fold. Same width as in globals.css. */
 export const usePhone = () => useSyncExternalStore(onPhoneChange, () => matchMedia(PHONE).matches, () => false);
+/** Room for the fixed column on the right (side.tsx). Same width as in globals.css. */
+export const useSide = () => useSyncExternalStore(onSideChange, () => matchMedia(SIDE).matches, () => false);
 
 /** 1,240 · 12.4k · 104k · 1.24m: short enough for the phone's top bar. */
 export function short(n: number) {
@@ -21,6 +25,9 @@ export function short(n: number) {
   if (v < 1_000_000) return `${Math.floor(v / 1000)}k`;
   return `${(Math.floor(v / 10_000) / 100).toFixed(2)}m`;
 }
+
+/** A number on a badge. */
+export const badgeCount = (n: number) => (n > 99 ? "99+" : n);
 
 export const fmt = (n: number) => Math.floor(n).toLocaleString("en-US");
 

@@ -18,7 +18,7 @@ import { coming, type Coming } from "@/game/frontier/timeline";
 import { IconChevron, IconClose } from "../icons";
 import { Explore, FindCard } from "./command";
 import { FIND_TITLE, HINT, findIn, signals } from "@/game/frontier/finds";
-import { duration, usePhone } from "../ui";
+import { duration, usePhone, useSide } from "../ui";
 import { OfferCard } from "./lab";
 import { Key, PlanetRows, SectorMap, layoutFor } from "./map";
 import { Newspaper } from "./paper";
@@ -57,7 +57,7 @@ export function useItems(): Item[] {
 /** For the badge on the menu. */
 export const useWaiting = () => useItems().filter((i) => i.tone !== "calm").length;
 
-function Threat() {
+export function Threat() {
   const g = useFrontier(), limit = F.heatLimit(g.save), heat = F.heatNow(g.save, g.now), n = Math.min(limit, Math.floor(heat));
   return (
     <button className="hud threat-chip" onClick={() => g.setView("command")} aria-label={`Day ${dayNumber(g.save, g.now)} of ${SEASON_DAYS}. Threat ${n} of ${limit}. At ${limit} they send a raid.`}>
@@ -68,10 +68,10 @@ function Threat() {
 }
 
 const TONE: Record<Coming["kind"], string> = { threat: "#ff8e7a", fleet: "#ffcb85", scan: "#9cc0ff", work: "#8fd9c8", season: "#c9b8ff" };
-function Timeline({ max }: { max: number }) {
+export function Timeline({ max, list: tall }: { max: number; /** under each other, for the side column */ list?: boolean }) {
   const g = useFrontier(), list = coming(g.save, g.now).slice(0, max);
   return (
-    <div className="hud timeline" aria-label="What is coming">
+    <div className={tall ? "agenda" : "hud timeline"} role="group" aria-label="What is coming">
       {list.map((x) => (
         <button key={x.id} onClick={() => (x.coord ? g.setTarget(x.coord) : x.view && g.setView(x.view))} style={{ ["--tone" as string]: TONE[x.kind] }}>
           <i aria-hidden /><span>{x.text}</span><b className="mono">{x.at - g.now > 72 * 3_600_000 ? `${Math.floor((x.at - g.now) / 86_400_000)} days` : duration(x.at - g.now)}</b>
@@ -108,27 +108,29 @@ function useSize() {
   return [ref, size] as const;
 }
 
+/** How far an open panel reaches past the side column, over the map. */
+const SHEET_OVER_MAP = 114;
 export function SectorScreen() {
-  const g = useFrontier(), s = g.save, phone = usePhone();
+  const g = useFrontier(), s = g.save, phone = usePhone(), side = useSide();
   const [box, { w, h }] = useSize();
-  const [picked, setPicked] = useState<number | null>(null);
+  const { system: picked, setSystem: setPicked } = g;
   const [open, setOpen] = useState<string | null>(null);
   const [wide, setWide] = useState(false);
   const items = useItems(), systems = viewSystems(s), v = picked && systems[picked - 1].sight !== "dark" ? systems[picked - 1] : null;
   const card = items.find((i) => i.key === open)?.card, mission = missionNow(s);
-  const m = useMemo(() => layoutFor(w, h, phone, phone ? { l: 74, r: 74, t: 150, b: 196 } : { l: w > 1000 ? 440 : 110, r: 120, t: 120, b: 190 }), [w, h, phone]);
+  const m = useMemo(() => layoutFor(w, h, phone, phone ? { l: 74, r: 74, t: 150, b: 196 } : side ? { l: 100, r: 100, t: 110, b: 100 } : { l: w > 780 ? 400 : 110, r: 120, t: 120, b: 190 }), [w, h, phone, side]);
   // Whatever lies under an open panel slides into view.
-  const cover = phone ? 0 : g.target ? 430 : v ? 340 : 0;
+  const cover = phone ? 0 : g.target ? (side ? SHEET_OVER_MAP : 430) : v ? 340 : 0;
   const slide = cover && picked ? Math.min(0, w - cover - 130 * m.k - m.at[picked][0]) : 0;
-  const pick = useCallback((n: number) => { setPicked(n); setOpen(null); }, []);
+  const pick = useCallback((n: number) => { setPicked(n); setOpen(null); }, [setPicked]);
   const show = (i: Item) => (i.card ? setOpen(i.key) : i.go?.());
   const event = () => (s.world?.event ? setOpen("event") : undefined);
   const full = <MissionCard onEvent={event} onPick={pick} onStory={() => setOpen("story")} />;
   return (
-    <div ref={box} className={`mapfull ${phone ? "small" : ""}`}>
+    <div ref={box} className={`mapfull ${phone ? "small" : ""} ${side && g.target ? "sheet-open" : ""}`}>
       <h1 className="sr-only">Map of {armName(s.seed)}</h1>
       {w > 0 && <div className="map-slide" style={{ transform: `translateX(${slide}px)` }}><SectorMap m={m} systems={systems} picked={v ? picked : null} onPick={pick} onScout={event} /></div>}
-      <div className="map-left">
+      {!side && <div className="map-left">
         {phone ? (
           <div className="hud mission-pill">
             <button aria-expanded={wide} onClick={() => setWide(!wide)}><span className="grow"><span className="eyebrow">Your mission</span><b>{mission?.title ?? "The story is told"}</b>{!wide && mission && <span className="muted next">{mission.steps.find((x) => !x.done(s))?.text}</span>}</span><IconChevron className={wide ? "up" : ""} /></button>
@@ -136,10 +138,10 @@ export function SectorScreen() {
           </div>
         ) : <div className="hud">{full}</div>}
         {items.length > 0 && !wide && <div className="waiting">{items.slice(0, phone ? 12 : 6).map((i) => <button key={i.key} className={`hud wait-${i.tone}`} onClick={() => show(i)}><span className="grow">{i.text}</span><span aria-hidden>›</span></button>)}{!phone && items.length > 6 && <button className="hud wait-calm" onClick={() => g.setView("command")}><span className="grow">{items.length - 6} more</span><span aria-hidden>›</span></button>}</div>}
-      </div>
-      {!(phone && wide) && <div className="map-right"><Threat /><button className="hud list-btn" onClick={() => setOpen("list")}>List</button></div>}
+      </div>}
+      {!(phone && wide) && <div className="map-right">{!side && <Threat />}<button className="hud list-btn" onClick={() => setOpen("list")}>List</button></div>}
       {v ? <SystemCard v={v} onClose={() => setPicked(null)} onSignal={() => { g.setTarget(null); setOpen("signal"); }} /> : null}
-      {!(phone && v) && <Timeline max={phone ? 6 : 8} />}
+      {!side && !(phone && v) && <Timeline max={phone ? 6 : 8} />}
       {card && <Sheet title={items.find((i) => i.key === open)!.text} onClose={() => setOpen(null)}><div className="sheet-cards">{card}</div></Sheet>}
       {open === "signal" && v && <Sheet title={`A strange signal near ${systemTitle(s, v)}`} onClose={() => setOpen(null)}><Explore system={v.n} onDone={() => setOpen(null)} /></Sheet>}
       {open === "story" && <Sheet title="The story so far" onClose={() => setOpen(null)}><StorySoFar /></Sheet>}

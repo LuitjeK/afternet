@@ -157,7 +157,8 @@ Three peoples answer after your first win or claim. Everything is rule-based and
 
 ## Screens (Plan 5, 7.1–7.3)
 
-- Four places in the menu, on desktop and phone: Map (Map, Overview), Base (Base, Colonies, Research, Projects), Fleet (Fleet, Reports) and People (Factions, You). A switch at the top picks the screen. The game opens on the Map.
+- Two frames around the same screens (`FShell.tsx`). A **phone** (under 900 px) has four places in the tab bar: Map (Map, Overview), Base (Base, Colonies, Research, Projects), Fleet (Fleet, Reports) and People (Factions, You), with a switch at the top. A **desktop** has every screen in its menu (`rail.tsx`), in four groups with a status line. The game opens on the Map.
+- From 1240 px there is a fixed column on the right (`side.tsx`) on every screen: day and threat, the mission, what waits for an answer, what is coming. The map then leaves those out. Between 900 and 1240 px the map keeps them, and other screens have a Mission button that opens the same as a panel.
 - A planet opens as a panel over the current screen (`planet.tsx`), from below on a phone and at the side on a desktop. Setting `target` is all it takes to open it.
 - `Panel` takes a `fold` key: on a phone it can be closed and stays that way.
 
