@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
-import { fleetAt, raidAt, raidFrom, route, viewLanes, viewSystems } from "@/game/frontier/map";
+import { fleetAt, gatherings, raidAt, raidFrom, route, viewLanes, viewSystems } from "@/game/frontier/map";
 import { sector } from "@/game/frontier/sector";
 import { start } from "./help";
 
@@ -55,5 +55,17 @@ describe("the living map", () => {
     const r = s.reports.find((x) => x.kind === "battle")!;
     expect(r.sides).toMatchObject({ you: "attacker", attacker: { escort: 20, striker: 10 } });
     expect(r.rounds!.length).toBeGreaterThan(0);
+  });
+
+  it("shows a blockade with no plan, or an unknown plan, next to it", () => {
+    const s = start(0, 5);
+    const blockade = { at: "7:4:2", system: 2 };
+    s.world!.blockade = { system: 2, until: 48 * H, staging: "7:4:2" };
+    s.world!.plan = null;
+    expect(gatherings(s)).toEqual([blockade]);
+    s.world!.plan = { kind: "encircle", since: 0, until: 72 * H, staging: "7:5:1", system: 3, known: false };
+    expect(gatherings(s)).toEqual([blockade]);
+    s.world!.plan.known = true;
+    expect(gatherings(s)).toEqual([{ at: "7:5:1", system: 3 }, blockade]);
   });
 });
