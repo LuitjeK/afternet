@@ -21,7 +21,7 @@ export function ShipPicker({ value, onChange, max, armed }: { /** no landers */ 
     <div className="ship-picker">
       {SHIP_IDS.filter((k) => !(armed && k === "lander") && (COMMON_SHIPS.includes(k) || max[k] > 0)).map((k) => (
         <label key={k}>
-          <span className="race-h"><ShipArt unit={k} people={race} size={34} /><span>{UNITS[k].name} <span className="muted">/ {max[k]}</span></span></span>
+          <span className="race-h"><ShipArt unit={k} people={race} size={48} /><span>{UNITS[k].name} <span className="muted">/ {max[k]}</span></span></span>
           <span className="stepper">
             <button type="button" className="btn sm" aria-label={`Fewer ${k}s`} onClick={() => onChange({ ...value, [k]: Math.max(0, value[k] - 1) })}><I.IconMinus /></button>
             <input className="field mono" inputMode="numeric" value={value[k]} onChange={(e) => onChange({ ...value, [k]: Math.max(0, Math.min(max[k], Number(e.target.value.replace(/\D/g, "")) || 0)) })} aria-label={`${k}s`} />

@@ -38,7 +38,7 @@ export function MomentArt({ kind, you, light, dark, act = 1 }: { kind: MomentKin
         <path d="M0 690Q800 610 1600 690V900H0Z" fill="url(#mo-soil)" />
         <g className="mo-down"><path d="M765 470L800 700L835 470Z" fill="url(#mo-fire)" className="mo-flame" /><g transform="translate(800 400) rotate(-90) scale(8)"><ShipShape unit="lander" people={you} /></g></g>
         <g className="mo-dust">{Array.from({ length: 16 }, (_, i) => <ellipse key={i} cx={800 + (i % 2 ? 1 : -1) * (30 + i * 19)} cy={676 - rand(i + 3) * 18} rx={46 + rand(i) * 40} ry={16 + rand(i + 9) * 14} fill={light} opacity=".3" />)}</g>
-        {[[640, 250, 2.4], [930, 310, 2]].map(([x, y, k]) => <g key={x} transform={`translate(${x} ${y}) rotate(12) scale(${k})`} opacity=".9"><ShipShape unit="escort" people={you} /></g>)}
+        {[[640, 250, 2.4], [1030, 340, 2]].map(([x, y, k]) => <g key={x} transform={`translate(${x} ${y}) rotate(12) scale(${k})`} opacity=".9"><ShipShape unit="escort" people={you} /></g>)}
       </>}
       {kind === "conquest" && <>
         <circle cx="800" cy="420" r="430" fill="url(#mo-glow)" className="mo-rays" />
@@ -46,7 +46,7 @@ export function MomentArt({ kind, you, light, dark, act = 1 }: { kind: MomentKin
         <circle cx="800" cy="470" r="185" fill="url(#mo-ball)" />
         <ellipse cx="800" cy="470" rx="300" ry="76" fill="none" stroke={c} strokeWidth="9" className="mo-ring" pathLength="100" />
         <g className="mo-flag"><path d="M800 288V130" stroke="#f3eeff" strokeWidth="8" strokeLinecap="round" /><path d="M804 134C850 112 880 160 930 136V214C880 238 850 190 804 212Z" fill={c} /></g>
-        {[-1, 1].flatMap((d) => [0, 1, 2].map((i) => <g key={`${d}${i}`} transform={`translate(${800 + d * (150 + i * 46)} ${640 + i * 34}) scale(${d * 2.3} 2.3)`}><ShipShape unit={i ? "striker" : "escort"} people={you} /></g>))}
+        {[-1, 1].flatMap((d) => [0, 1, 2].map((i) => <g key={`${d}${i}`} transform={`translate(${800 + d * (190 + i * 92)} ${640 + i * 40}) scale(${d * 2.3} 2.3)`}><ShipShape unit={i ? "striker" : "escort"} people={you} /></g>))}
       </>}
       {kind === "loss" && <>
         <circle cx="800" cy="430" r="430" fill="url(#mo-glow)" />

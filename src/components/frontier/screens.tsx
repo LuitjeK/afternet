@@ -33,6 +33,7 @@ import { readRaid } from "@/game/frontier/generals";
 import { ForceLine, ForecastLine, ShipPicker, orderText, Price } from "./parts";
 import { RolePicker } from "./realm";
 import { BaseScene } from "./base";
+import { BuildingArt } from "./buildings";
 import { WatchButton } from "./replay";
 import { ShipArt } from "./ships";
 import * as I from "../icons";
@@ -362,7 +363,7 @@ function Shipyard() {
           <div className="seg" role="group" aria-label="Ship type" style={{ width: "100%", marginBottom: 8 }}>
             {F.yardShips(g.save).map((k) => <button key={k} style={{ flex: 1 }} aria-pressed={type === k} onClick={() => setType(k)}>{UNITS[k].name}</button>)}
           </div>
-          <div style={{ display: "flex", gap: 12, alignItems: "center", margin: "0 0 8px" }}><ShipArt unit={type} people={g.save.race} size={64} /><p className="muted" style={{ fontSize: 12, margin: 0 }}>{UNITS[type].blurb}</p></div>
+          <div style={{ display: "flex", gap: 12, alignItems: "center", margin: "0 0 8px" }}><ShipArt unit={type} people={g.save.race} size={132} /><p className="muted" style={{ fontSize: 12, margin: 0 }}>{UNITS[type].blurb}</p></div>
           <dl className="kv" style={{ marginBottom: 10 }}>
             <dt>Attack / hull</dt><dd>{UNITS[type].attack} / {UNITS[type].hull}{edge !== 1 && <span className={edge > 1 ? "teal" : "gold"}> {edge > 1 ? "+" : "−"}{Math.round(Math.abs(edge - 1) * 100)}%</span>}</dd>
             {UNITS[type].cargo && <><dt>Cargo</dt><dd>{F.shipCargo(g.save, type)}</dd></>}
@@ -404,7 +405,7 @@ function BuildingList({ picked, onPick }: { picked: string; onPick: (id: string)
         const o = orderFor(live, g.levels, b.id), lvl = g.levels[b.id] ?? 0, special = specOf(g.save, b.id), maxed = o.target > maxLevel(b as never), open = picked === b.id;
         return (
           <div key={b.id} className={`build-row ${open ? "on" : ""}`}>
-            <button className="build-name" aria-expanded={open} onClick={() => onPick(b.id)}><b>{b.name}</b> <span className="muted mono">{lvl || "not built"}{o.target - lvl > 1 && <span className="teal"> +{o.target - lvl - 1}</span>}</span><span className="muted build-effect">{maxed ? "This is as large as it gets." : effectOf(g.save, o, lvl)}</span></button>
+            <BuildingArt id={b.id} lvl={lvl} race={g.save.race} /><button className="build-name" aria-expanded={open} onClick={() => onPick(b.id)}><b>{b.name}</b> <span className="muted mono">{lvl || "not built"}{o.target - lvl > 1 && <span className="teal"> +{o.target - lvl - 1}</span>}</span><span className="muted build-effect">{maxed ? "This is as large as it gets." : effectOf(g.save, o, lvl)}</span></button>
             {!maxed && <><span className="build-price"><Price cost={o.cost} /><span className="muted mono">{duration(baseSeconds(b, o.target) * 1000)}</span></span><OrderButton id={b.id} o={o} small /></>}
             {!maxed && <div className="build-needs"><Needs needs={o.needs} /></div>}
             {open && <div className="build-more">{b.blurb}{special && <div><b className="teal">{special.name}</b> {special.good} <span className="gold">{special.price}</span></div>}</div>}
@@ -421,7 +422,7 @@ function BuildingCard({ id }: { id: string }) {
   const waiting = target - lvl - 1, maxed = target > maxLevel(def as never), effect = effectOf(g.save, o, lvl);
   return (
     <Panel title={def.name} meta={lvl ? `level ${lvl}` : "not built yet"} className="span2 building-card">
-      <p className="muted" style={{ margin: "0 0 10px", fontSize: 13.5 }}>{def.blurb}</p>
+      <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 10 }}><BuildingArt id={id} lvl={lvl} race={g.save.race} size={104} /><p className="muted" style={{ margin: 0, fontSize: 13.5 }}>{def.blurb}</p></div>
       {effect && <div className="mono" style={{ fontSize: 13, marginBottom: 10 }}>{effect}</div>}
       {special && <div className="spec-line"><b className="teal">{special.name}</b> {special.good} <span className="gold">{special.price}</span></div>}
       {waiting > 0 && <div className="teal" style={{ fontSize: 13, marginBottom: 8 }}>{waiting} level{waiting === 1 ? "" : "s"} queued</div>}
@@ -506,7 +507,7 @@ export function FleetScreen() {
           <div className="rows">
             {([...F.yardShips(s), "drone", "turret", "raider"] as UnitId[]).map((k) => (
               <div key={k} className="row" style={{ alignItems: "flex-start", fontSize: 13 }}>
-                <ShipArt unit={k} people={k === "drone" || k === "turret" || k === "raider" ? "remnant" : s.race} />
+                <ShipArt unit={k} people={k === "drone" || k === "turret" || k === "raider" ? "remnant" : s.race} size={84} />
                 <span style={{ minWidth: 70 }}><b style={{ fontWeight: 600 }}>{UNITS[k].name}</b><div className="muted mono" style={{ fontSize: 11 }}>{UNITS[k].attack}/{UNITS[k].hull}</div></span>
                 <span className="grow muted">{UNITS[k].blurb}</span>
               </div>

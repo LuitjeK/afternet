@@ -2,6 +2,7 @@
 
 import type { UnitId } from "@/game/frontier/config";
 import { FACTIONS, type FactionId } from "@/game/frontier/factions";
+import { HullArt, type Style } from "./hulls";
 import { RACES, raceDef, type RaceId } from "@/game/frontier/races";
 
 export type People = RaceId | FactionId | "remnant";
@@ -9,40 +10,11 @@ export const PEOPLE_COLOR: Record<People, string> = {
   hearthborn: raceDef("hearthborn").color, vael: raceDef("vael").color, ixen: raceDef("ixen").color,
   combine: "#5fcf8f", clans: "#e67fc4", drift: "#cfdcf0", remnant: "#e2503f",
 };
-type Style = "block" | "wing" | "shard" | "claw";
 const STYLE: Record<People, Style> = { hearthborn: "block", vael: "wing", ixen: "shard", combine: "block", clans: "claw", drift: "wing", remnant: "claw" };
 
-/** The hull, nose to the right, centred on 0,0. */
-function hull(style: Style, l: number, w: number) {
-  const x = l / 2, y = w / 2;
-  if (style === "block") return `M${x} ${-y / 2}V${y / 2}L${x / 2} ${y}H${-x}V${-y}H${x / 2}Z`;
-  if (style === "wing") return `M${x} 0Q0 ${y * 0.5} ${-x} ${y}Q${-x * 0.45} 0 ${-x} ${-y}Q0 ${-y * 0.5} ${x} 0Z`;
-  if (style === "shard") return `M${x} 0L${-x * 0.1} ${y}L${-x} ${y * 0.45}L${-x * 0.6} 0L${-x} ${-y * 0.45}L${-x * 0.1} ${-y}Z`;
-  return `M${x} 0L${x * 0.1} ${y * 0.45}L${-x * 0.2} ${y}L${-x} ${y * 0.7}L${-x * 0.45} 0L${-x} ${-y * 0.7}L${-x * 0.2} ${-y}L${x * 0.1} ${-y * 0.45}Z`;
-}
-const SIZE: Record<UnitId, [number, number]> = { escort: [20, 11], striker: [28, 10], lander: [26, 18], corsair: [26, 13], sentinel: [28, 19], phantom: [24, 12], drone: [18, 13], raider: [28, 17], turret: [20, 14] };
-
-/** One ship as SVG shapes, to place inside another drawing. */
+/** One ship as SVG shapes, about 40 by 26 around 0,0, to place inside another drawing. */
 export function ShipShape({ unit, people }: { unit: UnitId; people: People }) {
-  const c = PEOPLE_COLOR[people], [l, w] = SIZE[unit];
-  if (unit === "turret") return (
-    <g>
-      <path d="M-10 7A10 10 0 0 1 10 7Z" fill={c} fillOpacity=".85" />
-      <path d="M0 -1L12 -7" stroke={c} strokeWidth="3" strokeLinecap="round" />
-      <path d="M-12 8H12" stroke={c} strokeWidth="2" strokeOpacity=".6" />
-    </g>
-  );
-  return (
-    <g>
-      <path d={`M${-l / 2 + 2} 0H${-l / 2 - 7}`} stroke={c} strokeWidth="2.4" strokeOpacity=".45" strokeLinecap="round" />
-      <path d={hull(STYLE[people], l, w)} fill={c} fillOpacity={unit === "phantom" ? 0.3 : 0.9} stroke={c} strokeWidth="1" strokeLinejoin="round" />
-      {unit === "striker" && <path d={`M-4 ${-w / 2 - 1.5}H${l / 2 + 4}M-4 ${w / 2 + 1.5}H${l / 2 + 4}`} stroke={c} strokeWidth="1.8" />}
-      {(unit === "lander" || unit === "raider") && <path d="M-7 -3.5H-1V3.5H-7ZM1 -3H5V3H1Z" fill="#0a0f1a" fillOpacity=".6" />}
-      {unit === "sentinel" && <path d={`M${l / 2 + 1} -10Q${l / 2 + 8} 0 ${l / 2 + 1} 10`} fill="none" stroke={c} strokeWidth="2.2" />}
-      {unit === "corsair" && <path d={`M-3 ${-w / 2}L-9 ${-w / 2 - 5}M-3 ${w / 2}L-9 ${w / 2 + 5}`} stroke={c} strokeWidth="2" />}
-      {people === "remnant" ? <circle cx="1" cy="0" r="1.8" fill="#ffe0b0" /> : <circle cx={l / 5} cy="0" r="1.5" fill="#0a0f1a" fillOpacity=".7" />}
-    </g>
-  );
+  return <HullArt unit={unit} style={STYLE[people]} color={PEOPLE_COLOR[people]} dark={people === "remnant"} />;
 }
 
 export function ShipArt({ unit, people, size = 40 }: { unit: UnitId; people: People; size?: number }) {
