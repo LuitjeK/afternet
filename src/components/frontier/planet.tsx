@@ -176,6 +176,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
           )}
           {partner && along && <p className="muted" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.shipCount(along) ? <>They bring <ForceLine force={along} /> and take {Math.round(cutOf(partner, send, along) * 100)}% of the loot.</> : "Pick your ships: the more you send, the more they bring."} {JOINT_TRAIT[partner]} Once every {JOINT_EVERY_H} h.</p>}
           {!c && <OrderPicker value={order} onChange={setOrder} />}
+          {!c && order.startsWith("claim") && <p className="muted" style={{ fontSize: 12, margin: "-4px 0 12px" }}>The outpost costs {F.nextClaimCost(s).metals} Metals and {F.nextClaimCost(s).minerals} Minerals on arrival. If you don&apos;t have that yet, the fleet waits there and claims the planet as soon as you do.</p>}
           <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : parseOrder(order), partner || undefined, burn, lead), `Fleet launched to ${coord}.`)) onDone(); }}>Launch to {coord}</button>
         </>
       )}

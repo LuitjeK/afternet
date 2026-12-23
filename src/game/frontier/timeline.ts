@@ -28,7 +28,7 @@ export function coming(s: FSave, now: number): Coming[] {
     else if (f.phase === "back") out.push({ id: f.id, at: f.returnsAt!, kind: "fleet", text: "Fleet comes home", view: "fleet" });
     else if (f.phase === "holding") out.push({ id: f.id, at: f.claim!.until, kind: "fleet", text: `${name(c)} becomes yours`, view: "fleet" });
     else if (f.phase === "exploring") out.push({ id: f.id, at: findUntil(f), kind: "fleet", text: "Your fleet asks what to do", view: "command" });
-    else if (f.phase === "landed") out.push({ id: f.id, at: (f.landedAt ?? f.arrivesAt) + LANDING_WAIT_H * H, kind: "fleet", text: `Orders on ${name(c)} expire`, view: "command" });
+    else if (f.phase === "landed" && !f.waitClaim) out.push({ id: f.id, at: (f.landedAt ?? f.arrivesAt) + LANDING_WAIT_H * H, kind: "fleet", text: `Orders on ${name(c)} expire`, view: "command" });
   }
   // Scans come by the dozen: together they are one line, so they never hide a threat.
   const [scan] = [...s.scans].sort((a, b) => a.finishesAt - b.finishesAt);

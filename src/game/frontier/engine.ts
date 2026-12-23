@@ -9,7 +9,7 @@ import { MAX_BREAKTHROUGHS, breakDef, makeOffer, mine, newLab, remnantTakes, stu
 import { battle, total, type BattleResult, type Force, type Mods, type RoundLog } from "./combat";
 import {
   ALERT_DECAY_H, ALERT_DEFENCE, ALL_FBUILDINGS, BASE_MIN, F_START_LEVELS, F_START_SHIPS, F_START_STOCK, FUEL_PER_SHIP_JUMP,
-  HEAT_ATTACK_AT, HEAT_DECAY_PER_DAY, JUMP_MIN, LANDING_WAIT_H, MAX_ALERT, MAX_HEAT, MAX_SHIP_BATCH, RAID_ETA_MIN_H, RAID_ETA_PER_TECH_H,
+  CLAIM_LOOK_MIN, HEAT_ATTACK_AT, HEAT_DECAY_PER_DAY, JUMP_MIN, LANDING_WAIT_H, MAX_ALERT, MAX_HEAT, MAX_SHIP_BATCH, RAID_ETA_MIN_H, RAID_ETA_PER_TECH_H,
   RAID_ETA_START_H, RAID_MAX_SHARE, REBUILD_H, REGROW_H, REINFORCE_BASE, REINFORCE_PER_ALERT, SALVAGE_PER_DRONE, SCAN_DATA_PER_JUMP,
   SCAN_MIN_PER_JUMP, COMMON_SHIPS, SHIP_IDS, UNITS, scanDef, shipDef, type ScanKind, type ShipId,
   COLONY_GRACE_H, COLONY_RAID_SHARE, COLONY_RAID_SIZE, HOLD_REMNANT_H, HOLD_WILD_H, MAX_BULWARK, MAX_COLONIES, MAX_ROLE_LEVEL, QUEUE_LENGTH,
@@ -85,6 +85,8 @@ export interface Fleet {
   /** Holding a planet to claim it: when the outpost stands, and the counterattack that may come first. */
   /** What to do on landing, given along at launch. Without it the fleet waits for you. */
   order?: LandingOrder;
+  /** On a planet you want but can't pay for yet: it claims it for this role as soon as you can. */
+  waitClaim?: RoleId;
   /** Sent by a standing order to help a colony; flies home after the raid. */
   helper?: boolean;
   /** Flew out on full burn, and comes home at normal speed. */
@@ -724,7 +726,7 @@ function arrive(s: FSave, f: Fleet) {
     p.landed = true;
     const boarded = mine(s, "boarding_crews") ? Math.floor((res.defender.lost.drone ?? 0) / 4) : 0;
     f.ships.escort += boarded;
-    const body = total(defender) === 0 ? `Your fleet touched down on ${def.name} unopposed. Decide what to do there.` : `The defenders of ${def.name} are down. ${lostTxt}${planLine(f.tactic, form)}${boarded ? ` Your crews took over ${boarded} drone${boarded === 1 ? "" : "s"}: they fly as escorts now.` : ""} Your fleet is on the surface: decide what to do there.`;
+    const body = total(defender) === 0 ? `Your fleet touched down on ${def.name} unopposed.${f.order ? "" : " Decide what to do there."}` : `The defenders of ${def.name} are down. ${lostTxt}${planLine(f.tactic, form)}${boarded ? ` Your crews took over ${boarded} drone${boarded === 1 ? "" : "s"}: they fly as escorts now.` : ""} Your fleet is on the surface${f.order ? " and follows its order." : ": decide what to do there."}`;
     report(s, { at, kind: "battle", coord: f.coord, title: `Victory at ${f.coord}`, body, won: true, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: sides(res, "attacker") });
     pushBack(s, f.coord, at);
     freeCaptains(s, f.coord, at);
@@ -846,7 +848,7 @@ const yourLoot = (s: FSave, f: Fleet, at: number): Required<Cost> => {
 };
 const yourWrecks = (f: Fleet) => Math.round(((f.killed?.drone ?? 0) + (f.killed?.turret ?? 0)) * (1 - (f.partner?.cut ?? 0)));
 
-export function landingOptions(s: FSave, f: Fleet, at: number): { id: LandingOption; label: string; text: string; ok: boolean; why?: string }[] {
+export function landingOptions(s: FSave, f: Fleet, at: number): { id: LandingOption; label: string; text: string; ok: boolean; why?: string; /** only the price is in the way, so the fleet can wait for it */ later?: boolean }[] {
   const def = worldAt(s, f.coord)!;
   const intel = s.intel[f.coord] ?? {};
   const remnant = def.owner === "remnant";
@@ -863,6 +865,7 @@ export function landingOptions(s: FSave, f: Fleet, at: number): { id: LandingOpt
       id: "claim", label: "Claim this planet",
       text: `Hold it for ${holdHours(s, f.coord)} h while an outpost goes up.${mine(s, "prefabs") ? "" : " One lander stays behind."}${remnant ? ` ${Math.round(strikeChance(s, f.coord, at) * 100)}% chance of a counterattack. Heat +2 when it is yours.` : ""}`,
       ok: slots > 0 && f.ships.lander > 0 && canPay(s.stock, price),
+      later: slots > 0 && f.ships.lander > 0 && !canPay(s.stock, price),
       why: slots <= 0 ? `You can hold ${MAX_COLONIES} colonies.` : f.ships.lander === 0 ? "Needs a lander to build the outpost from." : `Needs ${price.metals} Metals and ${price.minerals} Minerals.`,
     },
     { id: "plunder", label: "Plunder", text: `Load up to ${room.toLocaleString("en-US")} of the ${lootSum.toLocaleString("en-US")} resources here${mine(s, "double_orders") ? `, and copy ${archives} Data from the archives` : ""}.${remnant ? ` Heat +${plunderHeat(s)}.` : ""}`, ok: room > 0 && lootSum > 0, why: room === 0 ? "No ship that can carry anything survived." : "Nothing left to take. It grows back over two days." },
@@ -912,6 +915,7 @@ function land(s: FSave, f: Fleet, choice: LandingOption, at: number) {
     text = "Your fleet left without touching anything.";
   }
   f.landing = choice;
+  f.waitClaim = undefined;
   s.stats.landings = { ...s.stats.landings, [choice]: (s.stats.landings?.[choice] ?? 0) + 1 };
   if (remnant && (choice === "plunder" || choice === "ransack" || choice === "archives" || choice === "sabotage" || choice === "leave")) { coolTo(s, at); react(s, choice); }
   goHome(s, f, at);
@@ -1069,7 +1073,11 @@ function nextEvent(s: FSave): Ev | null {
       } });
       else evs.push({ at: f.arrivesAt, run: () => arrive(s, f) });
     }
-    if (f.phase === "landed") evs.push({ at: (f.landedAt ?? f.arrivesAt) + LANDING_WAIT_H * H, run: () => {
+    if (f.phase === "landed" && f.waitClaim) {
+      // No deadline: it stays until you can pay, or until you give it another order.
+      const from = f.landedAt ?? f.arrivesAt, step = CLAIM_LOOK_MIN * 60_000, at = from + (Math.floor(Math.max(0, s.stockAt - from) / step) + 1) * step;
+      evs.push({ at, run: () => { if (canClaim(s, f, at, f.waitClaim!)) carryOut(s, f, "claim", at, f.waitClaim); } });
+    } else if (f.phase === "landed") evs.push({ at: (f.landedAt ?? f.arrivesAt) + LANDING_WAIT_H * H, run: () => {
       const t = (f.landedAt ?? f.arrivesAt) + LANDING_WAIT_H * H;
       land(s, f, cargoRoom(s, f.ships) > 0 && sumOf(lootNow(s, f.coord, t)) > 0 ? "plunder" : "leave", t);
     } });
@@ -1402,20 +1410,28 @@ export function chooseLanding(save: FSave, id: string, choice: LandingOption, no
   if (f.phase !== "landed") throw new GameError("That fleet is not on a planet.");
   const opt = landingOptions(s, f, now).find((o) => o.id === choice);
   if (!opt) throw new GameError("Unknown order.");
-  if (!opt.ok) throw new GameError(opt.why ?? "Not possible.");
+  if (!opt.ok && !opt.later) throw new GameError(opt.why ?? "Not possible.");
   if (choice === "claim") { if (!isRole(role)) throw new GameError("Pick a role for the planet."); needs(s, roleNeeds(role)); }
-  carryOut(s, f, choice, now, role);
+  if (opt.ok) carryOut(s, f, choice, now, role); else waitToClaim(s, f, role!, now);
   checkObjectives(s, now);
   return s;
 }
 
-/** The order given at launch. If it isn't possible, the fleet waits for you as usual. */
+const canClaim = (s: FSave, f: Fleet, at: number, role: RoleId) => landingOptions(s, f, at).find((o) => o.id === "claim")!.ok && !missing(s, roleNeeds(role));
+function waitToClaim(s: FSave, f: Fleet, role: RoleId, at: number) {
+  const price = nextClaimCost(s);
+  f.waitClaim = role;
+  log(s, "colony", `Your fleet stays on ${f.coord} and claims it as soon as you have ${price.metals} Metals and ${price.minerals} Minerals.`, at);
+}
+
+/** The order given at launch. A claim you can't pay for yet waits for the money; anything else that isn't possible waits for you. */
 function followOrder(s: FSave, f: Fleet, at: number) {
   const { choice, role } = f.order!;
   f.order = undefined;
   const opt = landingOptions(s, f, at).find((o) => o.id === choice);
   const why = choice === "claim" && role ? missing(s, roleNeeds(role)) : null;
   if (opt?.ok && !why) carryOut(s, f, choice, at, role);
+  else if (opt?.later && role && !why) waitToClaim(s, f, role, at);
   else log(s, "system", `Your fleet on ${f.coord} couldn't follow its order and waits. ${why ?? opt?.why ?? ""}`.trim(), at);
 }
 
@@ -1427,6 +1443,7 @@ function carryOut(s: FSave, f: Fleet, choice: LandingOption, now: number, role?:
     const strikes = rand(f.seed ^ 0x51ed270b) < strikeChance(s, f.coord, now);
     f.phase = "holding";
     f.landing = "claim";
+    f.waitClaim = undefined;
     f.landedAt = now;
     f.claim = { role: role!, until: now + hold };
     if (strikes) f.claim.strike = { at: now + hold * 0.6, drones: 2 + Math.ceil(worldAt(s, f.coord)!.drones * actAt(s, now).garrison * (0.4 + 0.4 * rand(f.seed + 5))) };
