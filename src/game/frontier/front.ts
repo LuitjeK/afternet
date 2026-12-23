@@ -45,7 +45,7 @@ function settled(s: FSave, p: PlanetDef): PlanetDef {
 }
 export const worlds = (s: FSave): PlanetDef[] => (Object.keys(s.world?.front.taken ?? {}).length ? sector(s.seed).map((p) => settled(s, p)) : sector(s.seed));
 
-const busy = (s: FSave, coord: string) => !!s.colonies[coord] || !!factionAt(s, coord) || s.fleets.some((f) => f.coord === coord && (f.phase === "landed" || f.phase === "holding"));
+const busy = (s: FSave, coord: string) => !!s.colonies[coord] || !!factionAt(s, coord) || s.fleets.some((f) => !f.find && f.coord === coord && (f.phase === "landed" || f.phase === "holding"));
 /** Worlds nobody has, outside your home system. */
 export const freeWorlds = (s: FSave) => worlds(s).filter((p) => p.owner === "wild" && p.system > 1 && p.system < SYSTEM_COUNT && !busy(s, p.coord));
 

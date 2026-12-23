@@ -16,6 +16,8 @@ import { armName, planetAt } from "@/game/frontier/sector";
 import { specsOpen } from "@/game/frontier/specs";
 import { coming, type Coming } from "@/game/frontier/timeline";
 import { IconChevron, IconClose } from "../icons";
+import { Explore, FindCard } from "./command";
+import { FIND_TITLE, HINT, findIn, signals } from "@/game/frontier/finds";
 import { duration, usePhone } from "../ui";
 import { OfferCard } from "./lab";
 import { Key, PlanetRows, SectorMap, layoutFor } from "./map";
@@ -37,6 +39,7 @@ export function useItems(): Item[] {
   for (const f of s.fleets) {
     if (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer) out.push({ key: f.id, text: `Reinforcements at ${f.coord}`, tone: "danger", card: <ReinforceCard f={f} /> });
     if (f.phase === "landed") out.push({ key: f.id, text: `Fleet on ${planetAt(s.seed, f.coord)?.name} waits for orders`, tone: "gold", card: <LandingCard f={f} /> });
+    if (f.phase === "exploring") out.push({ key: f.id, text: FIND_TITLE[findIn(s.seed, f.find!)], tone: "gold", card: <FindCard f={f} /> });
   }
   if (!siegeBlocked({ ...s, levels: g.levels }, now)) out.push({ key: "siege", text: "The Bastion can be attacked", tone: "gold", card: <SiegePanel /> });
   if (s.world?.event) out.push({ key: "event", text: eventDef(s.world.event.key).title, tone: "gold", card: <EventCard /> });
@@ -76,12 +79,13 @@ function Timeline({ max }: { max: number }) {
 }
 
 const systemTitle = (s: F.FSave, v: SystemView) => (v.sight === "open" ? nameOfSystem(s, v.n) : "Unknown signal");
-function SystemCard({ v, onClose }: { v: SystemView; onClose: () => void }) {
-  const s = useFrontier().save, owned = ownsSystem(s, v.n);
+function SystemCard({ v, onClose, onSignal }: { v: SystemView; onClose: () => void; onSignal: () => void }) {
+  const s = useFrontier().save, owned = ownsSystem(s, v.n), signal = signals(s).includes(v.n), going = s.fleets.some((f) => f.find === v.n && f.phase === "out");
   return (
     <section className="hud system-card" aria-label={systemTitle(s, v)}>
       <header><h2>{systemTitle(s, v)} <span className="muted mono">7:{v.n}</span></h2><button className="icon-btn" aria-label="Close" onClick={onClose}><IconClose /></button></header>
       <div className="system-body">
+        {signal && <div className="signal"><b>A strange signal</b><span>{HINT[findIn(s.seed, v.n)]}</span>{going ? <span className="teal">Your fleet is on its way.</span> : <button className="btn sm" onClick={onSignal}>Send somebody to look</button>}</div>}
         <PlanetRows v={v} />
         <p className={owned ? "teal" : "muted"} style={{ fontSize: 12, margin: "10px 0 0" }}>{v.sight !== "open" ? "Scan one of these signals and you see the whole system. A fleet can also just go and look." : <>{owned ? "Yours: " : "Hold every planet here: "}{SYSTEM_BONUS[v.n].replace(/^\w/, (c) => c.toLowerCase())}.</>}</p>
       </div>
@@ -131,9 +135,10 @@ export function SectorScreen() {
         {items.length > 0 && !wide && <div className="waiting">{items.slice(0, phone ? 12 : 6).map((i) => <button key={i.key} className={`hud wait-${i.tone}`} onClick={() => show(i)}><span className="grow">{i.text}</span><span aria-hidden>›</span></button>)}{!phone && items.length > 6 && <button className="hud wait-calm" onClick={() => g.setView("command")}><span className="grow">{items.length - 6} more</span><span aria-hidden>›</span></button>}</div>}
       </div>
       {!(phone && wide) && <div className="map-right"><Threat /><button className="hud list-btn" onClick={() => setOpen("list")}>List</button></div>}
-      {v ? <SystemCard v={v} onClose={() => setPicked(null)} /> : null}
+      {v ? <SystemCard v={v} onClose={() => setPicked(null)} onSignal={() => { g.setTarget(null); setOpen("signal"); }} /> : null}
       {!(phone && v) && <Timeline max={phone ? 6 : 8} />}
       {card && <Sheet title={items.find((i) => i.key === open)!.text} onClose={() => setOpen(null)}><div className="sheet-cards">{card}</div></Sheet>}
+      {open === "signal" && v && <Sheet title={`A strange signal near ${systemTitle(s, v)}`} onClose={() => setOpen(null)}><Explore system={v.n} onDone={() => setOpen(null)} /></Sheet>}
       {open === "story" && <Sheet title="The story so far" onClose={() => setOpen(null)}><StorySoFar /></Sheet>}
       {open === "list" && !g.target && <Sheet title={armName(s.seed)} onClose={() => setOpen(null)}><Key systems={systems} />{systems.filter((x) => x.sight !== "dark").map((x) => <div key={x.n}><h3 className="sub-h">{systemTitle(s, x)} <span className="mono">7:{x.n}</span></h3><PlanetRows v={x} /></div>)}</Sheet>}
     </div>

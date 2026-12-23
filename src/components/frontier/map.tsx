@@ -8,6 +8,7 @@ import { rand } from "@/game/rand";
 import { nameOfSystem, systemOf } from "@/game/frontier/colonies";
 import { roleDef, scanDef } from "@/game/frontier/config";
 import * as F from "@/game/frontier/engine";
+import { signals } from "@/game/frontier/finds";
 import { FACTIONS, factionDef } from "@/game/frontier/factions";
 import { meetPoints, raidRoute } from "@/game/frontier/raids";
 import { fleetAt, gatherings, raidAt, raidTarget, route, viewLanes, type Holder, type SystemView } from "@/game/frontier/map";
@@ -100,6 +101,7 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
   const next = s.world?.front.next;
   const raid = s.incoming, hit = raid ? raidTarget(raid) : 0;
   const project = (c: string) => warOf(s).projects.find((p) => p.site === c);
+  const strange = signals(s);
   const scout = s.world?.event?.key === "scout";
   return (
     <>
@@ -149,6 +151,7 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
                     </g>
                   );
                 })}
+                {strange.includes(v.n) && <g className="signal-mark" transform={m.phone ? `translate(${x + (x < m.w / 2 ? 1 : -1) * (last + 13)} ${y - 6}) scale(.8)` : `translate(${x - last * 0.76 - 14} ${y - last * SQUASH * 0.76 - 12})`}><title>A strange signal</title><circle r="15" className="pulse" /><path d="M0 -11L11 0L0 11L-11 0Z" /><text y="5">?</text></g>}
                 {v.camp && <g transform={`translate(${x + r + 16} ${y - r - 14})`}><title>The Drift camps here</title><circle r="11" fill="#0c0920" fillOpacity=".8" stroke={PEOPLE_COLOR.drift} strokeWidth="1" /><g transform="translate(-8 -8)"><g transform="scale(.66)"><Emblem people="drift" /></g></g></g>}
               </>}
               <text x={x} y={y + (open ? last * SQUASH + 22 : r + 20)} className={open ? "" : "vague"}>{name}</text>
@@ -171,9 +174,9 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
         {s.fleets.filter((f) => f.phase !== "home").map((f) => {
           const n = systemOf(f.coord), p = fleetAt(f, now);
           const end = f.phase === "out" ? f.arrivesAt : f.phase === "back" ? f.returnsAt ?? now : now;
-          const label = f.hunt && f.phase === "out" ? `Ambush, ${duration(end - now)}` : f.phase === "out" ? `Fleet to ${f.coord}, ${duration(end - now)}` : f.phase === "back" ? `Fleet coming home, ${duration(end - now)}` : `Fleet on ${f.coord}`;
+          const label = f.find && f.phase === "out" ? `Fleet to a signal, ${duration(end - now)}` : f.hunt && f.phase === "out" ? `Ambush, ${duration(end - now)}` : f.phase === "out" ? `Fleet to ${f.coord}, ${duration(end - now)}` : f.phase === "back" ? `Fleet coming home, ${duration(end - now)}` : `Fleet on ${f.coord}`;
           return (
-            <Mover key={f.id} points={path(n, sight(n) === "open" && !f.hunt ? f.coord : undefined)} t={p.at} back={p.homeward} color={PEOPLE_COLOR[you]} label={label} clock={end > now ? until(end - now) : undefined} onClick={() => onPick(n)}>
+            <Mover key={f.id} points={path(n, sight(n) === "open" && !f.hunt && !f.find ? f.coord : undefined)} t={p.at} back={p.homeward} color={PEOPLE_COLOR[you]} label={label} clock={end > now ? until(end - now) : undefined} onClick={() => onPick(n)}>
               <ShipShape unit="escort" people={you} />
               {F.shipCount(f.ships) > 3 && <g transform="translate(-16 10) scale(.7)"><ShipShape unit="striker" people={you} /></g>}
               {f.partner && f.phase === "out" && <g transform="translate(-14 -11) scale(.7)"><ShipShape unit="escort" people={f.partner.id} /></g>}

@@ -7,6 +7,7 @@ import { nameOfSystem } from "./colonies";
 import { ACTS, actStart, seasonEnd } from "./season";
 import { planetAt } from "./sector";
 import { sightAt } from "./fog";
+import { findUntil } from "./finds";
 import { PLAN_TITLE } from "./plans";
 import { RINGS } from "./finale";
 
@@ -23,9 +24,10 @@ export function coming(s: FSave, now: number): Coming[] {
   if (w?.event) out.push({ id: "event", at: w.event.until, kind: "season", text: "Answer needed", view: "command" });
   for (const f of s.fleets) {
     const c = f.coord;
-    if (f.phase === "out") out.push({ id: f.id, at: f.arrivesAt, kind: "fleet", text: f.hunt ? "Your ambush meets the raid" : f.siege ? `Fleet at ${RINGS[s.war?.siege.ring ?? 0]?.name ?? "The Bastion"}` : `Fleet lands on ${name(c)}`, view: "fleet" });
+    if (f.phase === "out") out.push({ id: f.id, at: f.arrivesAt, kind: "fleet", text: f.hunt ? "Your ambush meets the raid" : f.find ? "Fleet reaches the signal" : f.siege ? `Fleet at ${RINGS[s.war?.siege.ring ?? 0]?.name ?? "The Bastion"}` : `Fleet lands on ${name(c)}`, view: "fleet" });
     else if (f.phase === "back") out.push({ id: f.id, at: f.returnsAt!, kind: "fleet", text: "Fleet comes home", view: "fleet" });
     else if (f.phase === "holding") out.push({ id: f.id, at: f.claim!.until, kind: "fleet", text: `${name(c)} becomes yours`, view: "fleet" });
+    else if (f.phase === "exploring") out.push({ id: f.id, at: findUntil(f), kind: "fleet", text: "Your fleet asks what to do", view: "command" });
     else if (f.phase === "landed") out.push({ id: f.id, at: (f.landedAt ?? f.arrivesAt) + LANDING_WAIT_H * H, kind: "fleet", text: `Orders on ${name(c)} expire`, view: "command" });
   }
   // Scans come by the dozen: together they are one line, so they never hide a threat.

@@ -12,6 +12,9 @@ import { actStart, seasonEnd } from "@/game/frontier/season";
 import { planetAt } from "@/game/frontier/sector";
 import { CHEST_BONUS, CHEST_MAX, PHASES, PHASE_H, PROJECTS, buildProject, chestCost, chestOpen, fillChest, phaseCost, projectBlocked, projectSilent, sites, warOf, type ProjectDef } from "@/game/frontier/war";
 import { Countdown, PageHead, Panel, Progress, duration } from "../ui";
+import { RING_FORMATION } from "@/game/frontier/tactics";
+import type { Lead } from "@/game/frontier/raids";
+import { LeadPicker } from "./command";
 import { Needs, useLive } from "./needs";
 import { ForecastLine, Price, ShipPicker } from "./parts";
 import { PEOPLE_COLOR } from "./ships";
@@ -95,10 +98,11 @@ function Strength() {
 export function SiegePanel() {
   const g = useFrontier(), s = g.save, w = warOf(s);
   const [send, setSend] = useState<Record<ShipId, number>>(F.fleetSet({}));
+  const [lead, setLead] = useState<Lead>({});
   if (!siegeOpen(s, g.now)) return null;
   const ring = ringNow(s, g.now), why = siegeBlocked(withLevels(s, g.levels), g.now), fuel = F.fleetFuel(s, BASTION, send), out = s.fleets.find((f) => f.siege && f.phase === "out");
   if (!ring) return null;
-  const odds = forecastSiege(s, send, g.now);
+  const odds = forecastSiege(s, send, g.now, lead);
   const them = F.power({ drone: ring.drones, turret: ring.turrets }), b = bonusOf(s), you = Math.round(F.power(send) * (1 + 0.75 * b));
   return (
     <Panel className="span2 danger-panel" title={<span className="danger-text">The siege of The Bastion</span>} meta={`${days(seasonEnd(s) - g.now)} left`}>
@@ -108,13 +112,14 @@ export function SiegePanel() {
           <dt>In the way</dt><dd>{ring.drones} drones · {ring.turrets} turrets</dd>
           <dt>Their power</dt><dd className="gold">{them}</dd>
           <dt>Your power, with +{pct(b)} strength</dt><dd className="teal">{you}</dd>
-          <dt>There in</dt><dd>{duration(F.fleetMinutes(s, BASTION, send) * 60_000)}</dd>
+          <dt>There in</dt><dd>{duration(F.flightMinutes(s, BASTION, send, false, lead.captain) * 60_000)}</dd>
         </dl>
         <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>What you shoot down stays down, but they repair a fifth of a ring a day. Several attacks in a row work too. After a broken ring you need {RING_PAUSE_H} hours to clear a way to the next.</p>
         {out ? <p className="teal" style={{ margin: 0, fontSize: 13 }}>Your fleet gets there in <Countdown endsAt={out.arrivesAt} now={g.now} />.</p> : why ? <p className="gold" style={{ margin: 0, fontSize: 13 }}>{why}</p> : F.shipCount(s.ships) === 0 ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>No ships at home.</p> : <>
           <ShipPicker value={send} onChange={setSend} max={s.ships} />
+          <div style={{ marginTop: 12 }}><LeadPicker value={lead} onChange={setLead} formation={RING_FORMATION[w.siege.ring]} unknown="" /></div>
           {odds && <div style={{ marginTop: 10 }}><ForecastLine f={odds} goal="to break this ring in one attack" /></div>}
-          <div className="act-row"><Price cost={fuel} /><button className="btn primary" disabled={!F.shipCount(send) || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => assault(sv, send, t), "The fleet is on its way to The Bastion.")) setSend(F.fleetSet({})); }}>Attack {RINGS[w.siege.ring].name.replace(/^The/, "the")}</button></div>
+          <div className="act-row"><Price cost={fuel} /><button className="btn primary" disabled={!F.shipCount(send) || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => assault(sv, send, t, undefined, lead), "The fleet is on its way to The Bastion.")) { setSend(F.fleetSet({})); setLead({}); } }}>Attack {RINGS[w.siege.ring].name.replace(/^The/, "the")}</button></div>
         </>}
       </>}
     </Panel>

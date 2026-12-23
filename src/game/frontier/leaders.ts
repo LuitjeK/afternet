@@ -12,7 +12,7 @@ export const LEADERS: Record<Speaker, { name: string; title: string }> = {
   drift: { name: "Old Sem", title: "Pilot of the first ship" },
   remnant: { name: "The Curator", title: "Voice of the Remnant" },
 };
-export interface Message { from: Speaker; at: number; text: string }
+export interface Message { from: Speaker; at: number; text: string; /** somebody other than the leader of that people */ who?: { name: string; title: string } }
 export const MAX_MESSAGES = 30;
 
 type Mark = [at: number, text: string | ((s: FSave) => string)];

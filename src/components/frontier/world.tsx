@@ -13,6 +13,8 @@ import { FOILED_HEAT, PLAN_AFTER, PLAN_TITLE, planText, type Plan } from "@/game
 import { planetAt } from "@/game/frontier/sector";
 import { Countdown, Panel, Progress, when } from "../ui";
 import { Emblem, PEOPLE_COLOR } from "./ships";
+import { planGeneral } from "@/game/frontier/generals";
+import { GeneralLine } from "./command";
 import { Price } from "./parts";
 import { useFrontier } from "./state";
 
@@ -68,6 +70,7 @@ export function PlanCard() {
             <header><b>{PLAN_TITLE[p.kind]}</b><Countdown endsAt={p.until} now={g.now} /></header>
             <Progress startedAt={p.since} endsAt={p.until} now={g.now} tone="gold" />
             <p>{planText(s, p)}.</p>
+            <GeneralLine id={planGeneral(p.kind)} />
             <p className="muted">{PLAN_AFTER[p.kind]}</p>
             {p.known ? <button className="btn sm" onClick={() => g.setTarget(p.staging)}>They gather at {at(p.staging)}</button> : <span className="gold" style={{ fontSize: 12.5 }}>You don&apos;t know where they gather.</span>}
           </article>
@@ -80,7 +83,7 @@ export function PlanCard() {
 }
 
 function Letter({ m }: { m: Message }) {
-  const g = useFrontier(), who = LEADERS[m.from];
+  const g = useFrontier(), who = m.who ?? LEADERS[m.from];
   return (
     <div className="letter" style={{ ["--from" as string]: PEOPLE_COLOR[m.from] }}>
       <Emblem people={m.from} size={28} />

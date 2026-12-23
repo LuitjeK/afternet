@@ -708,3 +708,33 @@ details.fold[open] > summary::after { content: "▴"; }
 .recap-gain b { display: block; font: 600 20px var(--font-mono), monospace; }
 .recap .rows .row { font-size: 13.5px; }
 @media (max-width: 899px) { .recap { min-height: 62vh; } }
+
+/* Who leads and how (Plan 6, step 3) */
+.lead { display: grid; gap: 10px; margin: 0 0 12px; }
+.lead .order-pick { margin: 0; }
+.lead-h { display: flex; gap: 12px; align-items: center; font-size: 13px; }
+.lead-h > span { display: grid; gap: 2px; }
+.lead-h b { font-weight: 600; }
+.formation { flex: none; border: 1px solid var(--line); border-radius: 8px; background: #0c0920; }
+.formation text { font: 600 26px var(--font-plex), sans-serif; fill: var(--muted); }
+.tactics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.tactics button { display: grid; gap: 3px; align-content: start; text-align: left; padding: 9px 11px; border: 1px solid var(--line-2); border-radius: 8px; background: none; color: var(--ink); font-size: 12px; }
+.tactics button b { display: flex; justify-content: space-between; gap: 6px; font-size: 13.5px; font-weight: 600; }
+.tactics button i { font-style: normal; font-weight: 500; font-size: 12px; }
+.tactics button:hover { border-color: var(--teal); }
+.tactics button[aria-pressed="true"] { border-color: var(--teal); background: #55c7b01a; box-shadow: inset 0 0 0 1px var(--teal); }
+.captains { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+.captains article { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 13px; }
+.captains header { display: flex; justify-content: space-between; gap: 10px; }
+.captains header b { font-weight: 600; font-size: 14.5px; }
+.captains p { margin: 8px 0 0; }
+.captains .btn { margin-top: 8px; }
+.generals { margin-bottom: 16px; }
+.portrait { flex: none; }
+.general-line { margin: 10px 0; font-size: 13px; }
+.signal { display: grid; gap: 6px; justify-items: start; margin: 4px 0 10px; padding: 10px 12px; border: 1px dashed #c9b8ff80; border-radius: 10px; font-size: 13px; }
+.signal b { color: #c9b8ff; font-weight: 600; }
+.signal-mark path { fill: #1b1338; stroke: #c9b8ff; stroke-width: 1.6; }
+.signal-mark circle { fill: none; stroke: #c9b8ff; stroke-width: 1.4; }
+.starmap .signal-mark text { font: 700 14px var(--font-plex), sans-serif; fill: #e6dcff; text-anchor: middle; stroke: none; }
+.find-art { width: 100%; height: auto; display: block; border-radius: 10px; }

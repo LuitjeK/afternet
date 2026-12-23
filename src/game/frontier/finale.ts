@@ -5,9 +5,11 @@ import type { Cost } from "../config";
 import { canPay, pay } from "../economy";
 import { battle, total } from "./combat";
 import { SHIP_IDS, type ShipId } from "./config";
-import { GameError, addLog, advance, addReport, battleSides, coolTo, fleetFuel, fleetMinutes, fleetSet, goHome, landingMods, newFrontier, sendRaid, shipCount, surviveBattle, takeId, type FSave, type Fleet, type Ships } from "./engine";
+import { GameError, addLog, advance, addReport, battleSides, coolTo, fleetFuel, fleetSet, goHome, flightMinutes, ledMods, newFrontier, sendRaid, shipCount, surviveBattle, takeId, type FSave, type Fleet, type Ships } from "./engine";
 import { FACTIONS, isAlly, isFriendly, shiftTrust, type FactionId } from "./factions";
 import { flightNeeds, missing } from "./needs";
+import { afterFight, checkCaptain } from "./captains";
+import { RING_FORMATION, fitOf, planLine, type TacticId } from "./tactics";
 import type { PathId } from "./paths";
 import type { RaceId } from "./races";
 import { actStart, dayNumber, seasonEnd } from "./season";
@@ -18,9 +20,9 @@ const H = 3_600_000;
 export const BASTION = coordOf(9, 1);
 export interface Ring { name: string; text: string; drones: number; turrets: number }
 export const RINGS: Ring[] = [
-  { name: "The Outer Ring", text: "Gun platforms, older than the sector's maps.", drones: 55, turrets: 20 },
-  { name: "The Shelves", text: "Ninety years of taken worlds, sorted and guarded.", drones: 105, turrets: 42 },
-  { name: "The Core", text: "The Curator, and everything that is left.", drones: 185, turrets: 80 },
+  { name: "The Outer Ring", text: "Gun platforms, older than the sector's maps.", drones: 60, turrets: 22 },
+  { name: "The Shelves", text: "Ninety years of taken worlds, sorted and guarded.", drones: 115, turrets: 46 },
+  { name: "The Core", text: "The Curator, and everything that is left.", drones: 204, turrets: 88 },
 ];
 /** A damaged ring repairs this share of its full strength a day. */
 export const RING_REPAIR = 0.2;
@@ -40,6 +42,9 @@ export const ENDINGS: Record<EndingKind, { name: string; title: string; text: st
 // ---------- strength ----------
 
 /** Everything that helps you at The Bastion. Allies and kept promises count. */
+/** Every plan you stopped is a part of The Bastion that was never built. */
+export const FOILED_SHARE = 0.015;
+export const FOILED_MAX = 0.2;
 export function readiness(s: FSave): { label: string; share: number; from: string }[] {
   const w = warOf(s), f = s.factions;
   const kept = f ? Object.values(f.of).reduce((a, x) => a + (x.kept ?? 0), 0) : 0;
@@ -49,6 +54,7 @@ export function readiness(s: FSave): { label: string; share: number; from: strin
     { label: "Your ally", share: f?.ally ? 0.2 : 0, from: f?.ally ? "They fly in front" : "No alliance" },
     { label: "Friends", share: friends.length * 0.08, from: friends.length ? friends.map((x) => x.name).join(", ") : "No friendly factions" },
     { label: "Kept promises", share: Math.min(0.12, kept * 0.02), from: `${kept} kept` },
+    { label: "Plans you broke", share: Math.min(FOILED_MAX, (s.stats.foiled ?? 0) * FOILED_SHARE), from: `${s.stats.foiled ?? 0} stopped` },
     { label: "Jump Gate", share: projectOn(s, "jump_gate") ? 0.1 : 0, from: projectOn(s, "jump_gate") ? "Finished" : "Not built" },
   ];
 }
@@ -60,7 +66,7 @@ export function theirStrength(s: FSave): { share: number; from: string } {
   const list = [forges && `${forges} war ${forges === 1 ? "foundry" : "foundries"}`, settled && `${settled} settled ${settled === 1 ? "world" : "worlds"}`, dug && `${dug} trench ${dug === 1 ? "line" : "lines"}`].filter(Boolean);
   return { share: Math.min(MAX_THEIRS, forges * 0.12 + settled * 0.04 + dug * 0.03), from: list.length ? list.join(", ") : "You left them nothing" };
 }
-export const MAX_THEIRS = 0.6;
+export const MAX_THEIRS = 0.75;
 
 const full = (s: FSave, ring: number) => { const k = (projectOn(s, "deep_array") ? 0.85 : 1) * (1 + theirStrength(s).share), r = RINGS[ring]; return { drones: Math.round(r.drones * k), turrets: Math.round(r.turrets * k) }; };
 /** What stands in the current ring right now. */
@@ -85,9 +91,10 @@ export function siegeBlocked(s: FSave, now: number): string | null {
 }
 
 /** Send a fleet against the ring that stands. */
-export function assault(save: FSave, ships: Partial<Ships>, now: number, seed = Math.floor(Math.random() * 2 ** 31)): FSave {
+export function assault(save: FSave, ships: Partial<Ships>, now: number, seed = Math.floor(Math.random() * 2 ** 31), lead: { tactic?: TacticId; captain?: string } = {}): FSave {
   const s = advance(save, now), why = siegeBlocked(s, now);
   if (why) throw new GameError(why);
+  checkCaptain(s, lead.captain, now);
   const send = fleetSet(Object.fromEntries(SHIP_IDS.map((k): [ShipId, number] => [k, Math.max(0, Math.floor(ships[k] ?? 0))])));
   if (shipCount(send) === 0) throw new GameError("Pick at least one ship.");
   if (SHIP_IDS.some((k) => send[k] > s.ships[k])) throw new GameError("You don't have that many ships at home.");
@@ -95,7 +102,7 @@ export function assault(save: FSave, ships: Partial<Ships>, now: number, seed = 
   if (!canPay(s.stock, fuel)) throw new GameError("Not enough Minerals for fuel.");
   s.stock = pay(s.stock, fuel);
   for (const k of SHIP_IDS) s.ships[k] -= send[k];
-  s.fleets.push({ id: takeId(s, "f"), coord: BASTION, ships: send, seed, launchedAt: now, arrivesAt: now + fleetMinutes(s, BASTION, send) * 60_000, phase: "out", cargo: { metals: 0, minerals: 0, data: 0 }, siege: true });
+  s.fleets.push({ id: takeId(s, "f"), coord: BASTION, ships: send, seed, launchedAt: now, arrivesAt: now + flightMinutes(s, BASTION, send, false, lead.captain) * 60_000, phase: "out", cargo: { metals: 0, minerals: 0, data: 0 }, siege: true, ...lead });
   return s;
 }
 
@@ -103,11 +110,12 @@ export function assault(save: FSave, ships: Partial<Ships>, now: number, seed = 
 export function arriveSiege(s: FSave, f: Fleet) {
   const at = f.arrivesAt, w = s.war!, now = ringNow(s, at);
   if (!now || s.ending || w.talks) { addLog(s, "battle", "Your fleet reached The Bastion, but there was nothing left to fight.", at); goHome(s, f, at); return; }
-  const ring = RINGS[w.siege.ring], b = bonusOf(s), mods = landingMods(s);
+  const ring = RINGS[w.siege.ring], b = bonusOf(s), form = RING_FORMATION[w.siege.ring], mods = ledMods(s, f, form), before = shipCount(f.ships);
   const res = battle({ ...f.ships }, { drone: now.drones, turret: now.turrets }, f.seed, { ...mods, attack: mods.attack * (1 + b), hull: mods.hull * (1 + b / 2), shield: projectOn(s, "sector_shield") ? 0.2 : 0 });
   const gone = surviveBattle(s, f, res), lost = shipCount(gone), won = total(res.defender.end) === 0;
   s.stats.shipsLost += lost;
   coolTo(s, at);
+  afterFight(s, f.captain, { won, share: lost / before, wiped: shipCount(f.ships) === 0, right: fitOf(f.tactic, form) === "right", where: BASTION, seed: f.seed }, at);
   if (won) {
     w.siege = { ring: w.siege.ring + 1, drones: 0, turrets: 0, at: 0, opens: at + RING_PAUSE_H * H };
     s.stats.farthestWin = 9;
@@ -117,7 +125,7 @@ export function arriveSiege(s: FSave, f: Fleet) {
   const left = total(res.defender.end);
   const body = won ? `${ring.name} is broken. You lost ${lost} ship${lost === 1 ? "" : "s"}.${w.siege.ring < RINGS.length ? ` Behind it waits ${RINGS[w.siege.ring].name.replace(/^The/, "the")}. Clearing a way through takes ${RING_PAUSE_H} hours.` : ""}`
     : `${ring.name} still stands, with ${left} defenders left. You lost ${lost} ship${lost === 1 ? "" : "s"}. They repair a fifth of it a day, so don't wait too long.`;
-  addReport(s, { at, kind: "battle", coord: BASTION, title: won ? `${ring.name} is broken` : `${ring.name} holds`, body, won, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: battleSides(res, "attacker") });
+  addReport(s, { at, kind: "battle", coord: BASTION, title: won ? `${ring.name} is broken` : `${ring.name} holds`, body: body + planLine(f.tactic, form), won, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: battleSides(res, "attacker") });
   addLog(s, "season", body, at);
   goHome(s, f, at);
   if (w.siege.ring >= RINGS.length) endSeason(s, "broken", at);
@@ -167,7 +175,7 @@ export function endSeason(s: FSave, kind: EndingKind, at: number) {
 export function lastRaid(s: FSave, at: number) {
   s.war!.last = true;
   addLog(s, "season", "The Remnant sends everything it can still spare at your base. One last time.", at);
-  sendRaid(s, at, { heat: 8, size: LAST_RAID_SIZE, home: true });
+  sendRaid(s, at, { heat: 8, size: LAST_RAID_SIZE, home: true, last: true });
 }
 
 export interface Honour { n: number; alias: string; race: RaceId; path?: PathId; kind: EndingKind; day: number; at: number; score: number; worlds: number; wins: number }

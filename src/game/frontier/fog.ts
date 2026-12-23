@@ -32,7 +32,7 @@ export function sightOf(s: FSave): Sight[] {
   for (const c of w?.forges ?? []) near.add(nOf(c));
   if (w?.blockade) near.add(nOf(w.blockade.staging));
   // Fleets under way, from before there was fog.
-  for (const f of s.fleets) if (!f.hunt) near.add(nOf(f.coord));
+  for (const f of s.fleets) if (!f.hunt && !f.find) near.add(nOf(f.coord));
   // In the last act The Bastion lights up by itself.
   if (s.season.act >= 4 || s.ending) near.add(SYSTEM_COUNT);
   return Array.from({ length: SYSTEM_COUNT }, (_, i) => (open.has(i + 1) ? "open" : near.has(i + 1) ? "near" : "dark"));
