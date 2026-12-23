@@ -8,7 +8,7 @@ import { GENERALS, HAMMER_OPEN, generalMet, generalState, grudge, knowsWeakness,
 import { DELAY_H, intercept, meetPoints } from "@/game/frontier/raids";
 import { worlds } from "@/game/frontier/front";
 import { compareLandings } from "@/game/frontier/forecast";
-import { FORMATION_H, RETREAT_AT, approachOf, formationAt, knownFormation, withOldPlan, type ApproachId, type Formation } from "@/game/frontier/tactics";
+import { FORMATION_H, RETREAT_AT, SIEGE_MIN_H, approachOf, formationAt, gritOf, knownFormation, withOldPlan, type ApproachId, type Formation } from "@/game/frontier/tactics";
 import { lifted, start } from "./help";
 
 const H = 3_600_000, DAY = 24 * H, T0 = Date.UTC(2026, 11, 23, 12);
@@ -32,7 +32,7 @@ describe("How you attack", () => {
       expect(big.siege.odds!.share).toBeLessThan(Math.min(big.storm.odds!.share, big.precision.odds!.share));
       expect(big.precision.odds!.loot!).toBeGreaterThan(Math.max(big.storm.odds!.loot!, big.siege.odds!.loot!));
       expect(big.storm.hold).toBeLessThan(Math.min(big.siege.hold, big.precision.hold));
-      expect(big.siege.wait).toBeGreaterThan(0);
+      expect(big.siege.wait[0]).toBeGreaterThan(0);
       // The smallest fleet that nearly always wins: a storm needs the least, precision the most.
       const need = (id: ApproachId) => { let k = 1; while (by({ escort: k, striker: k })[id].odds!.win < 0.9) k++; return k; };
       expect(need("storm")).toBeLessThan(need("precision"));
@@ -40,21 +40,25 @@ describe("How you attack", () => {
     }
   });
 
-  it("a storm breaks half of the loot, precision finds more, and an open ring lets some of it flee", () => {
+  it("a storm breaks part of the loot, precision finds more, and an open ring lets some of it flee", () => {
     const haul = (a: ApproachId | undefined, form: Formation) => { const { s } = landed(a, form), f = s.fleets[0]; return Object.values(F.spoils(s, f, f.landedAt!)).reduce((x, y) => x + y, 0) / Object.values(F.lootNow(s, f.coord, f.landedAt!)).reduce((x, y) => x + y, 0); };
     expect(haul(undefined, "wall")).toBe(1);
-    expect(haul("storm", "wall")).toBeCloseTo(0.5, 1);
+    expect(haul("storm", "wall")).toBeGreaterThanOrEqual(0.5);
+    expect(haul("storm", "wall")).toBeLessThan(0.86);
     expect(haul("siege", "open")).toBeCloseTo(0.6, 1);
-    expect(haul("precision", "wall")).toBeCloseTo(1.5, 1);
+    expect(haul("precision", "wall")).toBeGreaterThan(1.14);
+    expect(haul("precision", "wall")).toBeLessThanOrEqual(1.31);
   });
 
-  it("a storm holds the planet half as long for a dearer outpost, and precision starts at level 2", () => {
+  it("a storm holds the planet half as long for a dearer outpost", () => {
     const claim = (a: ApproachId) => { const { s, c } = landed(a, "wall"), f = s.fleets[0], price = F.nextClaimCost(s).metals!, t = F.chooseLanding(s, f.id, "claim", f.landedAt!, "mine"), h = t.fleets[0]; return { hours: (h.claim!.until - f.landedAt!) / H, paid: (s.stock.metals - t.stock.metals) / price, strike: h.claim!.strike, level: F.advance(t, h.claim!.until).colonies[c]?.level }; };
     const storm = claim("storm"), siege = claim("siege"), precision = claim("precision");
     expect(storm.hours).toBe(siege.hours / 2);
-    expect(storm.paid).toBeCloseTo(1.5, 1);
+    expect(storm.paid).toBeGreaterThan(1.2);
+    expect(storm.paid).toBeLessThanOrEqual(1.51);
     expect(siege.paid).toBeCloseTo(1, 1);
-    expect([storm.level, siege.level, precision.level]).toEqual([1, 1, 2]);
+    expect([storm.level, siege.level]).toEqual([1, 1]);
+    expect(precision.level).toBeGreaterThanOrEqual(1);
   });
 
   it("a wall never strikes back, a swarm always does unless a storm was quicker", () => {
@@ -64,9 +68,12 @@ describe("How you attack", () => {
     expect(chance("storm", "swarm")).toBe(0.5);
   });
 
-  it("a siege takes half a day, can be called off, and flies home as fast as any other", () => {
+  it("a siege takes hours, can be called off, and flies home as fast as any other", () => {
     const a = landed("siege", "wall"), b = landed(undefined, "wall"), fa = a.out.fleets[0], fb = b.out.fleets[0];
-    expect(fa.arrivesAt - fb.arrivesAt).toBe(12 * H);
+    const wait = fa.arrivesAt - fb.arrivesAt;
+    expect(wait).toBe(approachOf("siege", false, fa.grit).wait * H);
+    expect(wait).toBeGreaterThanOrEqual(SIEGE_MIN_H * H);
+    expect(wait).toBeLessThan(12 * H);
     const home = (s: F.FSave) => { const f = s.fleets[0], t = F.chooseLanding(s, f.id, "leave", f.landedAt!).fleets[0]; return t.returnsAt! - t.backAt!; };
     expect(home(a.s)).toBe(home(b.s));
     const off = F.recall(a.out, fa.id, fa.arrivesAt - H).fleets[0];
@@ -97,11 +104,32 @@ describe("How you attack", () => {
     expect(got("precision")).toBeGreaterThan(got("siege") * 2.5);
   });
 
+  it("the stronger the planet, the longer a siege and the more precision spares", () => {
+    const weak = gritOf({ drone: 4, turret: 1 }), mid = gritOf({ drone: 12, turret: 4 }), strong = gritOf({ drone: 50, turret: 20 });
+    expect([weak, strong]).toEqual([expect.closeTo(0.04, 1), 1]);
+    const wait = [weak, mid, strong].map((g) => approachOf("siege", false, g).wait), loot = [weak, mid, strong].map((g) => approachOf("precision", false, g).loot);
+    expect(wait).toEqual([3, 7, 12]);
+    expect(loot[0]).toBeLessThan(loot[1]);
+    expect(loot[1]).toBeLessThan(loot[2]);
+    const level = (grit: number) => F.aftermath(rich(), { approach: "precision", form: "wall", fought: true, grit }).level;
+    expect([level(weak), level(strong)]).toEqual([1, 2]);
+    // Fleets from before this rule keep what they were promised.
+    expect(approachOf("siege").wait).toBe(12);
+  });
+
+  it("the screen shows the hours a siege will really take, and a range without an exact scan", () => {
+    const { before, c, out } = landed("siege", "swarm"), siege = (s: F.FSave) => compareLandings(s, c, ARMY, undefined, {}, T0)[1].wait;
+    expect(siege(before)).toEqual([out.fleets[0].wait! / H, out.fleets[0].wait! / H]);
+    const blind = structuredClone(before);
+    delete blind.intel[c];
+    expect(siege(blind)).toEqual([SIEGE_MIN_H, 12]);
+  });
+
   it("a tactician halves the price, never the gain", () => {
     const plain = approachOf("siege"), soft = approachOf("siege", true);
     expect(soft.wait).toBe(plain.wait / 2);
     expect(soft.hull).toBe(plain.hull);
-    expect(approachOf("storm", true).loot).toBe(0.75);
+    expect(approachOf("storm", true).loot).toBe(0.8);
   });
 
   it("a fleet that left with an old plan still flies it", () => {

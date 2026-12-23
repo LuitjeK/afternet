@@ -32,7 +32,7 @@ import { afterFight, captainHold, captainMods, captainOf, captainSpeed, checkCap
 import { arriveFind, findOptions, findUntil, settleFind, type Found } from "./finds";
 import type { Lead } from "./raids";
 import { MASON_BLIND, favourite, generalMet, grudge, knowsWeakness, learnGeneral, meetGeneral, raidHaste, generalDef, planGeneral, raidLeader, shapeRaid, type GeneralId, type GeneralState } from "./generals";
-import { FORMATIONS, PRECISE_LEVEL, RETREAT_AT, approachOf, formationAt, planLine, stands, withOldPlan, type ApproachId, type Formation, type OldPlan } from "./tactics";
+import { FORMATIONS, PRECISE_GRIT, PRECISE_LEVEL, RETREAT_AT, approachOf, formationAt, gritOf, planLine, stands, withOldPlan, type ApproachId, type Formation, type OldPlan } from "./tactics";
 import type { StoryKind } from "./news";
 import { DUG_FORCE, frontStep, pushBack, worldAt, worlds } from "./front";
 import { FORGE_SIZE, STAGING_FORCE, carryOutPlan, learnPlan, makePlans, wonAt } from "./plans";
@@ -108,6 +108,8 @@ export interface Fleet {
   form?: Formation;
   /** Time around the planet before the fight, part of `arrivesAt`. */
   wait?: number;
+  /** How hard the planet could resist when this fleet left, 0 to 1 (tactics.ts). */
+  grit?: number;
   /** There was a fight, so the approach and their formation count for what comes after it. */
   fought?: boolean;
   /** From before the approaches (tactics.ts). */
@@ -368,9 +370,9 @@ export const myMods = (s: FSave): Mods => ({
 });
 export const landingMods = (s: FSave): Mods => ({ ...myMods(s), first: mine(s, "cold_approach") });
 /** A landing led by somebody, with a plan. */
-export type Led = Pick<Fleet, "approach" | "captain" | "tactic">;
+export type Led = Pick<Fleet, "approach" | "captain" | "tactic" | "grit">;
 /** What the approach does in the hands of whoever leads. */
-export const approachFor = (s: FSave, f: Led) => approachOf(f.approach, softens(captainOf(s, f.captain)));
+export const approachFor = (s: FSave, f: Led) => approachOf(f.approach, softens(captainOf(s, f.captain)), f.grit);
 export function ledMods(s: FSave, f: Led, formation: Formation, base: Mods = landingMods(s), ambush = false): Mods {
   const a = approachFor(s, f), m = withOldPlan(captainMods(base, captainOf(s, f.captain), ambush), f.tactic, formation);
   return { ...m, attack: m.attack * a.attack, hull: m.hull * a.hull };
@@ -382,7 +384,7 @@ export interface Aftermath { loot: number; outpost: number; hold: number; strike
 export function aftermath(s: FSave, f: Led & Pick<Fleet, "fought" | "form">): Aftermath {
   if (!f.approach || !f.fought || !f.form) return { loot: 1, outpost: 1, hold: 1, strike: 1, strikeSize: 1, level: 1 };
   const a = approachFor(s, f), d = FORMATIONS[f.form];
-  return { loot: a.loot * d.loot, outpost: a.outpost, hold: a.hold, strike: a.strike, strikes: d.strikes, strikeSize: d.strikeSize, level: f.approach === "precision" ? PRECISE_LEVEL : 1 };
+  return { loot: a.loot * d.loot, outpost: a.outpost, hold: a.hold, strike: a.strike, strikes: d.strikes, strikeSize: d.strikeSize, level: f.approach === "precision" && (f.grit ?? 1) >= PRECISE_GRIT ? PRECISE_LEVEL : 1 };
 }
 export const guardMods = (s: FSave, shielded: boolean): Mods => ({ ...myMods(s), first: mine(s, "early_guns"), shield: (shielded ? 0.1 * (s.levels.shield_generator ?? 0) : 0) + (projectOn(s, "sector_shield") ? 0.15 : 0) });
 export const raidMods = (s: FSave): Mods => ({
@@ -1364,6 +1366,8 @@ export function scan(save: FSave, kind: ScanKind, coord: string, now: number, se
   return s;
 }
 
+const gritHere = (s: FSave, coord: string, at: number) => { const c = s.colonies[coord], g = garrisonNow(s, coord, at); return gritOf(c ? c.occupier ?? {} : { drone: g.drones, turret: g.turrets }); };
+
 export function launch(save: FSave, coord: string, ships: Partial<Ships>, now: number, seed = Math.floor(Math.random() * 2 ** 31), order?: LandingOrder, partner?: FactionId, burn = false, lead: Lead = {}): FSave {
   const s = advance(save, now);
   const def = worldAt(s, coord);
@@ -1388,7 +1392,7 @@ export function launch(save: FSave, coord: string, ships: Partial<Ships>, now: n
   s.stock = pay(s.stock, fuel);
   for (const k of SHIP_IDS) s.ships[k] -= send[k];
   const minutes = flightMinutes(s, coord, send, burn, lead.captain);
-  const f: Fleet = { id: uid(s, "f"), coord, ships: send, seed, launchedAt: now, arrivesAt: now + minutes * 60_000, phase: "out", cargo: noCargo(), order: s.colonies[coord] ? undefined : order, ...(burn ? { burn } : {}), ...(lead.approach ? { approach: lead.approach, form: formationAt(s, coord, now) } : {}), ...(lead.retreat ? { retreat: true } : {}), ...(lead.captain ? { captain: lead.captain } : {}) };
+  const f: Fleet = { id: uid(s, "f"), coord, ships: send, seed, launchedAt: now, arrivesAt: now + minutes * 60_000, phase: "out", cargo: noCargo(), order: s.colonies[coord] ? undefined : order, ...(burn ? { burn } : {}), ...(lead.approach ? { approach: lead.approach, form: formationAt(s, coord, now), grit: gritHere(s, coord, now) } : {}), ...(lead.retreat ? { retreat: true } : {}), ...(lead.captain ? { captain: lead.captain } : {}) };
   const plan = approachFor(s, f);
   if (plan.wait) { f.wait = plan.wait * H; f.arrivesAt += f.wait; }
   if (partner) {

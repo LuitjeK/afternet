@@ -20,17 +20,35 @@ export interface Approach {
 }
 const PLAIN = { attack: 1, hull: 1, loot: 1, outpost: 1, hold: 1, strike: 1, wait: 0, help: 1, heat: 1 };
 export const APPROACHES: Approach[] = [
-  { ...PLAIN, id: "storm", name: "Storm", text: "Everything at once. Wins with fewer ships and is over quickly, but breaks half of what you came for.", attack: 1.5, hull: 0.85, loot: 0.5, outpost: 1.5, hold: 0.5, strike: 0.5 },
-  { ...PLAIN, id: "siege", name: "Siege", text: "Surround them and wear them down. Saves the most ships, but takes half a day, and they get time to call for help.", attack: 0.9, hull: 1.4, wait: 12, help: 2.2, heat: 2 },
-  { ...PLAIN, id: "precision", name: "Precision", text: "Hit only what shoots. Everything else is yours in one piece, but you need a larger fleet.", attack: 0.9, hull: 0.95, loot: 1.5 },
+  { ...PLAIN, id: "storm", name: "Storm", text: "Everything at once. Wins with fewer ships and is over quickly, and leaves them little time to call for help, but breaks part of what you came for, up to 40% on a strong planet.", attack: 1.5, hull: 0.85, loot: 0.6, outpost: 1.5, hold: 0.5, strike: 0.5, help: 0.5 },
+  { ...PLAIN, id: "siege", name: "Siege", text: "Surround them and wear them down. Saves the most ships, but takes hours, longer against a strong planet, and they get time to call for help. In the end they give up quietly: no Heat from the fight.", attack: 0.9, hull: 1.4, wait: 12, help: 2.2, heat: 0 },
+  { ...PLAIN, id: "precision", name: "Precision", text: "Hit only what shoots. The stronger the planet, the more there is to spare, but you need a larger fleet, and they want it back (Heat +2).", attack: 0.9, hull: 0.95, loot: 1.3, heat: 2 },
 ];
 export const approachDef = (id: ApproachId) => APPROACHES.find((a) => a.id === id)!;
-/** The level a planet starts at when you took it with Precision. */
+/** The level a planet starts at when you took it with Precision, if there was enough to spare. */
 export const PRECISE_LEVEL = 2;
+export const PRECISE_GRIT = 0.25;
+
+/** How hard a planet can resist, 0 for a handful of drones and 1 for a stronghold. A siege takes longer against a strong
+ * one, and Precision has more to spare there. Without it an easy target would always have one best approach. */
+export function gritOf(them: { drone?: number; turret?: number }): number {
+  return Math.max(0, Math.min(1, ((them.drone ?? 0) + 2.5 * (them.turret ?? 0) - 5) / 35));
+}
+export const SIEGE_MIN_H = 3;
+export const PRECISE_MIN = 1.15;
+/** A few drones don't take much shelling. */
+export const STORM_MAX = 0.85;
+/** An approach against a planet this strong. The table above holds for a stronghold. */
+function against(a: Approach, grit: number): Approach {
+  if (a.id === "precision") return { ...a, loot: PRECISE_MIN + (a.loot - PRECISE_MIN) * grit };
+  if (a.id === "storm") return { ...a, loot: STORM_MAX - (STORM_MAX - a.loot) * grit, outpost: 1.25 + (a.outpost - 1.25) * grit };
+  const wait = Math.round(SIEGE_MIN_H + (a.wait - SIEGE_MIN_H) * grit);
+  return { ...a, wait, help: 1 + ((a.help - 1) * wait) / a.wait };
+}
 /** An approach as this captain flies it. A tactician halves what it costs, never what it gives. */
-export function approachOf(id: ApproachId | undefined, soft = false): Omit<Approach, "id" | "name" | "text"> {
+export function approachOf(id: ApproachId | undefined, soft = false, grit = 1): Omit<Approach, "id" | "name" | "text"> {
   if (!id) return PLAIN;
-  const a = approachDef(id);
+  const a = against(approachDef(id), grit);
   if (!soft) return a;
   const up = (x: number) => (x < 1 ? (1 + x) / 2 : x), down = (x: number) => (x > 1 ? (1 + x) / 2 : x);
   return { ...a, attack: up(a.attack), hull: up(a.hull), loot: up(a.loot), outpost: down(a.outpost), wait: a.wait / 2, help: down(a.help), heat: down(a.heat) };

@@ -143,10 +143,10 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
     row("You win", (o) => oddsCell(some ? o.odds?.win : undefined)),
     ...(goal === "take" && !c ? [row("It becomes yours", (o) => oddsCell(some ? (send.lander ? o.odds?.claim : 0) : undefined))] : []),
     row("Ships lost", (o) => lossCell(some ? o.odds : null)),
-    row("Fight in", (o) => hours(away + o.wait)),
+    row("Fight in", (o) => (o.wait[0] === o.wait[1] ? hours(away + o.wait[0]) : `${Math.round(away + o.wait[0])}–${Math.round(away + o.wait[1])}h`)),
     ...(c ? [row("Planet level", (o) => (o.id === "storm" ? Math.max(1, c.level - 1) : o.id === "precision" ? Math.min(MAX_ROLE_LEVEL, c.level + 1) : c.level))]
-      : goal === "take" ? [row("Hold it for", (o) => hours(o.hold)), row("Outpost", (o) => <>{o.outpost.metals} Met<br />{o.outpost.minerals} Min</>), row("Starts at level", (o) => o.level)]
-      : [row("Plunder", (o) => (some && o.odds?.loot !== undefined ? o.odds.loot.toLocaleString("en-US") : o.id === "storm" ? "half" : o.id === "precision" ? "×1.5" : "normal"))]),
+      : goal === "take" ? [row("Hold it for", (o) => hours(o.hold)), row("Outpost", (o) => <>{o.outpost.metals} Met<br />{o.outpost.minerals} Min</>), row("Starts at level", (o) => (o.level[0] === o.level[1] ? o.level[0] : `${o.level[0]}–${o.level[1]}`))]
+      : [row("Plunder", (o) => (some && o.odds?.loot !== undefined ? o.odds.loot.toLocaleString("en-US") : o.id === "storm" ? "less" : o.id === "precision" ? "more" : "normal"))]),
     ...(c ? [] : [row("They call for help", (o) => `${Math.round(o.help * 100)}%`), row("Heat", (o) => `+${o.heat}`)]),
   ];
   if (p.faction && open) {
@@ -215,7 +215,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
           </dl>
           <LeadPicker value={lead} onChange={setLead} formation={knownFormation(s, coord, g.now)} unknown="A defence scan shows it. They change it every two days." fight={fight} rows={rows} />
           <label className="check burn"><input type="checkbox" checked={burn} onChange={(e) => setBurn(e.target.checked)} /><span>Full burn<span className="muted"> There 40% sooner, for four times the fuel. Home at normal speed.</span></span></label>
-          {odds && (!fight || odds.rough) ? <ForecastLine f={odds} /> : fight && some && (how || !options[0]?.odds) && <p className="gold" style={{ fontSize: 13, margin: "0 0 10px" }}>No forecast: you don&apos;t know who waits there. A surface scan gives a rough one, a defence scan an exact one.</p>}
+          {odds && (!fight || odds.rough) ? <ForecastLine f={odds} /> : !odds && fight && some && (how || !options[0]?.odds) && <p className="gold" style={{ fontSize: 13, margin: "0 0 10px" }}>No forecast: you don&apos;t know who waits there. A surface scan gives a rough one, a defence scan an exact one.</p>}
           {!c && goal !== "take" && send.lander === 0 && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.cargoRoom(s, send) > 0 ? "No landers: you can win and plunder, but not claim the planet." : "No landers: you can win the fight, but not claim or plunder the planet."}</p>}
           {!c && s.factions && (
             <label className="order-pick">Attack together
