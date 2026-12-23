@@ -32,7 +32,7 @@ export const MAX_TRAITS = 3;
 export const WOUND_H = 30;
 export const HELD_H = 6 * 24;
 
-const PEOPLE: [string, string][] = [
+export const PEOPLE: [string, string][] = [
   ["Mara Ilves", "Flew ore barges until one of them was shot at."], ["Joss Okafor-Lind", "Navigator. Says the maps are wrong, and is usually right."], ["Teodora Brandt", "Ran the docks. Knows every bolt by its first name."],
   ["Ansel Quist", "Taught children to read. Still explains everything twice."], ["Rhea Saldana-Voss", "Born on a ship, and suspicious of floors."], ["Ibo Tamsen", "Was a cook. The fleet has eaten better since."],
   ["Linnea Marchetti", "Deserted from a war nobody here remembers."], ["Osric Fenn", "Sings on the open channel. Nobody has the heart to stop it."],

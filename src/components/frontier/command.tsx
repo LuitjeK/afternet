@@ -4,7 +4,7 @@
 // the generals on the other side, and what a fleet finds at a strange signal.
 
 import { useState, type ReactNode } from "react";
-import { MAX_CAPTAINS, TRAITS, TRAIT_IDS, captainBlocked, captainOf, leads } from "@/game/frontier/captains";
+import { MAX_CAPTAINS, TRAITS, TRAIT_IDS, captainBlocked, captainOf, leads, type Captain } from "@/game/frontier/captains";
 import { nameOfSystem } from "@/game/frontier/colonies";
 import { SHIP_IDS, type ShipId } from "@/game/frontier/config";
 import * as F from "@/game/frontier/engine";
@@ -16,6 +16,7 @@ import { coordOf, planetAt } from "@/game/frontier/sector";
 import type { Forecast } from "@/game/frontier/forecast";
 import { APPROACHES, FORMATIONS, RETREAT_AT, approachDef, type Formation } from "@/game/frontier/tactics";
 import { Countdown, Panel, duration } from "../ui";
+import { Face } from "./faces";
 import { ForceLine, Price, ShipPicker } from "./parts";
 import { PEOPLE_COLOR } from "./ships";
 import { useFrontier } from "./state";
@@ -40,6 +41,8 @@ const oddsTone = (x: number) => (x >= 0.8 ? "teal" : x >= 0.4 ? "gold" : "danger
 export const oddsCell = (x: number | undefined) => (x === undefined ? "?" : <b className={oddsTone(x)}>{Math.round(x * 100)}%</b>);
 export const lossCell = (f: Forecast | null) => (!f ? "?" : f.loss[1] === 0 ? "none" : f.loss[0] === f.loss[1] ? f.loss[0] : `${f.loss[0]}–${f.loss[1]}`);
 
+const stateOf = (c: Captain, now: number) => (c.held ? "held" : c.hurtUntil && c.hurtUntil > now ? "hurt" : undefined);
+
 /** How to attack and who leads. The three approaches stand side by side with what each one gives and costs. `fight` is off when nobody will be there. */
 export function LeadPicker({ value, onChange, formation, unknown, fight = true, where = "world", rows = [] }: { value: Lead; onChange: (v: Lead) => void; formation: Formation | null; /** how to find out how they stand */ unknown: string; fight?: boolean; where?: "world" | "raid" | "ring"; rows?: CompareRow[] }) {
   const g = useFrontier(), s = g.save, captains = s.captains ?? [], d = formation && FORMATIONS[formation], said = d && (where === "world" ? d : d[where]), picked = value.approach && approachDef(value.approach);
@@ -59,12 +62,15 @@ export function LeadPicker({ value, onChange, formation, unknown, fight = true, 
         <label className="check burn"><input type="checkbox" checked={!!value.retreat} onChange={(e) => onChange({ ...value, retreat: e.target.checked || undefined })} /><span>Turn back at {Math.round(RETREAT_AT * 100)}% losses<span className="muted"> Saves ships when it goes badly, but sometimes gives up a fight you would have won.</span></span></label>
       </>}
       {captains.length > 0 && (
-        <label className="order-pick">Captain
-          <select className="field" value={value.captain ?? ""} onChange={(e) => onChange({ ...value, captain: e.target.value || undefined })}>
-            <option value="">Nobody</option>
-            {captains.map((c) => { const why = captainBlocked(s, c, g.now); return <option key={c.id} value={c.id} disabled={!!why}>{c.name}{why ? ` (${why})` : c.traits.length ? ` (${c.traits.map((t) => TRAITS[t].name.toLowerCase()).join(", ")})` : ""}</option>; })}
-          </select>
-        </label>
+        <div className="crew-box"><b>Who leads</b><div className="crew-pick" role="group" aria-label="Captain">
+          <button type="button" aria-pressed={!value.captain} onClick={() => onChange({ ...value, captain: undefined })}><span className="face nobody" aria-hidden>–</span><b>Nobody</b></button>
+          {captains.map((c) => { const why = captainBlocked(s, c, g.now); return (
+            <button key={c.id} type="button" aria-pressed={value.captain === c.id} disabled={!!why} title={c.traits.map((t) => `${TRAITS[t].name}. ${TRAITS[t].text}`).join(" ") || undefined} onClick={() => onChange({ ...value, captain: c.id })}>
+              <Face name={c.name} size={56} state={stateOf(c, g.now)} /><b>{c.name.split(" ")[0]}</b>
+              <span className="muted">{why ?? c.traits.map((t) => TRAITS[t].name.toLowerCase()).join(", ")}</span>
+            </button>
+          ); })}
+        </div></div>
       )}
     </div>
   );
@@ -74,7 +80,7 @@ export function LeadPicker({ value, onChange, formation, unknown, fight = true, 
 export function LeadLine({ f }: { f: F.Fleet }) {
   const c = captainOf(useFrontier().save, f.captain), t = f.approach && approachDef(f.approach);
   if (!c && !t) return null;
-  return <div className="muted" style={{ fontSize: 12 }}>{c ? `Led by ${c.name}` : ""}{c && t ? ". " : ""}{t ? `${t.name}${f.retreat ? `, back at ${Math.round(RETREAT_AT * 100)}% losses` : ""}` : ""}</div>;
+  return <div className="muted lead-line">{c && <Face name={c.name} size={26} />}{c ? `Led by ${c.name}` : ""}{c && t ? ". " : ""}{t ? `${t.name}${f.retreat ? `, back at ${Math.round(RETREAT_AT * 100)}% losses` : ""}` : ""}</div>;
 }
 
 export function CaptainsPanel() {
@@ -87,8 +93,10 @@ export function CaptainsPanel() {
           const out = leads(s, c.id), hurt = c.hurtUntil && c.hurtUntil > g.now;
           return (
             <article key={c.id}>
+              <div className="who"><Face name={c.name} size={104} state={stateOf(c, g.now)} /><div>
               <header><b>{c.name}</b>{c.held ? <span className="danger-text">captured</span> : hurt ? <span className="gold">wounded</span> : out ? <span className="blue-text">out</span> : <span className="teal">ready</span>}</header>
               <p className="muted">{c.past}</p>
+              </div></div>
               {c.traits.map((t) => <p key={t}><b className="teal">{TRAITS[t].name}.</b> {TRAITS[t].text}</p>)}
               {(() => { const next = TRAIT_IDS.filter((t) => !c.traits.includes(t) && c.deeds[TRAITS[t].from]).map((t) => ({ t, n: c.deeds[TRAITS[t].from]! })).sort((a, b) => b.n / TRAITS[b.t].after - a.n / TRAITS[a.t].after)[0]; return next && c.traits.length < 3 ? <p className="muted">On the way to {TRAITS[next.t].name}: {next.n} of {TRAITS[next.t].after} {TRAITS[next.t].how}.</p> : !c.traits.length ? <p className="muted">Learns from what you let them do.</p> : null; })()}
               {hurt && !c.held && <p>Back in <Countdown endsAt={c.hurtUntil!} now={g.now} />.</p>}
@@ -98,20 +106,6 @@ export function CaptainsPanel() {
         })}
       </div>
     </Panel>
-  );
-}
-
-/** Drawn from a few lines: a helmet, a hat and a hood. */
-function Portrait({ id }: { id: GeneralId }) {
-  const c = PEOPLE_COLOR.remnant;
-  return (
-    <svg viewBox="0 0 64 64" width="64" height="64" className="portrait" aria-hidden>
-      <rect width="64" height="64" rx="10" fill="#1a0f1f" /><circle cx="32" cy="70" r="34" fill={c} opacity=".28" />
-      <path d="M10 64C12 48 22 44 32 44S52 48 54 64Z" fill="#46202c" stroke={c} strokeWidth="1.5" />
-      {id === "hammer" && <><path d="M19 32C19 16 45 16 45 32V40L39 48H25L19 40Z" fill="#6d3038" stroke={c} strokeWidth="1.5" /><path d="M21 31H43V36H35L32 40L29 36H21Z" fill="#ffcf9a" /><path d="M29 12H35V22H29Z" fill={c} /><path d="M10 52L20 46M54 52L44 46" stroke="#ffcf9a" strokeWidth="3" /></>}
-      {id === "thief" && <><ellipse cx="32" cy="34" rx="11" ry="13" fill="#caa28e" /><path d="M14 25C22 20 42 18 52 23L46 26C42 10 26 8 21 24Z" fill="#6d3038" stroke={c} strokeWidth="1.5" /><path d="M23 32H30M35 32H42" stroke="#241018" strokeWidth="3" strokeLinecap="round" /><path d="M27 41Q33 46 39 39" fill="none" stroke="#241018" strokeWidth="1.8" strokeLinecap="round" /><circle cx="46" cy="27" r="2.6" fill="#ffcf9a" /></>}
-      {id === "mason" && <><path d="M16 50C10 20 24 8 32 8S54 20 48 50Z" fill="#6d3038" stroke={c} strokeWidth="1.5" /><path d="M23 46C20 26 26 20 32 20S44 26 41 46Z" fill="#130a16" /><path d="M26 32H31M33 32H38" stroke="#ffcf9a" strokeWidth="2.6" strokeLinecap="round" /><path d="M24 54L32 48L40 54V60H24Z" fill="none" stroke="#ffcf9a" strokeWidth="1.6" /></>}
-    </svg>
   );
 }
 
@@ -125,7 +119,7 @@ export function GeneralsPanel() {
           const x = generalState(s, d.id), more = Math.min(MAX_GRUDGE, x.beaten) * GRUDGE;
           return (
             <article key={d.id}>
-              <div className="race-h"><Portrait id={d.id} /><div><b>{d.name}</b><div className="gold" style={{ fontSize: 13 }}>{d.nick}</div><div className="muted" style={{ fontSize: 12 }}>You beat them {x.beaten}×, they beat you {x.won}×</div></div></div>
+              <div className="who"><Face name={d.name} size={104} /><div><b>{d.name}</b><div className="gold" style={{ fontSize: 13 }}>{d.nick}</div><div className="muted" style={{ fontSize: 12 }}>You beat them {x.beaten}×, they beat you {x.won}×</div></div></div>
               <p>{d.style}</p>
               <p className="muted">{d.does}{more ? `, and ${Math.round(more * 100)}% stronger since you beat them` : ""}.</p>
               {x.insight >= KNOWN_AT ? <p><b className="teal">Weak spot.</b> {d.weak}</p> : <p className="gold">Weak spot unknown. {x.insight ? "One more encounter will show it," : "Two encounters will show it,"} or an activity scan of a world where they gather or left from.</p>}
@@ -141,7 +135,7 @@ export function GeneralLine({ id }: { id?: GeneralId }) {
   const s = useFrontier().save;
   if (!id) return null;
   const d = generalDef(id);
-  return <p className="general-line"><b>{d.name}, {d.nick}.</b> {knowsWeakness(s, id) ? <span className="teal">{d.weak}</span> : <span className="muted">{d.style}</span>}</p>;
+  return <div className="general-line"><Face name={d.name} size={48} /><p><b>{d.name}, {d.nick}.</b> {knowsWeakness(s, id) ? <span className="teal">{d.weak}</span> : <span className="muted">{d.style}</span>}</p></div>;
 }
 
 /** Send a fleet to a strange signal. */

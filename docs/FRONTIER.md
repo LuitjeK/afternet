@@ -234,6 +234,12 @@ After more than half an hour away you go card by card through it (`recap.ts`, `r
 - **Buildings** (`buildings.tsx`): each stands on y = 0, about 68 wide and at most 76 high, and gains parts with its level. The same drawing serves the base, the building list and the card. A building you don't have yet shows as a faint outline.
 - Every drawing carries its own gradients with unique ids, because the battle film turns single ships into pictures.
 
+## How people are drawn
+
+- `faces.tsx` shows the eight captains, three generals and four leaders; the pictures are 512 px webp files in `portraits/`. Everybody is looked up by name, so a new person needs a line in `FACES` (a test checks this).
+- They are painted with FLUX.2 klein 4B (Apache 2.0, runs on a normal computer, free), not at play time. Shared style: painterly portrait, head and shoulders, three-quarter view, dark space behind. Your captains get warm light with a teal rim, the Remnant amber light with a red rim, each faction its own light.
+- A wounded captain has a gold edge and faded colours, a captured one is grey behind bars.
+
 ## Next
 
-Later (Plan 5): the Ossari (4.4) and leader portraits (6.5).
+Later (Plan 5): the Ossari (4.4).

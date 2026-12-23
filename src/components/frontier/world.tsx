@@ -15,6 +15,7 @@ import { Countdown, Panel, Progress, when } from "../ui";
 import { Emblem, PEOPLE_COLOR } from "./ships";
 import { planGeneral } from "@/game/frontier/generals";
 import { GeneralLine } from "./command";
+import { Face } from "./faces";
 import { Price } from "./parts";
 import { useFrontier } from "./state";
 
@@ -86,7 +87,7 @@ function Letter({ m }: { m: Message }) {
   const g = useFrontier(), who = m.who ?? LEADERS[m.from];
   return (
     <div className="letter" style={{ ["--from" as string]: PEOPLE_COLOR[m.from] }}>
-      <Emblem people={m.from} size={28} />
+      <Face name={who.name} size={56} />
       <div className="grow">
         <div className="letter-h"><b>{who.name}</b><span className="muted">{who.title}</span><span className="muted mono">{when(m.at, g.now)}</span></div>
         <p>{m.text}</p>
