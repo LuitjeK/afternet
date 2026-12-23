@@ -3,7 +3,7 @@
 
 import { LANES, SYSTEM_COUNT } from "./config";
 import { suppliedSystems, systemOf } from "./colonies";
-import type { Fleet, FSave, Raid } from "./engine";
+import { knownOwner, type Fleet, type FSave, type Raid } from "./engine";
 import { FACTIONS, factionAt, isFriendly, type FactionId } from "./factions";
 import { planTarget } from "./plans";
 import { sector } from "./sector";
@@ -19,7 +19,7 @@ export function viewSystems(s: FSave): SystemView[] {
   return SYSTEMS.map((n) => {
     const dots = sector(s.seed).filter((p) => p.system === n).map((p): Dot => {
       const c = s.colonies[p.coord];
-      const holder: Holder = p.owner === "home" || c ? "you" : factionAt(s, p.coord) ?? s.intel[p.coord]?.surface?.owner as Holder ?? (n === 1 ? "wild" : "unknown");
+      const holder: Holder = p.owner === "home" || c ? "you" : factionAt(s, p.coord) ?? knownOwner(s, p.coord) as Holder | null ?? "unknown";
       return { coord: p.coord, slot: p.slot, holder, lost: !!c?.occupier, home: p.owner === "home" };
     });
     const weight = new Map<Holder, number>();

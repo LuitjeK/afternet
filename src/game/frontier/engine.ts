@@ -1490,7 +1490,17 @@ export function renameHome(save: FSave, name: string, now: number): FSave {
 
 // ---------- view helpers ----------
 
+/** Who holds a planet, as far as your scans tell. Only a surface scan says so, but defenders or a call for help give the Remnant away. */
+export function knownOwner(s: FSave, coord: string): Owner | null {
+  const i = s.intel[coord] ?? {};
+  if (i.surface) return i.surface.owner;
+  if ((i.defence && i.defence.drones + i.defence.turrets > 0) || (i.activity && i.activity.reinforce > 0)) return "remnant";
+  return systemOf(coord) === 1 ? "wild" : null;
+}
+
 export interface PlanetView extends PlanetDef {
+  /** The owner you know of; `owner` is the truth. */
+  known: Owner | null;
   intel: Intel;
   /** Scans of this planet that are running, the first to finish first. */
   scanning: ScanJob[];
@@ -1509,7 +1519,7 @@ export function planets(s: FSave): PlanetView[] {
       ? { drones: [intel.defence.drones, intel.defence.drones] as [number, number], turrets: [intel.defence.turrets, intel.defence.turrets] as [number, number], exact: true, at: intel.defence.at }
       : intel.surface ? { drones: intel.surface.drones, turrets: intel.surface.turrets, exact: false, at: intel.surface.at } : null;
     return {
-      ...p, intel, defence: d, colony: s.colonies[p.coord], faction: factionAt(s, p.coord),
+      ...p, known: knownOwner(s, p.coord), intel, defence: d, colony: s.colonies[p.coord], faction: factionAt(s, p.coord),
       scanning: s.scans.filter((j) => j.coord === p.coord).sort((a, b) => a.finishesAt - b.finishesAt),
       fleet: s.fleets.find((f) => f.coord === p.coord && f.phase !== "home"),
     };

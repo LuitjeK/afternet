@@ -79,7 +79,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
   const p = F.planets(s).find((x) => x.coord === coord)!;
   const [send, setSend] = useState<Record<ShipId, number>>(F.fleetSet({}));
   const [order, setOrder] = useState("");
-  const owner = p.intel.surface?.owner ?? (p.system === 1 ? "wild" : null);
+  const owner = p.known;
   const mins = F.fleetMinutes(s, coord, send);
   const fuel = F.fleetFuel(s, coord, send);
   const c = p.colony;
@@ -108,7 +108,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
   return (
     <Sheet title={p.name} coord={p.coord} meta={c ? (c.occupier ? "occupied" : "yours") : owner === "wild" ? "unclaimed" : owner ?? "unknown"} onClose={onDone}>
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <PlanetArt kind={p.kind} id={p.coord} size={72} hidden={!p.intel.surface && !p.colony && !p.faction && p.system !== 1} role={c?.role} level={c?.level} lost={!!c?.occupier} tone={PEOPLE_COLOR[s.race]} />
+        <PlanetArt kind={p.kind} id={p.coord} size={72} hidden={!p.known && !p.colony && !p.faction} role={c?.role} level={c?.level} lost={!!c?.occupier} tone={PEOPLE_COLOR[s.race]} />
         {c ? <dl className="kv" style={{ flex: "1 1 240px" }}>
           <dt>Role</dt><dd>{roleDef(c.role).name} {c.level}</dd>
           {c.occupier ? <><dt>Occupiers</dt><dd className="gold"><ForceLine force={c.occupier} /></dd></> : <><dt>Turrets</dt><dd>{turretsAt(s, coord)}</dd><dt>Guard</dt><dd><ForceLine force={c.guard} /></dd></>}

@@ -21,6 +21,15 @@ describe("the living map", () => {
     expect(viewSystems(s)[0].holder).toBe("you");
   });
 
+  it("knows a planet is Remnant once a defence scan finds defenders", () => {
+    const s = start(0, 5), c = sector(s.seed).find((p) => p.system === 3)!.coord;
+    const seen = () => viewSystems(s)[2].dots.find((d) => d.coord === c)!.holder;
+    s.intel[c] = { defence: { at: 0, drones: 0, turrets: 0 } };
+    expect([seen(), F.knownOwner(s, c)]).toEqual(["unknown", null]);
+    s.intel[c] = { defence: { at: 0, drones: 3, turrets: 1 } };
+    expect([seen(), F.knownOwner(s, c)]).toEqual(["remnant", "remnant"]);
+  });
+
   it("marks a front where your space meets theirs, and supply between your own systems", () => {
     const s = start(0, 5);
     const lane = (a: number, b: number) => viewLanes(s).find((l) => l.a === a && l.b === b)!.state;
