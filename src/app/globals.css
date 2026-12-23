@@ -730,8 +730,30 @@ details.fold[open] > summary::after { content: "▴"; }
 .captains p { margin: 8px 0 0; }
 .captains .btn { margin-top: 8px; }
 .generals { margin-bottom: 16px; }
-.portrait { flex: none; }
-.general-line { margin: 10px 0; font-size: 13px; }
+.general-line { display: flex; gap: 10px; align-items: center; margin: 10px 0; font-size: 13px; }
+.general-line p { margin: 0; }
+.lead-line { display: flex; align-items: center; gap: 7px; font-size: 12px; margin-top: 3px; }
+
+/* Faces (faces.tsx) */
+.face { position: relative; flex: none; display: block; overflow: hidden; border-radius: 10px; background: #0c0920; box-shadow: 0 0 0 1px var(--line-2); }
+.face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.face.near { border-radius: 8px; }
+.face.near img { transform: scale(1.3); transform-origin: 52% 25%; }
+.face.hurt img { filter: saturate(.6) brightness(.8); }
+.face.hurt::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--gold); border-radius: inherit; }
+.face.held img { filter: grayscale(1) brightness(.6); }
+.face.held::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 14%, #05030d 14% 17%, #4a4560 17% 19%, #05030d 19% 21%); }
+.captains .who { display: flex; gap: 12px; align-items: flex-start; }
+.captains .who > div { flex: 1; min-width: 0; }
+.captains .who header { flex-wrap: wrap; gap: 0 10px; }
+.captains .who p { margin-top: 4px; }
+.crew-pick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.crew-pick button { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 7px 3px; border: 1px solid var(--line-2); border-radius: 8px; background: none; color: var(--ink); font-size: 11px; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+.crew-pick button b { font-size: 13px; font-weight: 600; }
+.crew-pick button:hover:enabled { border-color: var(--teal); }
+.crew-pick button[aria-pressed="true"] { border-color: var(--teal); background: #55c7b01a; box-shadow: inset 0 0 0 1px var(--teal); }
+.crew-pick button:disabled { cursor: not-allowed; opacity: .75; }
+.crew-pick .nobody { width: 56px; height: 56px; display: grid; place-items: center; color: var(--muted); font-size: 20px; }
 .signal { display: grid; gap: 6px; justify-items: start; margin: 4px 0 10px; padding: 10px 12px; border: 1px dashed #c9b8ff80; border-radius: 10px; font-size: 13px; }
 .signal b { color: #c9b8ff; font-weight: 600; }
 .signal-mark path { fill: #1b1338; stroke: #c9b8ff; stroke-width: 1.6; }
