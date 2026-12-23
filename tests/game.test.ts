@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildingCost, hourlyRates, storageCap, BUILDINGS, type Levels } from "@/game/config";
+import { BASE_TRICKLE, buildingCost, hourlyRates, storageCap, BUILDINGS, type Levels } from "@/game/config";
 import { accrue, settle, pay, type EconState } from "@/game/economy";
 
 const H = 3_600_000;
@@ -8,7 +8,7 @@ const state = (l: Partial<Levels> = {}, stock = { metals: 0, minerals: 0, data: 
 
 describe("production", () => {
   it("base trickle without buildings", () => {
-    expect(accrue(state(), H)).toEqual({ metals: 30, minerals: 15, data: 0 });
+    expect(accrue(state(), H)).toEqual(BASE_TRICKLE);
   });
 
   it("energy deficit scales building output but not the trickle", () => {
@@ -16,8 +16,8 @@ describe("production", () => {
     const starved = hourlyRates(levels({ metal_extractor: 1 }));
     expect(full.energy.efficiency).toBe(1);
     expect(starved.energy.efficiency).toBe(0);
-    expect(starved.metals).toBe(30);
-    expect(full.metals).toBeGreaterThan(30);
+    expect(starved.metals).toBe(BASE_TRICKLE.metals);
+    expect(full.metals).toBeGreaterThan(BASE_TRICKLE.metals);
   });
 
   it("stops at the storage cap and keeps stock above it", () => {
@@ -42,7 +42,7 @@ describe("settle", () => {
     expect(completed).toHaveLength(1);
     expect(out.levels.metal_extractor).toBe(1);
     const lvl1 = hourlyRates(out.levels).metals;
-    expect(out.stock.metals).toBeCloseTo(30 + lvl1, 6);
+    expect(out.stock.metals).toBeCloseTo(BASE_TRICKLE.metals + lvl1, 6);
     expect(out.at).toBe(2 * H);
   });
 

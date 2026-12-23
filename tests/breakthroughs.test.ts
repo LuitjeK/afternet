@@ -13,7 +13,7 @@ const rich = (mine: BreakId[] = [], theirs: BreakId[] = []) => {
   s.stock = { metals: 90_000, minerals: 90_000, data: 90_000 };
   s.ships = F.fleetSet({ escort: 60, striker: 40, lander: 10 });
   s.lab.mine = mine; s.lab.theirs = theirs;
-  s.objectivesDone = mine.length ? ["f-break", "f-lab"] : ["f-lab"];
+  s.objectivesDone = mine.length ? ["f-break", "f-lab", "f-yard"] : ["f-lab", "f-yard"];
   return s;
 };
 const planet = (s: F.FSave, sys: number, owner = "remnant") => sector(s.seed).find((p) => p.system === sys && p.owner === owner)!.coord;
@@ -91,7 +91,7 @@ describe("Breakthroughs", () => {
     const { landed } = raidPlanet(rich(["prefabs"]), planet(rich(), 1, "wild"), "leave");
     const f = landed.fleets[0];
     const s = F.chooseLanding(landed, f.id, "claim", f.landedAt!, "mine");
-    expect(s.fleets[0].claim!.until - f.landedAt!).toBe(H);
+    expect(s.fleets[0].claim!.until - f.landedAt!).toBe(H / 2);
     expect(F.advance(s, T0 + 9 * H).ships.lander).toBe(10);
   });
 

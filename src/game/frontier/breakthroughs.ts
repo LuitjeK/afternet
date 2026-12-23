@@ -69,11 +69,13 @@ export const newLab = (): Lab => ({ study: null, offer: null, seen: [], skips: 0
 export const mine = (s: FSave, id: BreakId) => !!s.lab?.mine.includes(id);
 export const theirs = (s: FSave, id: BreakId) => !!s.lab?.theirs.includes(id);
 
+/** The first two are short and light: one within your first evening, the next before the day is over. */
+const FIRST_STUDIES = [{ hours: 1.5, data: 100 }, { hours: 4, data: 170 }];
 /** Cost and time of the study that leads to breakthrough number n + 1. */
 export const studyCost = (n: number): Cost => ({
-  metals: Math.round(400 * 1.75 ** n), minerals: Math.round(250 * 1.75 ** n), data: Math.round(120 * 2 ** n),
+  metals: Math.round(300 * 1.75 ** n), minerals: Math.round(250 * 1.75 ** n), data: FIRST_STUDIES[n]?.data ?? Math.round(120 * 2 ** n),
 });
-export const studySeconds = (n: number) => Math.round(6 * 3600 * 1.35 ** n);
+export const studySeconds = (n: number) => Math.round((FIRST_STUDIES[n]?.hours ?? 6 * 1.35 ** n) * 3600);
 
 /**
  * Open breakthroughs from different areas: three, or two for the Hearthborn. Areas you hold nothing of and

@@ -6,6 +6,8 @@ export function start(at: number, seed = 4242, race: RaceId = "vael") {
   const s = F.newFrontier("tester", "", at, seed, race);
   s.levels.shipyard = 5;
   s.levels.research_lab = 5;
+  // Built, not earned: no objective reward for it in the middle of a test.
+  s.objectivesDone = ["f-yard", "f-lab"];
   return s;
 }
 

@@ -28,6 +28,18 @@ function Trust({ value }: { value: number }) {
   );
 }
 
+/** The same market on the Base screen, so you know it exists before you met them. */
+export function TradePost() {
+  const g = useFrontier();
+  const blocked = g.save.factions && D.dealBlocked(g.save, "combine", g.now);
+  return (
+    <Panel title="Trade post" meta="Tessari Combine" className="build-queue">
+      {g.save.factions ? <Market /> : <p className="muted" style={{ margin: 0, fontSize: 13 }}>Traders come once you matter. Claim a planet or win a landing, and the Tessari Combine swaps what you have too much of for what you need.</p>}
+      {blocked && <p className="gold" style={{ fontSize: 12, margin: "8px 0 0" }}>{blocked}</p>}
+    </Panel>
+  );
+}
+
 function Market() {
   const g = useFrontier();
   const [from, setFrom] = useState<Stock>("metals");

@@ -1,8 +1,9 @@
 "use client";
 
 import type { Force } from "@/game/frontier/combat";
-import { COMMON_SHIPS, SHIP_IDS, UNITS, roleDef, type ShipId, type UnitId } from "@/game/frontier/config";
-import type { LandingOption, LandingOrder } from "@/game/frontier/engine";
+import { COMMON_SHIPS, SHIP_IDS, UNITS, roleDef, scanDef, type ShipId, type UnitId } from "@/game/frontier/config";
+import type { LandingOption, LandingOrder, ScanJob } from "@/game/frontier/engine";
+import { Countdown, Progress } from "../ui";
 import { ShipArt } from "./ships";
 import { useFrontier } from "./state";
 import * as I from "../icons";
@@ -33,3 +34,14 @@ export function ShipPicker({ value, onChange, max }: { value: Record<ShipId, num
 
 export const ORDER_LABEL: Record<LandingOption, string> = { claim: "Claim it", plunder: "Plunder", ransack: "Ransack", salvage: "Salvage the wrecks", archives: "Copy their archives", sabotage: "Sabotage their relay", leave: "Leave quietly" };
 export const orderText = (o: LandingOrder) => (o.choice === "claim" && o.role ? `claim as ${roleDef(o.role).name.toLowerCase()}` : ORDER_LABEL[o.choice].toLowerCase());
+
+/** A running scan: time left and a bar that fills. `named` says which scan it is. */
+export function ScanBar({ job, named }: { job: ScanJob; named?: boolean }) {
+  const { now } = useFrontier();
+  return (
+    <span className="scan-bar">
+      <span>{named ? scanDef(job.kind).name : "Scanning"}<Countdown endsAt={job.finishesAt} now={now} /></span>
+      <Progress startedAt={job.startedAt} endsAt={job.finishesAt} now={now} tone="blue" />
+    </span>
+  );
+}

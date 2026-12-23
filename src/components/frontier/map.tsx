@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from "react";
 import { rand } from "@/game/rand";
 import { nameOfSystem, ownsSystem, systemOf } from "@/game/frontier/colonies";
-import { SYSTEM_BONUS, roleDef } from "@/game/frontier/config";
+import { SYSTEM_BONUS, roleDef, scanDef } from "@/game/frontier/config";
 import * as F from "@/game/frontier/engine";
 import { FACTIONS, factionDef } from "@/game/frontier/factions";
 import { SYSTEMS, fleetAt, raidAt, raidFrom, raidTarget, route, viewLanes, viewSystems, type Holder, type SystemView } from "@/game/frontier/map";
@@ -15,8 +15,9 @@ import { armName } from "@/game/frontier/sector";
 import { actAt } from "@/game/frontier/season";
 import { warOf } from "@/game/frontier/war";
 import { PlanetArt } from "../art";
-import { PageHead, Panel, duration, range, usePhone } from "../ui";
+import { PageHead, Panel, doneShare, duration, range, usePhone } from "../ui";
 import { Emblem, PEOPLE_COLOR, ShipShape, type People } from "./ships";
+import { ScanBar } from "./parts";
 import { useFrontier } from "./state";
 
 type Point = [number, number];
@@ -108,14 +109,12 @@ function SectorMap({ systems, picked, onPick }: { systems: SystemView[]; picked:
       })}
       {systems.map((v) => {
         const [x, y] = m.at[v.n], r = SIZE[v.n] * m.r, c = tone(v.holder), name = nameOfSystem(s, v.n);
-        const scanning = s.scans.some((j) => systemOf(j.coord) === v.n);
         return (
           <g key={v.n} className={`sun ${picked === v.n ? "on" : ""}`} role="button" tabIndex={0} aria-pressed={picked === v.n} aria-label={`${name}, ${v.holder === "you" ? "yours" : v.holder === "remnant" ? "Remnant" : v.holder === "wild" ? "unclaimed" : v.holder === "unknown" ? "unknown" : factionDef(v.holder).name}`}
             onClick={() => onPick(v.n)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(v.n); } }}>
             <circle cx={x} cy={y} r={r + 24} fill="transparent" />
             {picked === v.n && <circle cx={x} cy={y} r={r + 20} fill="none" stroke="#fff" strokeOpacity=".7" strokeWidth="1.5" strokeDasharray="3 5" />}
             {hit === v.n && <circle cx={x} cy={y} r={r + 8} fill="none" stroke={PEOPLE_COLOR.remnant} strokeWidth="2.5" className="pulse" />}
-            {scanning && <circle cx={x} cy={y} r={r + 4} fill="none" stroke="#9cc0ff" strokeWidth="2" className="pulse" />}
             <circle cx={x} cy={y} r={r + 9} fill={`url(#${glow(c)})`} />
             {v.n === 9 && actAt(s, now).id === 4 && RINGS.map((ring, i) => i >= warOf(s).siege.ring && <circle key={ring.name} cx={x} cy={y} r={r + 8 + (RINGS.length - i) * 5} fill="none" stroke={PEOPLE_COLOR.remnant} strokeWidth="2" strokeDasharray={`${18 - i * 4} 5`} strokeOpacity=".9" />)}
             <circle cx={x} cy={y} r={r} fill={`url(#s${glow(c)})`} />
@@ -142,6 +141,7 @@ function SectorMap({ systems, picked, onPick }: { systems: SystemView[]; picked:
         );
       })}
       {s.world?.quarrel && <Quarrel m={m} />}
+      <Scans m={m} />
       {s.fleets.filter((f) => f.phase !== "home").map((f) => {
         const n = systemOf(f.coord), p = fleetAt(f, now);
         const end = f.phase === "out" ? f.arrivesAt : f.phase === "back" ? f.returnsAt ?? now : now;
@@ -162,6 +162,29 @@ function SectorMap({ systems, picked, onPick }: { systems: SystemView[]; picked:
       )}
     </svg>
   );
+}
+
+/** Scans that are running: a beam from your base, and a bar at the planet that fills up. One per planet: the first to finish. */
+function Scans({ m }: { m: Layout }) {
+  const { save: s, now } = useFrontier();
+  const first = F.planets(s).flatMap((p) => p.scanning.slice(0, 1));
+  return first.map((j) => {
+    const n = systemOf(j.coord), [x, y] = dotAt(m, n, Number(j.coord.split(":")[2])), w = 34;
+    // Beside the planet, away from its star, so it covers neither the star nor its name. Straight above or below: over it.
+    const dx = x - m.at[n][0], beside = Math.abs(dx) > 12, by = beside ? y - 2.5 : y + (y > m.at[n][1] ? 14 : -19);
+    const bx = Math.max(4, Math.min(m.w - w - 4, beside ? (dx > 0 ? x + 14 : x - 14 - w) : x - w / 2));
+    const label = `${scanDef(j.kind).name} of ${j.coord}, ${duration(j.finishesAt - now)}`;
+    return (
+      <g key={j.id} className="scan-mark" role="img" aria-label={label}>
+        <title>{label}</title>
+        <path d={line([m.at[1], [x, y]])} className="beam" />
+        <circle cx={x} cy={y} r="8" className="pulse" />
+        <circle cx={x} cy={y} r="8" />
+        <rect x={bx - 2} y={by - 2} width={w + 4} height="9" rx="4.5" className="track" />
+        <rect x={bx} y={by} width={w * doneShare(j.startedAt, j.finishesAt, now)} height="5" rx="2.5" className="fill" />
+      </g>
+    );
+  });
 }
 
 /** Two factions fighting it out: sparks between their worlds. */
@@ -203,8 +226,8 @@ export function PlanetRows({ n }: { n: number }) {
               <div className="muted" style={{ fontSize: 12 }}>
                 {owner === "home" ? "your base" : p.colony ? <span className={p.colony.occupier ? "danger-text" : "teal"}>{p.colony.occupier ? "occupied by the Remnant" : `yours · ${roleDef(p.colony.role).name} ${p.colony.level}`}</span> : p.faction ? <span style={{ color: PEOPLE_COLOR[p.faction] }}>{factionDef(p.faction).name}</span> : owner === "remnant" ? `Remnant${p.defence ? ` · ${range(p.defence.drones)} drones, ${range(p.defence.turrets)} turrets` : ""}` : owner === "wild" ? "unclaimed" : "not scanned yet"}
               </div>
+              {p.scanning.map((j) => <ScanBar key={j.id} job={j} named />)}
             </span>
-            {p.scanning.length > 0 && <span className="chip blue">scan</span>}
             {p.fleet && <span className="chip gold">fleet</span>}
           </button>
         );

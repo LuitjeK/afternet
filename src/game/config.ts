@@ -53,7 +53,7 @@ export const BUILDINGS: BuildingDef[] = [
     id: "solar_array",
     name: "Solar Array",
     blurb: "Photovoltaic fields tuned to your star's spectrum.",
-    baseCost: { metals: 75, minerals: 30 },
+    baseCost: { metals: 65, minerals: 40 },
     baseSeconds: 120,
     produces: { resource: "energy", base: 22 },
   },
@@ -61,7 +61,7 @@ export const BUILDINGS: BuildingDef[] = [
     id: "data_uplink",
     name: "Data Uplink",
     blurb: "Listens to the deep net between the stars.",
-    baseCost: { metals: 120, minerals: 80 },
+    baseCost: { metals: 110, minerals: 85 },
     baseSeconds: 300,
     produces: { resource: "data", base: 6 },
     energyPerLevel: 15,
@@ -70,7 +70,7 @@ export const BUILDINGS: BuildingDef[] = [
     id: "storage_depot",
     name: "Storage Depot",
     blurb: "Raises the cap on every stockpile.",
-    baseCost: { metals: 200, minerals: 100 },
+    baseCost: { metals: 180, minerals: 115 },
     baseSeconds: 360,
   },
 ];
@@ -96,7 +96,8 @@ export function rankIndex(levels: Partial<Levels>) {
   return i;
 }
 
-export const BASE_TRICKLE: Partial<Record<Resource, number>> = { metals: 30, minerals: 15 };
+/** What your people bring in without any building. It carries the first days and hardly counts later. */
+export const BASE_TRICKLE: Record<Stock, number> = { metals: 150, minerals: 90, data: 12 };
 
 const scale = (cost: Cost, f: number): Cost =>
   Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, Math.floor((v ?? 0) * f)])) as Cost;
@@ -128,7 +129,7 @@ export type Levels = Record<BuildingId, number>;
 export function hourlyRates(levels: Levels) {
   let produced = 0;
   let consumed = 0;
-  const raw: Record<Stock, number> = { metals: BASE_TRICKLE.metals ?? 0, minerals: BASE_TRICKLE.minerals ?? 0, data: 0 };
+  const raw: Record<Stock, number> = { ...BASE_TRICKLE };
   for (const def of BUILDINGS) {
     const lvl = levels[def.id] ?? 0;
     consumed += energyUse(def, lvl);
@@ -140,7 +141,7 @@ export function hourlyRates(levels: Levels) {
   const efficiency = consumed === 0 ? 1 : Math.min(1, produced / consumed);
   const rank = 1 + RANK_BONUS * rankIndex(levels);
   const scaleStock = (r: Stock) => {
-    const trickle = BASE_TRICKLE[r] ?? 0;
+    const trickle = BASE_TRICKLE[r];
     return Math.round(trickle + (raw[r] - trickle) * efficiency * rank);
   };
   return {
