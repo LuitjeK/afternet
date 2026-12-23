@@ -706,6 +706,11 @@ details.fold[open] > summary::after { content: "▴"; }
 .tactics button i { font-style: normal; font-weight: 500; font-size: 12px; }
 .tactics button:hover { border-color: var(--teal); }
 .tactics button[aria-pressed="true"] { border-color: var(--teal); background: #55c7b01a; box-shadow: inset 0 0 0 1px var(--teal); }
+.goals { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 12px; }
+.goals button:disabled { opacity: .55; cursor: not-allowed; }
+.take-plan { display: grid; gap: 9px; margin: 0 0 12px; padding: 12px; border: 1px solid #55c7b055; border-radius: 8px; background: #55c7b00d; font-size: 13px; }
+.take-plan p, .take-plan .order-pick, .take-plan .forecast { margin: 0; }
+.take-cost { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .captains { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
 .captains article { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 13px; }
 .captains header { display: flex; justify-content: space-between; gap: 10px; }

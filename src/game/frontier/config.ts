@@ -23,7 +23,7 @@ export interface UnitDef {
 export const UNITS: Record<UnitId, UnitDef> = {
   escort: { id: "escort", name: "Escort", blurb: "Screens the fleet. Shreds drones and raiders, barely scratches turrets.", attack: 3, hull: 12, vs: { drone: 2, raider: 2, turret: 0.4 } },
   striker: { id: "striker", name: "Striker", blurb: "Heavy guns for cracking ground defences. Drones tear it apart if it flies alone.", attack: 6, hull: 10, vs: { turret: 2, drone: 0.5, raider: 0.6 } },
-  lander: { id: "lander", name: "Lander", blurb: "Unarmed and slow. Without landers you can win a fight but bring nothing home.", attack: 0, hull: 16, cargo: 250 },
+  lander: { id: "lander", name: "Lander", blurb: "Unarmed and slow. Carries your plunder and takes planets: one has to survive the fight.", attack: 0, hull: 16, cargo: 250 },
   corsair: { id: "corsair", name: "Corsair", blurb: "Privateer ship. Fast, fights well enough, and has a hold of its own.", attack: 4, hull: 11, cargo: 120, vs: { drone: 1.5, raider: 1.5 } },
   sentinel: { id: "sentinel", name: "Sentinel", blurb: "Warden ship. A slow wall of armour that soaks up fire meant for others.", attack: 3, hull: 26, vs: { drone: 2, raider: 2, turret: 0.4 } },
   phantom: { id: "phantom", name: "Phantom", blurb: "Shade ship. A fleet of only Phantoms can't be seen coming: no call for help, no alert, no Heat from the fight.", attack: 5, hull: 8, vs: { turret: 1.5 } },

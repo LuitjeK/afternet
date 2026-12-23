@@ -34,6 +34,19 @@ describe("Standing orders", () => {
     expect(F.advance(s, T0 + 5 * H).colonies[c]).toMatchObject({ role: "archive", level: 1 });
   });
 
+  it("says so when no lander survived to claim the planet, and when nobody gave an order", () => {
+    const c = planet(3), send = { escort: 10, striker: 10, lander: 1 };
+    let told = false;
+    for (let seed = 1; seed < 80 && !told; seed++) {
+      const s = F.launch(run(), c, send, T0, seed, { choice: "claim", role: "mine" }), land = s.fleets[0].arrivesAt, t = F.advance(s, land), f = t.fleets[0];
+      if (f.phase !== "landed" || f.ships.lander) continue;
+      told = true;
+      expect(t.reports.find((r) => r.kind === "battle")!.body).toMatch(/lander was shot down, so this fleet can't claim the planet.*decide what to do there/);
+      expect(F.advance(t, land + 12 * H).reports.find((r) => r.kind === "landing")!.body).toMatch(/^No orders came for 12 h/);
+    }
+    expect(told).toBe(true);
+  });
+
   it("stays and claims by itself once you can pay, however long that takes", () => {
     const c = planet(1, "wild"), poor = run();
     const s = F.launch(poor, c, { escort: 1, lander: 1 }, T0, 3, { choice: "claim", role: "mine" });

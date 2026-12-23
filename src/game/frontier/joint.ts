@@ -50,7 +50,7 @@ export function cutOf(id: FactionId, own: Partial<Ships>, theirs: Partial<Ships>
 export const allShips = (f: Pick<Fleet, "ships" | "partner">): Ships => fleetSet(Object.fromEntries(SHIP_IDS.map((k) => [k, f.ships[k] + (f.partner?.ships[k] ?? 0)])));
 
 /** Split the losses of a joint battle by ship type, in proportion. Returns your side; the partner's ships are updated. */
-export function splitBattle(f: Fleet, res: BattleResult): BattleResult {
+export function splitBattle(f: Pick<Fleet, "ships" | "partner">, res: BattleResult): BattleResult {
   const p = f.partner;
   if (!p) return res;
   const lost: Partial<Ships> = {}, end: Partial<Ships> = {};

@@ -38,6 +38,38 @@ describe("The forecast", () => {
     }
   });
 
+  it("tells the chance that the planet becomes yours, not just that you win", () => {
+    // Enough drones to reach a lander, close enough to fly to.
+    const busy = sector(4242).filter((p) => p.system === 3 && p.owner === "remnant").sort((a, b) => b.drones - a.drones)[0], base = run();
+    base.intel[busy.coord] = F.fullIntel(base, busy.coord, T0, "the Drift");
+    // Just enough to win, so that they get the time to shoot at landers.
+    let k = 1;
+    while (forecastLanding(base, busy.coord, { escort: k, striker: k })!.win < 0.9) k++;
+    const army = { escort: k, striker: k }, seen: number[] = [];
+    expect(forecastLanding(base, busy.coord, army)!.claim).toBeUndefined();
+    for (const lander of [1, 2, 6]) {
+      const f = forecastLanding(base, busy.coord, { ...army, lander })!;
+      let mine = 0, n = 0;
+      for (let seed = 1; seed <= 160; seed++) {
+        const s = F.launch(base, busy.coord, { ...army, lander }, T0, seed * 6011, { choice: "claim", role: "mine" });
+        if (s.fleets[0].reinforce) continue;
+        n++;
+        // Until the outpost stands, or the fleet gave up on it.
+        if (F.advance(s, s.fleets[0].arrivesAt + 9 * H).colonies[busy.coord]) mine++;
+      }
+      expect(Math.abs(mine / n - f.claim!)).toBeLessThan(0.16);
+      expect(f.claim!).toBeLessThanOrEqual(f.win);
+      seen.push(f.claim!);
+    }
+    expect(seen[2]).toBeGreaterThan(seen[0]);
+  });
+
+  it("a free planet is yours for certain with one lander", () => {
+    const s = run(), wild = sector(4242).find((p) => p.system === 1 && p.owner === "wild")!.coord;
+    s.intel[wild] = F.fullIntel(s, wild, T0, "the Drift");
+    expect(forecastLanding(s, wild, { lander: 1 })!.claim).toBe(1);
+  });
+
   it("knows that more guns at home help", () => {
     const s = run();
     s.ships = F.fleetSet({ escort: 1 });
