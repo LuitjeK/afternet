@@ -34,6 +34,40 @@ describe("Standing orders", () => {
     expect(F.advance(s, T0 + 5 * H).colonies[c]).toMatchObject({ role: "archive", level: 1 });
   });
 
+  it("stays and claims by itself once you can pay, however long that takes", () => {
+    const c = planet(1, "wild"), poor = run();
+    const s = F.launch(poor, c, { escort: 1, lander: 1 }, T0, 3, { choice: "claim", role: "mine" });
+    s.stock = { metals: 0, minerals: 0, data: 0 };
+    const price = F.nextClaimCost(s), land = s.fleets[0].arrivesAt;
+    let t = F.advance(s, land);
+    expect(t.fleets[0]).toMatchObject({ phase: "landed", waitClaim: "mine" });
+    t.stock.metals = -400 * 30; // thirty hours of income short: longer than orders normally keep
+    let at = land;
+    while (t.fleets[0]?.phase === "landed" && at < land + 20 * 24 * H) { at += H; t = F.advance(t, at); if (t.fleets[0].phase === "landed") expect(t.fleets[0].waitClaim).toBe("mine"); }
+    expect(at - land).toBeGreaterThan(12 * H);
+    expect(t.fleets[0]).toMatchObject({ phase: "holding", claim: { role: "mine" }, waitClaim: undefined });
+    expect(t.stock.metals).toBeGreaterThanOrEqual(0);
+    expect(t.stock.metals).toBeLessThan(price.metals! * 5);
+    expect(F.advance(t, at + 12 * H).colonies[c]).toMatchObject({ role: "mine", level: 1 });
+  });
+
+  it("the outcome doesn't depend on how often you look, and another order ends the wait", () => {
+    const c = planet(1, "wild");
+    let s = F.launch(run(), c, { escort: 1, lander: 1 }, T0, 3);
+    s.stock = { metals: 0, minerals: 0, data: 0 };
+    const land = s.fleets[0].arrivesAt;
+    s = F.advance(s, land);
+    const w = F.chooseLanding(s, s.fleets[0].id, "claim", land, "mine");
+    expect(w.fleets[0]).toMatchObject({ phase: "landed", waitClaim: "mine" });
+    let steps = w;
+    for (let at = land; at <= land + 10 * H; at += 7 * 60_000) steps = F.advance(steps, at);
+    const once = F.advance(w, land + 10 * H), often = F.advance(steps, land + 10 * H);
+    expect(once.colonies[c]?.since ?? once.fleets[0]?.claim?.until).toBe(often.colonies[c]?.since ?? often.fleets[0]?.claim?.until);
+    expect(once.fleets[0]?.phase === "landed").toBe(false);
+    const gone = F.chooseLanding(w, w.fleets[0].id, "leave", land + 60_000);
+    expect(gone.fleets[0]).toMatchObject({ phase: "back", waitClaim: undefined });
+  });
+
   it("waits for the player when the order isn't possible", () => {
     const s = F.launch(run(), planet(3), army, T0, 3, { choice: "sabotage" });
     const t = F.advance(s, s.fleets[0].arrivesAt);

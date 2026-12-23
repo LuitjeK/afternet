@@ -16,7 +16,7 @@ function ofReport(s: FSave, r: Report): Moment | null {
   if (r.kind === "raid" && r.won === false) return { ...base, kind: "loss", title: r.coord ? `${name} has fallen` : `They broke into ${s.homeName}`, text: r.body };
   if (r.kind === "battle" && r.won && r.coord) {
     const f = s.fleets.find((x) => x.coord === r.coord && x.phase === "landed" && x.landedAt === r.at);
-    if (f) return { ...base, kind: "landing", title: `You are on ${name}`, text: `${nameOfSystem(s, systemOf(r.coord))}, ${r.coord}. ${r.body}`, fleet: f.id };
+    if (f) return { ...base, kind: "landing", title: `You are on ${name}`, text: `${nameOfSystem(s, systemOf(r.coord))}, ${r.coord}. ${f.waitClaim ? `${r.body} It claims the planet as soon as you can pay for the outpost.` : r.body}`, fleet: f.waitClaim ? undefined : f.id };
   }
   return null;
 }

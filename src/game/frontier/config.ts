@@ -84,6 +84,8 @@ export const HEAT_ATTACK_AT = 4;
 export const HEAT_DECAY_PER_DAY = 1;
 /** Hours an unanswered landing decision waits before your commander decides. */
 export const LANDING_WAIT_H = 12;
+/** A fleet that waits to claim a planet looks this often whether you can pay. */
+export const CLAIM_LOOK_MIN = 5;
 /** Defences rebuild and loot grows back over this many hours. */
 export const REBUILD_H = 24;
 export const REGROW_H = 48;

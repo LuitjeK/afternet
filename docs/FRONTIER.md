@@ -41,7 +41,7 @@ At level 5 the Shipyard, Research Lab, Scanner Array, Gun Platform and Metal Ext
 2. **Send a fleet**: escorts (beat drones), strikers (beat turrets), landers (carry 250 each). Fleet speed = slowest ship. Fuel in Minerals.
 3. **Reinforcements**: at launch a hidden roll decides if the planet calls for help. Halfway, you see it coming and choose: press on, turn back, or send more ships on afterburners (double fuel).
 4. **Battle** in 3 rounds. Win only if every defender is gone; otherwise the survivors fly home.
-5. **Landing orders** after a win: plunder (needs landers), salvage (needs a defence scan), copy archives (needs a surface scan), sabotage (needs an activity scan; heat −2), leave. Unavailable orders show why. No answer in 12 h = plunder if possible.
+5. **Landing orders** after a win: plunder (needs landers), salvage (needs a defence scan), copy archives (needs a surface scan), sabotage (needs an activity scan; heat −2), leave. Unavailable orders show why. No answer in 12 h = plunder if possible. A claim you can't pay for yet (as launch order or chosen on the surface) has no deadline: the fleet stays and claims the planet as soon as you can pay (`waitClaim`, looks every 5 min); any other order ends the wait.
 6. **Heat**: fights +1, plunder +2, salvage/archives +1, sabotage −2, cools 1 per day. At 4 the Remnant sends a raid (heat −3).
 7. **Raids**: visible from launch with ETA. ETA starts at 12 h and drops 0.5 h per breakthrough, never below 8 h. Defenders: ships at home + 2 turrets per Gun Platform level, Shield Generator blocks 10% per level. Surviving raiders take up to 30% of each stockpile. Buildings and the base are never lost (always recoverable).
 
