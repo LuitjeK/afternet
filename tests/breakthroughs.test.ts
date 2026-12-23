@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
-import { start } from "./help";
+import { lifted, start } from "./help";
 import { BREAKTHROUGHS, MAX_BREAKTHROUGHS, breakDef, remnantTakes, type BreakId } from "@/game/frontier/breakthroughs";
 import { economyExtra, isSupplied, type Colony } from "@/game/frontier/colonies";
 import { battle } from "@/game/frontier/combat";
@@ -9,7 +9,7 @@ import { sector } from "@/game/frontier/sector";
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 11, 21, 12);
 const rich = (mine: BreakId[] = [], theirs: BreakId[] = []) => {
-  const s = start(T0, 4242);
+  const s = lifted(start(T0, 4242));
   s.stock = { metals: 90_000, minerals: 90_000, data: 90_000 };
   s.ships = F.fleetSet({ escort: 60, striker: 40, lander: 10 });
   s.lab.mine = mine; s.lab.theirs = theirs;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
 import { fleetAt, gatherings, raidAt, raidFrom, route, viewLanes, viewSystems } from "@/game/frontier/map";
 import { sector } from "@/game/frontier/sector";
-import { start } from "./help";
+import { lifted, start } from "./help";
 
 const H = 3_600_000;
 
@@ -14,7 +14,7 @@ describe("the living map", () => {
   });
 
   it("shows only what you know, and treats the unknown as Remnant space", () => {
-    const s = start(0, 5);
+    const s = lifted(start(0, 5));
     const far = viewSystems(s)[5];
     expect(far.dots.every((d) => d.holder === "unknown")).toBe(true);
     expect(far.holder).toBe("remnant");
@@ -31,7 +31,7 @@ describe("the living map", () => {
   });
 
   it("marks a front where your space meets theirs, and supply between your own systems", () => {
-    const s = start(0, 5);
+    const s = lifted(start(0, 5));
     const lane = (a: number, b: number) => viewLanes(s).find((l) => l.a === a && l.b === b)!.state;
     expect(lane(1, 2)).toBe("front");
     for (const p of sector(s.seed).filter((x) => x.system === 2)) s.colonies[p.coord] = { coord: p.coord, role: "mine", level: 1, bulwark: 0, since: 0, guard: F.fleetSet({}), queue: [], occupier: null };

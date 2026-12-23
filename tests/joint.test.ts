@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
-import { start } from "./help";
+import { lifted, start } from "./help";
 import * as D from "@/game/frontier/diplomacy";
 import { factionAt, type FactionId } from "@/game/frontier/factions";
 import { allShips, cutOf, partnerShips, splitBattle } from "@/game/frontier/joint";
@@ -9,7 +9,7 @@ import { sector } from "@/game/frontier/sector";
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 11, 22, 12);
 const run = (trust = 40, seed = 4242) => {
-  const s = start(T0, seed);
+  const s = lifted(start(T0, seed));
   s.ships = F.fleetSet({ escort: 60, striker: 40, lander: 10 });
   s.stats.wins = 1;
   const met = F.advance(s, T0);

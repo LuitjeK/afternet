@@ -52,6 +52,12 @@ Planets regrow loot over 48 h and rebuild losses over 24 h; each win makes that 
 - Every fight shows a forecast first (`forecast.ts`): the real battle rules, played 48 times against what you *know*. A rough scan gives a rough forecast, no scan gives none. The single power number stays as a hint only: in simulation escorts alone at three times the power lost every time against turrets.
 - **Full burn** at launch: there in 60% of the time for four times the fuel, home at normal speed. It gives Minerals a use for the whole season, growing with fleet size and distance. The war stockpile asks for Minerals too.
 
+## Fog, main mission and the map as main screen (Plan 6, step 1)
+- **Fog** (`fog.ts`): a system is open, near (a vague signal) or dark. A finished scan, a landing, a colony or an ally opens it. Its neighbours show up as signals once you have landed there or scanned all its planets. What the Remnant or a faction shows you (a plan, a blockade, a request) becomes a signal too, and The Bastion does in the last act. You can only scan and fly to what you see. Sight is derived from the save, never stored.
+- **Main mission** (`missions.ts`): eleven chapters, one at a time, each with a reason, a place and a button that goes there. It tells who the Remnant are. Old saves join at the chapter they have reached, without back pay. The older objectives are now side goals under Overview.
+- **The damaged scout** (`SCOUT` in `events.ts`): one minute into a season. Shoot it (loot, and a search party five hours later), let it go and follow it (you know a world, they know you), or turn off the lights (nothing happens, and also the default).
+- **Map screen** (`mapscreen.tsx`): mission and waiting decisions at the left, the picked system at the right, what is coming at the bottom (`timeline.ts`). `backdrop.tsx` paints nebulae and fog on a canvas, once per change. Profile has a calm mode without movement.
+
 ## Your realm (Plan 4, step 1)
 
 - **Claim** (landing order): needs a lander, a free slot (8 colonies) and 350 Metals / 250 Minerals, ×1.5 per colony. Your fleet holds the planet for 1 h (unclaimed) or 8 h (Remnant). A Remnant planet may strike back at 60% of that time; without a surviving lander the claim is lost. One lander stays behind.
@@ -148,7 +154,7 @@ Three peoples answer after your first win or claim. Everything is rule-based and
 
 ## Screens (Plan 5, 7.1–7.3)
 
-- Desktop: a menu at the left with every screen. Phone (under 900px): five tabs, Command, Realm (Base and Colonies), Map (Map and Fleet), Research and Factions. Reports and Profile are icons in the top bar; test speed is in Profile.
+- Four places in the menu, on desktop and phone: Map (Map, Overview), Base (Base, Colonies, Research, Projects), Fleet (Fleet, Reports) and People (Factions, You). A switch at the top picks the screen. The game opens on the Map.
 - A planet opens as a panel over the current screen (`planet.tsx`), from below on a phone and at the side on a desktop. Setting `target` is all it takes to open it.
 - `Panel` takes a `fold` key: on a phone it can be closed and stays that way.
 

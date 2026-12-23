@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
-import { start } from "./help";
+import { lifted, start } from "./help";
 import { battle } from "@/game/frontier/combat";
 import { HOME_COORD, sector } from "@/game/frontier/sector";
 
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 11, 21, 12);
-const fresh = () => start(T0, 4242);
+const fresh = () => lifted(start(T0, 4242));
 const remnant = (s: F.FSave, sys: number) => sector(s.seed).find((p) => p.system === sys && p.owner === "remnant")!;
 
 describe("Frontier", () => {

@@ -26,13 +26,15 @@ import { buildingNeeds, flightNeeds, missing, roleNeeds, shipNeeds, studyNeeds, 
 import { buildLanes, ofRace, perOrder, raceDef, type RaceId } from "./races";
 import { ACTS, actAt, actStart, seasonEnd, type Season } from "./season";
 import { isSpecBuilding, spec, SPEC_AT, SPECS, type SpecBuilding, type SpecId } from "./specs";
-import { endQuarrel, letItPass, raiseEvent } from "./events";
+import { endQuarrel, letItPass, raiseEvent, raiseScout } from "./events";
 import { hearLeaders } from "./leaders";
 import { STAGING_FORCE, carryOutPlan, learnPlan, makePlan, wonAt } from "./plans";
+import { sightAt } from "./fog";
+import { closeMissions, joinStory, newStory, type Story } from "./missions";
 import { newWorld, type World } from "./world";
 import { LAST_RAID_H, arriveSiege, endSeason, lastRaid, type Ending, type Honour } from "./finale";
 import { finishPhase, newWar, projectOn, type War } from "./war";
-import { ARM, HOME_COORD, armName, jumpsTo, planetAt, sector, type Owner, type PlanetDef } from "./sector";
+import { ARM, HOME_COORD, jumpsTo, planetAt, sector, type Owner, type PlanetDef } from "./sector";
 
 /** Version 9 is the first with seasons. Runs from before that have ended. */
 export const F_SAVE_VERSION = 9;
@@ -43,7 +45,7 @@ export type Ships = Record<ShipId, number>;
 export type LandingOption = "plunder" | "ransack" | "salvage" | "archives" | "sabotage" | "leave" | "claim";
 
 export interface FQueue { id: string; kind: "building" | "ship"; target: string; targetLevel: number; count?: number; startedAt: number; finishesAt: number }
-export interface PlanetState { alert: number; alertAt: number; lostDrones: number; lostTurrets: number; lostAt: number; taken: number; takenAt: number; adapted: number }
+export interface PlanetState { alert: number; alertAt: number; lostDrones: number; lostTurrets: number; lostAt: number; taken: number; takenAt: number; adapted: number; /** a fleet of yours stood here */ landed?: boolean }
 export interface Intel {
   surface?: { at: number; owner: Owner; loot: Required<Cost>; drones: [number, number]; turrets: [number, number] };
   defence?: { at: number; drones: number; turrets: number };
@@ -148,6 +150,8 @@ export interface FSave {
   world?: World;
   /** The stockpile, grand projects and the siege. Filled in like `world`. */
   war?: War;
+  /** The main mission and how it began (missions.ts). */
+  story?: Story;
   ending?: Ending;
   /** Seasons you finished. They carry over, and give no power. */
   honours?: Honour[];
@@ -197,10 +201,10 @@ export function newFrontier(alias: string, homeName: string, now: number, seed =
     planets: {}, intel: {}, scans: [], fleets: [], heat: 0, heatAt: now, incoming: null, reports: [], unread: [], log: [], objectivesDone: [],
     stats: { scans: 0, defenceScans: 0, shipsBuilt: 0, wins: 0, losses: 0, plundered: 0, raidsSurvived: 0, raidsRepelled: 0, farthestWin: 0, shipsLost: 0 },
     lastVisit: now, nextId: 1, colonies: {}, systemNames: {}, visit: null, lab: newLab(), path: null, orders: newOrders(), factions: null,
-    race, season: { n: carry.n, act: 1 }, specs: {}, war: newWar(), honours: carry.honours,
+    race, season: { n: carry.n, act: 1 }, specs: {}, war: newWar(), honours: carry.honours, story: newStory(now),
   };
   s.world = newWorld(s, now);
-  log(s, "system", `${alias} took command at ${HOME_COORD}. You lead the ${raceDef(race).name}. The Remnant, the explorers who came before you, hold the rest of ${armName(seed)}. They have not noticed you yet.`, now);
+  log(s, "system", `${alias} took command at ${HOME_COORD}. You lead the ${raceDef(race).name}. Beyond your own system lies fog, and two signals you don't know.`, now);
   return s;
 }
 
@@ -668,6 +672,7 @@ function arrive(s: FSave, f: Fleet) {
     if (def.owner === "remnant") { coolTo(s, at); react(s, "win"); honour(s, "win", f.coord, at); wonAt(s, f.coord, at); s.stats.wins++; s.stats.farthestWin = Math.max(s.stats.farthestWin, def.system); p.adapted = Math.min(5, p.adapted + (theirs(s, "second_crew") ? 2 : 1)); }
     f.phase = "landed";
     f.landedAt = at;
+    p.landed = true;
     const boarded = mine(s, "boarding_crews") ? Math.floor((res.defender.lost.drone ?? 0) / 4) : 0;
     f.ships.escort += boarded;
     const body = total(defender) === 0 ? `Your fleet touched down on ${def.name} unopposed. Decide what to do there.` : `The defenders of ${def.name} are down. ${lostTxt}${boarded ? ` Your crews took over ${boarded} drone${boarded === 1 ? "" : "s"}: they fly as escorts now.` : ""} Your fleet is on the surface: decide what to do there.`;
@@ -904,7 +909,16 @@ function checkObjectives(s: FSave, at: number) {
     if (s.objectivesDone.includes(o.id) || !o.done(s)) continue;
     s.objectivesDone.push(o.id);
     s.stock = add(s.stock, o.reward);
-    log(s, "objective", `Objective complete: ${o.text}.`, at);
+    log(s, "objective", `Side goal complete: ${o.text}.`, at);
+  }
+  tellStory(s, at);
+}
+
+/** Close the chapters of the main mission that are done, pay for them and say what you learned. */
+function tellStory(s: FSave, at: number) {
+  for (const m of closeMissions(s, at)) {
+    s.stock = add(s.stock, m.reward);
+    log(s, "objective", `Mission complete: ${m.title}. ${m.after}`, at);
   }
 }
 
@@ -973,6 +987,15 @@ function nextEvent(s: FSave): Ev | null {
   if (s.ending) { /* the same */ }
   else if (w.event) { const at = w.event.until; evs.push({ at, run: () => letItPass(s, at) }); }
   else { const at = w.nextEventAt; evs.push({ at, run: () => { coolTo(s, at); raiseEvent(s, at); } }); }
+  const story = s.story!;
+  if (story.scoutAt && !s.ending && !w.event) { const at = Math.max(story.scoutAt, s.stockAt); evs.push({ at, run: () => raiseScout(s, at) }); }
+  // They come looking for the scout you shot down, once no other raid is in the way.
+  if (story.huntAt && !s.ending && !s.incoming) { const at = Math.max(story.huntAt, s.stockAt); evs.push({ at, run: () => {
+    story.huntAt = undefined;
+    coolTo(s, at);
+    log(s, "season", "The Remnant misses its scout. A search party is on its way to where it was last heard.", at);
+    sendRaid(s, at, { heat: 2, home: true });
+  } }); }
   if (w.quarrel) { const at = w.quarrel.until; evs.push({ at, run: () => { coolTo(s, at); endQuarrel(s, at); } }); }
   if (s.path?.turning) evs.push({ at: s.path.turning.until, run: () => finishTurning(s) });
   for (const j of s.scans) evs.push({ at: j.finishesAt, run: () => finishScan(s, j) });
@@ -1026,11 +1049,13 @@ export function advance(save: FSave, now: number): FSave {
   const s = clone(save);
   s.world ??= newWorld(s, s.stockAt);
   s.war ??= newWar();
+  if (!s.story) joinStory(s, s.stockAt);
   for (let guard = 0; guard < 5000; guard++) {
     const ev = nextEvent(s);
     if (!ev || ev.at > now) break;
     settleTo(s, ev.at);
     ev.run();
+    tellStory(s, ev.at);
     hearLeaders(s, ev.at);
     s.fleets = s.fleets.filter((f) => f.phase !== "home");
   }
@@ -1195,6 +1220,7 @@ export function buildShips(save: FSave, id: ShipId, count: number, now: number):
   return s;
 }
 
+const inSight = (s: FSave, coord: string) => { if (sightAt(s, coord) === "dark") throw new GameError("Only fog there. Land in a system next to it, or scan all of its planets, to find the way."); };
 const notTheirs = (s: FSave, coord: string) => {
   const f = factionAt(s, coord);
   if (f) throw new GameError(`This planet belongs to ${theName(f)}.`);
@@ -1206,6 +1232,7 @@ export function scan(save: FSave, kind: ScanKind, coord: string, now: number, se
   const def = planetAt(s.seed, coord);
   if (!def || def.owner === "home" || s.colonies[coord]) throw new GameError("Pick another planet.");
   notTheirs(s, coord);
+  inSight(s, coord);
   const slots = s.levels.scanner_array ?? 0;
   if (slots < 1) throw new GameError("Build a Scanner Array first.");
   if (s.scans.length >= slots) throw new GameError(`Your Scanner Array runs ${slots} scan${slots === 1 ? "" : "s"} at a time. Upgrade it for more.`);
@@ -1223,6 +1250,7 @@ export function launch(save: FSave, coord: string, ships: Partial<Ships>, now: n
   if (order?.choice === "claim" && !isRole(order.role)) throw new GameError("Pick a role for the planet.");
   if (!def || def.owner === "home") throw new GameError("Pick another planet.");
   notTheirs(s, coord);
+  inSight(s, coord);
   needs(s, flightNeeds(s, coord));
   const send = { ...noShips(), ...Object.fromEntries(SHIP_IDS.map((k) => [k, Math.max(0, Math.floor(ships[k] ?? 0))])) } as Ships;
   if (shipCount(send) === 0) throw new GameError("Pick at least one ship.");

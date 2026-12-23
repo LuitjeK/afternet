@@ -7,6 +7,7 @@ import { buildingNeeds, flightNeeds, missing } from "@/game/frontier/needs";
 import { RACES, type RaceId } from "@/game/frontier/races";
 import { ACTS, actAt, dayNumber } from "@/game/frontier/season";
 import { sector } from "@/game/frontier/sector";
+import { lifted } from "./help";
 import { SPECS, specsOpen, type SpecBuilding, type SpecId } from "@/game/frontier/specs";
 
 const H = 3_600_000, DAY = 24 * H;
@@ -98,7 +99,7 @@ describe("Races", () => {
 
 describe("Requirements", () => {
   it("say what is missing, and disappear once you have it", () => {
-    const s = run(), far = planet(6);
+    const s = lifted(run()), far = planet(6);
     s.ships = F.fleetSet({ escort: 5 });
     expect(() => F.buildShips(s, "striker", 1, T0)).toThrow("Needs Shipyard 3.");
     expect(() => F.launch(s, far, { escort: 1 }, T0)).toThrow("Needs Shipyard 5 and a breakthrough in Fleet.");

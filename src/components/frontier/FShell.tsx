@@ -9,7 +9,7 @@ import { FactionsScreen } from "./factions";
 import { ResearchScreen } from "./lab";
 import { Briefing, RealmScreen } from "./realm";
 import { FrontierProvider, useFrontier, type FView } from "./state";
-import { SectorScreen } from "./map";
+import { SectorScreen, useWaiting } from "./mapscreen";
 import { PlanetSheet } from "./planet";
 import { Emblem, PEOPLE_COLOR } from "./ships";
 import { ProjectsScreen } from "./war";
@@ -18,32 +18,18 @@ import { SeasonStart } from "./season";
 import { JoinForm, SyncConflict } from "./sync";
 import { loadLink, storeLink } from "@/game/sync";
 import type { RaceId } from "@/game/frontier/races";
-import { actAt, dayNumber } from "@/game/frontier/season";
+import { actAt } from "@/game/frontier/season";
 import { specsOpen } from "@/game/frontier/specs";
 import { BaseScreen, CommandScreen, FleetScreen, ProfileScreen, ReportsScreen, SpeedButtons } from "./screens";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
-const NAV: { id: FView; label: string; icon: Icon }[] = [
-  { id: "command", label: "Command", icon: I.IconCommand },
-  { id: "base", label: "Base", icon: I.IconPlanet },
-  { id: "realm", label: "Realm", icon: I.IconOrg },
-  { id: "projects", label: "Projects", icon: I.IconGate },
-  { id: "sector", label: "Map", icon: I.IconGalaxy },
-  { id: "fleet", label: "Fleet", icon: I.IconExplore },
-  { id: "factions", label: "Factions", icon: I.IconSignal },
-  { id: "reports", label: "Reports", icon: I.IconComms },
-  { id: "research", label: "Research", icon: I.IconResearch },
-  { id: "profile", label: "Profile", icon: I.IconProfile },
+/** Four places (Plan 6, 5.1). Each holds a few screens, with a switch at the top; the first one opens by default. */
+const NAV: { label: string; icon: Icon; views: [FView, string][] }[] = [
+  { label: "Map", icon: I.IconGalaxy, views: [["sector", "Map"], ["command", "Overview"]] },
+  { label: "Base", icon: I.IconPlanet, views: [["base", "Base"], ["realm", "Colonies"], ["research", "Research"], ["projects", "Projects"]] },
+  { label: "Fleet", icon: I.IconExplore, views: [["fleet", "Fleet"], ["reports", "Reports"]] },
+  { label: "People", icon: I.IconOrg, views: [["factions", "Factions"], ["profile", "You"]] },
 ];
-/** On a phone: five tabs. Two of them hold more than one screen, with a switch at the top (Plan 5, 7.2). */
-const TABS: { label: string; icon: Icon; views: FView[] }[] = [
-  { label: "Command", icon: I.IconCommand, views: ["command"] },
-  { label: "Realm", icon: I.IconOrg, views: ["base", "realm", "projects"] },
-  { label: "Map", icon: I.IconGalaxy, views: ["sector", "fleet"] },
-  { label: "Research", icon: I.IconResearch, views: ["research"] },
-  { label: "Factions", icon: I.IconSignal, views: ["factions"] },
-];
-const PAIR: Partial<Record<FView, string>> = { base: "Base", realm: "Colonies", projects: "Projects", sector: "Map", fleet: "Fleet" };
 const SCREENS: Record<FView, ComponentType> = {
   command: CommandScreen, base: BaseScreen, realm: RealmScreen, projects: ProjectsScreen, factions: FactionsScreen, research: ResearchScreen, sector: SectorScreen, fleet: FleetScreen, reports: ReportsScreen, profile: ProfileScreen,
 };
@@ -100,55 +86,47 @@ function Frame() {
   const g = useFrontier();
   const Screen = SCREENS[g.view];
   const s = g.save;
-  const decisions = s.fleets.filter((f) => f.phase === "landed" || (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer)).length + (s.lab.offer ? 1 : 0) + (s.world?.event ? 1 : 0);
-  const specs = specsOpen({ specs: s.specs, levels: g.levels }).length;
-  const badge = (id: FView) => (id === "command" ? decisions + (s.incoming ? 1 : 0) : id === "reports" ? s.unread.length : id === "base" ? specs : id === "factions" ? s.world?.unread ?? 0 : 0);
-  // A tab with two screens reopens the one you used last.
+  const waiting = useWaiting(), specs = specsOpen({ specs: s.specs, levels: g.levels }).length;
+  const badge = (id: FView) => (id === "sector" ? waiting : id === "reports" ? s.unread.length : id === "base" ? specs : id === "research" ? (s.lab.offer ? 1 : 0) : id === "factions" ? s.world?.unread ?? 0 : 0);
+  const count = (n: number) => (n > 99 ? "99+" : n);
+  // A place with several screens reopens the one you used last, except the map: that is home.
   const [last, setLast] = useState<Record<string, FView>>({});
-  const tab = TABS.find((t) => t.views.includes(g.view));
-  if (tab && last[tab.label] !== g.view) setLast({ ...last, [tab.label]: g.view });
+  const tab = NAV.find((t) => t.views.some(([v]) => v === g.view))!;
+  if (last[tab.label] !== g.view) setLast({ ...last, [tab.label]: g.view });
+  const open = (t: (typeof NAV)[number]) => g.setView(t === tab || t.label === "Map" ? t.views[0][0] : last[t.label] ?? t.views[0][0]);
+  const onMap = g.view === "sector";
+  const nav = (cls: string) => NAV.map((t) => {
+    const n = t.views.reduce((a, [v]) => a + badge(v), 0);
+    return (
+      <button key={t.label} className={cls} aria-current={t === tab ? "page" : undefined} onClick={() => open(t)}>
+        <t.icon />{t.label}
+        {n > 0 && <span className={`badge tab-badge ${s.incoming && t.label === "Map" ? "danger" : ""}`}>{count(n)}</span>}
+      </button>
+    );
+  });
   return (
-    <div className="shell frontier" data-act={actAt(s, g.now).id} style={{ ["--race" as string]: PEOPLE_COLOR[s.race] }}>
+    <div className={`shell frontier ${g.calm ? "calm" : ""}`} data-act={actAt(s, g.now).id} style={{ ["--race" as string]: PEOPLE_COLOR[s.race] }}>
       <div className="sky" aria-hidden><div className="sky-stars" /><div className="sky-stars far" /><div className="sky-glow" /></div>
-      <nav className="rail" aria-label="Main">
-        <div className="brand"><img className="brand-mark" src="./icon.svg" alt="" /><b>AFTERNET</b><span>frontier</span></div>
-        {NAV.map((n) => (
-          <button key={n.id} className="nav-item" aria-current={g.view === n.id ? "page" : undefined} onClick={() => g.setView(n.id)}>
-            <n.icon />{n.label}
-            {badge(n.id) > 0 && <span className={`badge ${n.id === "command" && s.incoming ? "danger" : ""}`} style={{ marginLeft: "auto" }}>{badge(n.id)}</span>}
-          </button>
-        ))}
-        <div className="rail-foot">
-          <div className="mono" style={{ display: "flex", alignItems: "center", gap: 8 }}><Emblem people={s.race} size={20} />{s.alias}</div>
-          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>Day {dayNumber(s, g.now)}, {actAt(s, g.now).name} · heat {F.heatNow(s, g.now).toFixed(1)}</div>
-        </div>
+      <nav className="rail slim" aria-label="Main">
+        <img className="brand-mark" src="./icon.svg" alt="Afternet" />
+        {nav("nav-item")}
+        <div className="rail-foot"><Emblem people={s.race} size={26} /></div>
       </nav>
       <div className="main">
         <TopBar />
-        <main className="content">
-          {tab && tab.views.length > 1 && (
-            <div className="seg pair" role="group" aria-label={tab.label}>
-              {tab.views.map((v) => <button key={v} aria-pressed={g.view === v} onClick={() => g.setView(v)}>{PAIR[v]}</button>)}
-            </div>
-          )}
-          <Briefing /><Screen />
+        <div className="seg pair" role="group" aria-label={tab.label}>
+          {tab.views.map(([v, label]) => <button key={v} aria-pressed={g.view === v} onClick={() => g.setView(v)}>{label}{badge(v) > 0 && v !== "sector" && <span className="badge">{count(badge(v))}</span>}</button>)}
+        </div>
+        <main className={`content ${onMap ? "on-map" : ""}`}>
+          {onMap ? g.briefing && <div className="over"><Briefing /></div> : <Briefing />}
+          <Screen />
         </main>
       </div>
       <PlanetSheet />
       {s.ending && !s.ending.seen && <SeasonReport onClose={() => {}} />}
       <SyncConflict />
       {g.toast && <div role="status" className={`toast ${g.toast.tone}`} onClick={() => g.setToast(null)}>{g.toast.text}</div>}
-      <nav className="tabbar" aria-label="Main">
-        {TABS.map((t) => {
-          const n = badge(t.views[0]);
-          return (
-            <button key={t.label} className="tab" aria-current={t === tab ? "page" : undefined} onClick={() => g.setView(t === tab ? g.view : last[t.label] ?? t.views[0])}>
-              <t.icon />{t.label}
-              {n > 0 && <span className={`badge tab-badge ${s.incoming && t.label === "Command" ? "danger" : ""}`}>{n}</span>}
-            </button>
-          );
-        })}
-      </nav>
+      <nav className="tabbar" aria-label="Main">{nav("tab")}</nav>
     </div>
   );
 }

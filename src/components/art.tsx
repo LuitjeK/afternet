@@ -33,7 +33,7 @@ const LOOKS: [RegExp, Look][] = [
   [/ark/i, { light: "#6fd6c1", dark: "#123d37", clouds: true }],
 ];
 
-const lookFor = (kind: string): Look => LOOKS.find(([re]) => re.test(kind))?.[1] ?? { light: "#55c7b0", dark: "#1b4a44", clouds: true };
+export const lookFor = (kind: string): Look => LOOKS.find(([re]) => re.test(kind))?.[1] ?? { light: "#55c7b0", dark: "#1b4a44", clouds: true };
 
 function hash(s: string) {
   let h = 2166136261;
