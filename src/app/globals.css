@@ -809,20 +809,39 @@ details.fold[open] > summary::after { content: "▴"; }
 @keyframes mo-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .moment-full, .moment-full *, .film-turn, .film-end { animation: none !important; } }
 .calm .moment-full, .calm .moment-full * { animation: none !important; }
-.paper { margin: 0 0 16px; padding: 18px 20px; border-radius: 6px; background: #ece4d2; color: #221d16; border-top: 6px solid var(--from); font-family: Georgia, "Times New Roman", serif; }
-.paper header { display: flex; align-items: center; gap: 12px; padding-bottom: 10px; border-bottom: 3px double #221d1680; }
-.paper header svg path { stroke: #221d16; }
-.paper header h2 { margin: 0; font: 700 26px/1.1 Georgia, "Times New Roman", serif; color: #221d16; }
-.paper header span { font-size: 13px; font-style: italic; }
-.paper .paper-day { margin-left: auto; font-style: normal; font-weight: 700; white-space: nowrap; }
-.paper h3 { margin: 14px 0 6px; font: 700 clamp(22px, 3.4vw, 32px)/1.12 Georgia, "Times New Roman", serif; }
-.paper h4 { margin: 0 0 4px; font: 700 16px/1.25 Georgia, "Times New Roman", serif; }
-.paper p { margin: 0; font-size: 15px; line-height: 1.5; }
-.paper .paper-by { margin-top: 6px; font-size: 13px; font-style: italic; }
-.paper-cols { display: grid; gap: 14px 22px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); margin-top: 14px; padding-top: 12px; border-top: 1px solid #221d1650; }
-.paper-cols p { font-size: 14px; }
-.paper footer { display: grid; gap: 4px; margin-top: 14px; padding-top: 10px; border-top: 1px solid #221d1650; font-size: 13px; }
-.paper .btn { margin-top: 12px; color: #221d16; border-color: #221d1680; background: none; font-family: var(--font-plex), sans-serif; }
+.paper { --glow: color-mix(in srgb, var(--from) 82%, white); position: relative; overflow: hidden; margin: 0 0 16px; padding: 18px 17px; border: 8px solid #1b2129; border-radius: 22px / 18px; box-shadow: 0 0 0 1px #3a4552; background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--from) 16%, #05090a), #030506 95%); color: var(--glow); font: 21px/1.14 var(--font-crt), var(--font-jet), monospace; text-shadow: 0 0 7px color-mix(in srgb, var(--from) 50%, transparent); overflow-wrap: anywhere; container-type: inline-size; }
+/* The lines of the tube, and a band of light that rolls over it. */
+.paper::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(#0000 0 2px, #0004 2px 4px); box-shadow: inset 0 0 50px #000b; }
+.paper::before { content: ""; position: absolute; inset: 0 0 auto; height: 110px; pointer-events: none; background: linear-gradient(#0000, color-mix(in srgb, var(--from) 9%, transparent), #0000); transform: translateY(-120px); animation: paper-roll 8s linear infinite; }
+@keyframes paper-roll { to { transform: translateY(1400px); } }
+.paper h2, .paper h3, .paper h4, .paper p { margin: 0; font: inherit; color: inherit; letter-spacing: normal; }
+.paper .paper-dim { opacity: 0.78; font-size: 19px; }
+.paper header { display: flex; align-items: center; gap: 12px; margin: 8px 0 12px; }
+.paper header svg path { stroke: var(--glow); }
+.paper header h2 { font-size: 36px; line-height: 0.95; text-transform: uppercase; }
+.paper-lead { display: grid; gap: 12px; padding-top: 14px; border-top: 2px dashed color-mix(in srgb, var(--from) 50%, transparent); }
+.paper-lead canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--from) 45%, transparent)); }
+.paper h3 span { padding: 0 6px; background: var(--glow); color: #04080a; font-size: 31px; line-height: 1.08; text-transform: uppercase; text-shadow: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.paper h4 { font-size: 24px; line-height: 1.05; text-transform: uppercase; }
+.paper h4::before { content: "> "; }
+.paper .paper-dim.paper-by { margin-top: 2px; }
+.paper-cols { display: grid; gap: 14px 26px; }
+.paper-cols, .paper footer { margin-top: 14px; padding-top: 14px; border-top: 2px dashed color-mix(in srgb, var(--from) 50%, transparent); }
+.paper footer { display: grid; gap: 4px; }
+.paper footer b { font-weight: 400; text-transform: uppercase; }
+.paper-end { margin-top: 12px !important; }
+.paper-end i { display: inline-block; width: 0.5em; height: 0.8em; background: currentColor; vertical-align: -0.05em; animation: paper-blink 1s steps(1) infinite; }
+@keyframes paper-blink { 50% { opacity: 0; } }
+.paper .btn { position: relative; margin-top: 12px; border-color: currentColor; border-radius: 4px; background: none; color: inherit; font: inherit; }
+/* An issue you haven't read comes in line by line; a tap shows it all. */
+.paper.fresh [style*="--i"] { animation: paper-line 0.09s linear both; animation-delay: calc(var(--i) * 95ms); }
+@keyframes paper-line { from { opacity: 0; } }
+@container (min-width: 620px) {
+  .paper-lead { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 14px 26px; align-items: start; }
+  .paper-lead h3 { grid-column: 1 / -1; }
+  .paper-cols { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .paper::before, .paper *, .paper.fresh [style*="--i"] { animation: none; } }
 
 /* ---------- a desktop of its own: menu with status on the left, a fixed column on the right ---------- */
 @media (min-width: 900px) { .shell.frontier { --rail: 216px; } }
