@@ -7,28 +7,108 @@ import { sightOf } from "@/game/frontier/fog";
 import { GENERALS, HAMMER_OPEN, generalMet, generalState, grudge, knowsWeakness, learnGeneral, openFlank, planGeneral, readRaid } from "@/game/frontier/generals";
 import { DELAY_H, intercept, meetPoints } from "@/game/frontier/raids";
 import { worlds } from "@/game/frontier/front";
-import { FORMATION_H, TACTICS, fitOf, formationAt, knownFormation, withTactic, type Formation } from "@/game/frontier/tactics";
+import { compareLandings } from "@/game/frontier/forecast";
+import { FORMATION_H, RETREAT_AT, approachOf, formationAt, knownFormation, withOldPlan, type ApproachId, type Formation } from "@/game/frontier/tactics";
 import { lifted, start } from "./help";
 
 const H = 3_600_000, DAY = 24 * H, T0 = Date.UTC(2026, 11, 23, 12);
 const rich = (seed = 7) => { const s = lifted(start(T0, seed)); s.ships = F.fleetSet({ escort: 60, striker: 40, lander: 4 }); s.stock = { metals: 9000, minerals: 9000, data: 900 }; musterCaptains(s, T0); return s; };
 const remnant = (s: F.FSave) => worlds(s).find((p) => p.owner === "remnant" && p.system === 3)!.coord;
 
-describe("Battle plans", () => {
-  it("every formation has one plan that breaks it and one it was made for", () => {
-    for (const f of ["wall", "swarm", "open"] as Formation[]) {
-      const fits = TACTICS.map((t) => fitOf(t.id, f)).sort();
-      expect(fits).toEqual(["even", "even", "right", "wrong"]);
-      expect(fitOf(undefined, f)).toBe("even");
+describe("How you attack", () => {
+  const ARMY = { escort: 40, striker: 26, lander: 4 };
+  /** A fleet that wins, landed on a world whose defenders stand like this. */
+  const landed = (approach: ApproachId | undefined, form: Formation, seed = 5) => {
+    const s = rich(), c = worlds(s).find((p) => p.owner === "remnant" && p.system < 6 && p.drones >= 5 && p.drones < 20 && formationAt(s, p.coord, T0) === form)!.coord;
+    s.intel[c] = F.fullIntel(s, c, T0, "the Drift");
+    const t = F.launch(s, c, ARMY, T0, seed, undefined, undefined, false, { approach });
+    return { c, before: s, out: t, s: F.advance(t, t.fleets[0].arrivesAt) };
+  };
+
+  it("no approach is best at everything, however they stand", () => {
+    for (const form of ["wall", "swarm", "open"] as Formation[]) {
+      const { before, c } = landed(undefined, form), by = (send: Partial<F.Ships>) => Object.fromEntries(compareLandings(before, c, send, undefined, {}, T0).map((o) => [o.id, o]));
+      const big = by(ARMY);
+      expect(big.siege.odds!.share).toBeLessThan(Math.min(big.storm.odds!.share, big.precision.odds!.share));
+      expect(big.precision.odds!.loot!).toBeGreaterThan(Math.max(big.storm.odds!.loot!, big.siege.odds!.loot!));
+      expect(big.storm.hold).toBeLessThan(Math.min(big.siege.hold, big.precision.hold));
+      expect(big.siege.wait).toBeGreaterThan(0);
+      // The smallest fleet that nearly always wins: a storm needs the least, precision the most.
+      const need = (id: ApproachId) => { let k = 1; while (by({ escort: k, striker: k })[id].odds!.win < 0.9) k++; return k; };
+      expect(need("storm")).toBeLessThan(need("precision"));
+      expect(need("siege")).toBeLessThanOrEqual(need("precision"));
     }
   });
 
-  it("the right plan wins an even fight more often, the wrong one less, and steady changes nothing", () => {
-    const m = F.landingMods(rich()), wins = (id: "flank" | "siege" | "steady") => Array.from({ length: 200 }, (_, i) => battle({ escort: 30, striker: 20 }, { drone: 45, turret: 14 }, i * 71 + 3, withTactic(m, id, "wall"))).filter((r) => r.won).length;
-    expect(withTactic(m, "steady", "wall")).toEqual(m);
-    const right = wins("flank"), even = wins("steady");
-    expect(right).toBeGreaterThan(even + 20);
-    expect(withTactic(m, "strike", "wall").attack).toBeLessThan(m.attack);
+  it("a storm breaks half of the loot, precision finds more, and an open ring lets some of it flee", () => {
+    const haul = (a: ApproachId | undefined, form: Formation) => { const { s } = landed(a, form), f = s.fleets[0]; return Object.values(F.spoils(s, f, f.landedAt!)).reduce((x, y) => x + y, 0) / Object.values(F.lootNow(s, f.coord, f.landedAt!)).reduce((x, y) => x + y, 0); };
+    expect(haul(undefined, "wall")).toBe(1);
+    expect(haul("storm", "wall")).toBeCloseTo(0.5, 1);
+    expect(haul("siege", "open")).toBeCloseTo(0.6, 1);
+    expect(haul("precision", "wall")).toBeCloseTo(1.5, 1);
+  });
+
+  it("a storm holds the planet half as long for a dearer outpost, and precision starts at level 2", () => {
+    const claim = (a: ApproachId) => { const { s, c } = landed(a, "wall"), f = s.fleets[0], price = F.nextClaimCost(s).metals!, t = F.chooseLanding(s, f.id, "claim", f.landedAt!, "mine"), h = t.fleets[0]; return { hours: (h.claim!.until - f.landedAt!) / H, paid: (s.stock.metals - t.stock.metals) / price, strike: h.claim!.strike, level: F.advance(t, h.claim!.until).colonies[c]?.level }; };
+    const storm = claim("storm"), siege = claim("siege"), precision = claim("precision");
+    expect(storm.hours).toBe(siege.hours / 2);
+    expect(storm.paid).toBeCloseTo(1.5, 1);
+    expect(siege.paid).toBeCloseTo(1, 1);
+    expect([storm.level, siege.level, precision.level]).toEqual([1, 1, 2]);
+  });
+
+  it("a wall never strikes back, a swarm always does unless a storm was quicker", () => {
+    const chance = (a: ApproachId, form: Formation) => { const { s, c } = landed(a, form), f = s.fleets[0]; return F.strikeChance(s, c, f.landedAt!, F.aftermath(s, f)); };
+    expect(chance("siege", "wall")).toBe(0);
+    expect(chance("siege", "swarm")).toBe(1);
+    expect(chance("storm", "swarm")).toBe(0.5);
+  });
+
+  it("a siege takes half a day, can be called off, and flies home as fast as any other", () => {
+    const a = landed("siege", "wall"), b = landed(undefined, "wall"), fa = a.out.fleets[0], fb = b.out.fleets[0];
+    expect(fa.arrivesAt - fb.arrivesAt).toBe(12 * H);
+    const home = (s: F.FSave) => { const f = s.fleets[0], t = F.chooseLanding(s, f.id, "leave", f.landedAt!).fleets[0]; return t.returnsAt! - t.backAt!; };
+    expect(home(a.s)).toBe(home(b.s));
+    const off = F.recall(a.out, fa.id, fa.arrivesAt - H).fleets[0];
+    expect(off.returnsAt! - off.backAt!).toBe(fb.arrivesAt - T0);
+  });
+
+  it("what you scanned when you left is what you meet", () => {
+    const { out } = landed("siege", "wall"), late = structuredClone(out);
+    late.fleets[0].arrivesAt += FORMATION_H * H;
+    expect(F.advance(late, late.fleets[0].arrivesAt).fleets[0].form).toBe("wall");
+  });
+
+  it("a fleet told to turn back saves ships in a fight it can't win", () => {
+    const send = { escort: 20, striker: 10 }, them = { drone: 70, turret: 20 };
+    const on = battle(send, them, 9), off = battle(send, them, 9, undefined, undefined, RETREAT_AT);
+    expect(off.fled).toBe(true);
+    expect(on.fled).toBe(false);
+    const left = (r: typeof on) => Object.values(r.attacker.end).reduce((a, b) => a + b, 0);
+    expect(left(off)).toBeGreaterThan(left(on));
+  });
+
+  it("against a raid a siege buys time, and precision leaves more to salvage", () => {
+    const meet = (approach: ApproachId, n: number) => { const s = rich(); F.sendRaid(s, T0, { heat: 8, home: true }); const spot = meetPoints(s, s.incoming!, T0).at(-1)!.system; s.ships = F.fleetSet({ escort: 200 }); s.incoming!.force = { drone: 40, raider: 10 }; const t = intercept(s, spot, { escort: n }, "catch", T0, 3, { approach }), f = t.fleets.find((x) => x.hunt)!, was = t.incoming!.arrivesAt; return { was, s: F.advance(t, f.arrivesAt) }; };
+    const few = meet("siege", 6), storm = meet("storm", 6);
+    expect(few.s.incoming!.arrivesAt - few.was).toBe(DELAY_H * H);
+    expect(storm.s.incoming!.arrivesAt).toBe(storm.was);
+    const got = (a: ApproachId) => Number(/salvaged (\d+) Metals/.exec(meet(a, 150).s.reports.find((r) => r.title === "Raid caught")!.body)![1]);
+    expect(got("precision")).toBeGreaterThan(got("siege") * 2.5);
+  });
+
+  it("a tactician halves the price, never the gain", () => {
+    const plain = approachOf("siege"), soft = approachOf("siege", true);
+    expect(soft.wait).toBe(plain.wait / 2);
+    expect(soft.hull).toBe(plain.hull);
+    expect(approachOf("storm", true).loot).toBe(0.75);
+  });
+
+  it("a fleet that left with an old plan still flies it", () => {
+    const m = F.landingMods(rich());
+    expect(withOldPlan(m, "flank", "wall").attack).toBeGreaterThan(m.attack);
+    expect(withOldPlan(m, "flank", "swarm").attack).toBeLessThan(m.attack);
+    expect(withOldPlan(m, undefined, "wall")).toEqual(m);
   });
 
   it("you only know how they stand from a defence scan, until they change it", () => {
@@ -61,8 +141,8 @@ describe("Captains", () => {
     const c = s.captains![0].id, there = remnant(s), slow = F.flightMinutes(s, there, { escort: 5 }, false, c);
     s.captains![0].traits = ["navigator"];
     expect(F.flightMinutes(s, there, { escort: 5 }, false, c)).toBeLessThan(slow);
-    s = F.launch(s, there, { escort: 5 }, T0, 1, undefined, undefined, false, { captain: c, tactic: "flank" });
-    expect(s.fleets[0]).toMatchObject({ captain: c, tactic: "flank" });
+    s = F.launch(s, there, { escort: 5 }, T0, 1, undefined, undefined, false, { captain: c, approach: "storm" });
+    expect(s.fleets[0]).toMatchObject({ captain: c, approach: "storm" });
     const other = worlds(s).find((p) => p.system === 2)!.coord;
     expect(() => F.launch(s, other, { escort: 5 }, T0, 1, undefined, undefined, false, { captain: c })).toThrow(/out with a fleet/);
   });
@@ -80,7 +160,7 @@ describe("Captains", () => {
   });
 
   it("a lost fight can wound them, for a while", () => {
-    const hurt = Array.from({ length: 40 }, (_, seed) => { const s = rich(); afterFight(s, s.captains![0].id, { won: false, share: 0.6, wiped: false, right: false, seed }, T0); return s; }).filter((s) => s.captains![0].hurtUntil);
+    const hurt = Array.from({ length: 40 }, (_, seed) => { const s = rich(); afterFight(s, s.captains![0].id, { won: false, share: 0.6, wiped: false, seed }, T0); return s; }).filter((s) => s.captains![0].hurtUntil);
     expect(hurt.length).toBeGreaterThan(5);
     expect(hurt.length).toBeLessThan(35);
     expect(captainBlocked(hurt[0], hurt[0].captains![0], T0 + H)).toMatch(/wounded/);

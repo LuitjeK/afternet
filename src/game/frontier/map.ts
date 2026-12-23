@@ -69,10 +69,10 @@ const share = (now: number, from: number, to: number) => (to <= from ? 1 : Math.
 
 /** How far from home a fleet is: 0 at your base, 1 at its target. */
 export function fleetAt(f: Fleet, now: number): { at: number; homeward: boolean } {
-  if (f.phase === "out") return { at: share(now, f.launchedAt, f.arrivesAt), homeward: false };
+  if (f.phase === "out") return { at: share(now, f.launchedAt, f.arrivesAt - (f.wait ?? 0)), homeward: false };
   if (f.phase !== "back") return { at: 1, homeward: false };
   const turned = f.backAt ?? f.arrivesAt;
-  const reached = share(turned, f.launchedAt, f.arrivesAt);
+  const reached = share(turned, f.launchedAt, f.arrivesAt - (f.wait ?? 0));
   return { at: reached * (1 - share(now, turned, f.returnsAt ?? turned)), homeward: true };
 }
 

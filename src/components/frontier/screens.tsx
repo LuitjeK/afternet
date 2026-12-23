@@ -28,7 +28,8 @@ import { HallOfHonour, NewSeason, SeasonOver } from "./ending";
 import { SiegePanel } from "./war";
 import { SyncPanel } from "./sync";
 import { EventCard, NewMessage, PlanCard } from "./world";
-import { CaptainsPanel, FindCard, GeneralLine, LeadLine, LeadPicker } from "./command";
+import { APPROACHES, FORMATIONS, RAID_SALVAGE } from "@/game/frontier/tactics";
+import { CaptainsPanel, FindCard, GeneralLine, LeadLine, LeadPicker, lossCell, oddsCell } from "./command";
 import { readRaid } from "@/game/frontier/generals";
 import { ForceLine, ForecastLine, ShipPicker, orderText, Price } from "./parts";
 import { RolePicker } from "./realm";
@@ -98,7 +99,7 @@ function Meet({ r }: { r: F.Raid }) {
   const [lead, setLead] = useState<R.Lead>({});
   const at = spots.find((p) => p.system === spot) ?? spots[0], name = (n: number) => (sightAt(s, coordOf(n, 1)) === "open" ? nameOfSystem(s, n) : `system ${n}`);
   const home = r.home && sightAt(s, r.home) !== "dark" ? r.home : null;
-  const odds = at ? forecastMeet(s, send, r, lead) : null;
+  const known = readRaid(s, r), all = at ? APPROACHES.map((a) => ({ id: a.id, odds: forecastMeet(s, send, r, { ...lead, approach: a.id }) })) : [];
   const plan = (mode: R.HuntMode) => R.meetPlan(s, r, at.system, send, mode, g.now, lead.captain), go = (mode: R.HuntMode) => g.run((sv, t) => R.intercept(sv, at.system, send, mode, t, undefined, lead), "Your ships are on their way to the ambush.");
   return (
     <div className="meet">
@@ -108,11 +109,15 @@ function Meet({ r }: { r: F.Raid }) {
         <div className="seg" role="group" aria-label="Where" style={{ marginBottom: 10 }}>{spots.map((p) => <button key={p.system} aria-pressed={p === at} onClick={() => setSpot(p.system)}>{name(p.system)} <span className="mono" style={{ opacity: 0.75, fontSize: 12 }}>{duration(p.at - g.now)}</span></button>)}</div>
         <ShipPicker value={send} onChange={(v) => setSend({ ...v, lander: 0 })} max={s.ships} armed />
         {F.shipCount(send) > 0 && <>
-          <div style={{ marginTop: 12 }}><LeadPicker value={lead} onChange={setLead} formation={readRaid(s, r)} unknown="You will read this general once you have met before." /></div>
-          {odds && <div style={{ marginTop: 12 }}><ForecastLine f={odds} goal="to destroy them there" /></div>}
+          <div style={{ marginTop: 12 }}><LeadPicker value={lead} onChange={setLead} formation={known} unknown="You will read this general once you have met before." where="raid" rows={[
+            { label: "You destroy them", cells: all.map((o) => oddsCell(o.odds?.win)) },
+            { label: "Ships lost", cells: all.map((o) => lossCell(o.odds)) },
+            { label: "Salvage", cells: all.map((o) => `×${+(RAID_SALVAGE[o.id] * (known ? FORMATIONS[known].raid.salvage : 1)).toFixed(2)}`) },
+            { label: "If they get through", cells: all.map((o) => (o.id === "siege" && !r.delayed ? `${R.DELAY_H} h later` : "they fly on")) },
+          ]} /></div>
           {plan("catch").why ? <p className="gold" style={{ fontSize: 13, margin: "8px 0 0" }}>{plan("catch").why}</p> : <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>Fuel {plan("catch").fuel.minerals} Minerals{plan("catch").burn ? ", on full burn to be there in time" : ""}. You fire first, but there are no turrets out there. What gets through flies on.</p>}
           <div className="choices" style={{ marginTop: 10 }}>
-            <button className="btn primary" disabled={!!plan("catch").why} onClick={() => go("catch")}>Catch them</button>
+            <button className="btn primary" disabled={!!plan("catch").why || !lead.approach} onClick={() => go("catch")}>{lead.approach ? "Catch them" : "Pick how you attack"}</button>
             <button className="btn" disabled={!!plan("delay").why} title={plan("delay").why ?? undefined} onClick={() => go("delay")}>Hold them up {R.DELAY_H} h</button>
           </div>
           <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>{plan("delay").why && !plan("catch").why ? plan("delay").why : `Holding them up costs a quarter of the ships you send, and a tenth of theirs.`}</p>
@@ -154,7 +159,7 @@ export function LandingCard({ f }: { f: F.Fleet }) {
   const [claiming, setClaiming] = useState(false);
   const [role, setRole] = useState<RoleId | null>(null);
   const opts = F.landingOptions({ ...g.save, stock: g.stock }, f, g.now);
-  const price = F.nextClaimCost(g.save), later = !!opts.find((o) => o.id === "claim")?.later;
+  const price = F.claimPrice(g.save, f), later = !!opts.find((o) => o.id === "claim")?.later;
   const p = F.planets(g.save).find((x) => x.coord === f.coord)!;
   return (
     <Panel title={<span className="teal">Landed on {p.name}</span>} meta={f.coord} className="span2 event-card">
@@ -228,7 +233,7 @@ function FleetRows() {
         const end = f.phase === "holding" ? f.claim!.until : f.phase === "out" ? f.arrivesAt : f.phase === "back" ? f.returnsAt! : (f.landedAt ?? f.arrivesAt) + 12 * H;
         const start = f.phase === "out" ? f.launchedAt : f.phase === "back" ? f.backAt ?? f.arrivesAt : f.landedAt ?? f.arrivesAt;
         const near = `the signal near ${nameOfSystem(g.save, systemOf(f.coord))}`;
-        const label = f.find ? (f.phase === "out" ? `To ${near}` : f.phase === "back" ? `Back from ${near}` : `At ${near}, waiting for orders`) : f.hunt && f.phase === "out" ? `Lying in wait near ${nameOfSystem(g.save, systemOf(f.coord))}` : f.phase === "out" ? `To ${f.coord}` : f.phase === "back" ? `Back from ${f.hunt ? nameOfSystem(g.save, systemOf(f.coord)) : f.coord}` : f.phase === "holding" ? `Holding ${f.coord} for your outpost` : f.waitClaim ? `On ${f.coord}, claims it once you can pay` : `On ${f.coord}, waiting for orders`;
+        const label = f.find ? (f.phase === "out" ? `To ${near}` : f.phase === "back" ? `Back from ${near}` : `At ${near}, waiting for orders`) : f.hunt && f.phase === "out" ? `Lying in wait near ${nameOfSystem(g.save, systemOf(f.coord))}` : f.phase === "out" ? (f.wait && g.now >= f.arrivesAt - f.wait ? `Around ${f.coord}, wearing them down` : `To ${f.coord}`) : f.phase === "back" ? `Back from ${f.hunt ? nameOfSystem(g.save, systemOf(f.coord)) : f.coord}` : f.phase === "holding" ? `Holding ${f.coord} for your outpost` : f.waitClaim ? `On ${f.coord}, claims it once you can pay` : `On ${f.coord}, waiting for orders`;
         return (
           <div className="row" key={f.id} style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
@@ -239,7 +244,7 @@ function FleetRows() {
                 {f.phase === "holding" && <button className="btn sm" title="The outpost materials are lost." onClick={() => g.run((s, t) => F.recall(s, f.id, t), "Claim given up. The fleet is flying home.")}>Give up claim</button>}
               </span>
             </div>
-            {f.waitClaim ? <Price cost={F.nextClaimCost(g.save)} /> : <Progress startedAt={start} endsAt={end} now={g.now} tone={f.phase === "back" ? "blue" : "gold"} />}
+            {f.waitClaim ? <Price cost={F.claimPrice(g.save, f)} /> : <Progress startedAt={start} endsAt={end} now={g.now} tone={f.phase === "back" ? "blue" : "gold"} />}
             {f.phase === "back" && (f.cargo.metals + f.cargo.minerals + f.cargo.data > 0) && <RewardLine reward={f.cargo} />}
           </div>
         );

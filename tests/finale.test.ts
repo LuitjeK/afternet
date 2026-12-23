@@ -35,6 +35,20 @@ function breakRing(s: F.FSave, now: number) {
   return F.advance(n, n.fleets.find((f) => f.siege)!.arrivesAt);
 }
 
+describe("How you attack The Bastion", () => {
+  const go = (approach: "storm" | "siege" | "precision") => {
+    const now = at(23), n = assault(rich(F.advance(run(), now)), { escort: 600, striker: 600 }, now, 5, { approach }), f = n.fleets.find((x) => x.siege)!, t = F.advance(n, f.arrivesAt);
+    return { left: f.arrivesAt - now, opens: t.war!.siege.opens! - f.arrivesAt, next: ringNow(t, t.war!.siege.opens!)!, ring: t.war!.siege.ring };
+  };
+  it("a storm opens the next ring sooner, a siege takes longer, precision damages the next ring", () => {
+    const storm = go("storm"), siege = go("siege"), precision = go("precision");
+    expect([storm.ring, siege.ring, precision.ring]).toEqual([1, 1, 1]);
+    expect(storm.opens).toBeLessThan(siege.opens);
+    expect(siege.left).toBeGreaterThan(storm.left);
+    expect(precision.next.drones / siege.next.drones).toBeCloseTo(0.85, 1);
+  });
+});
+
 describe("The war stockpile", () => {
   it("opens in the second act, gets dearer, and stops at ten", () => {
     expect(() => fillChest(rich(start(T0)), T0)).toThrow("second act");

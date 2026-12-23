@@ -12,6 +12,7 @@ export interface Mods { attack: number; hull: number; /** share of incoming dama
 export interface RoundLog { attackerLost: Force; defenderLost: Force }
 export interface BattleResult {
   won: boolean;
+  /** The attacker broke off on its own orders. */ fled?: boolean;
   rounds: RoundLog[];
   attacker: { start: Force; end: Force; lost: Force };
   defender: { start: Force; end: Force; lost: Force };
@@ -40,7 +41,7 @@ function volley(from: Force, to: Force, mods: Mods, toMods: Mods, seed: number):
   return dmg;
 }
 
-export function battle(attacker: Force, defender: Force, seed: number, aMods: Mods = NONE, dMods: Mods = NONE): BattleResult {
+export function battle(attacker: Force, defender: Force, seed: number, aMods: Mods = NONE, dMods: Mods = NONE, /** the attacker turns around once this share of its ships is gone */ breakOff?: number): BattleResult {
   const a: Force = { ...attacker }, d: Force = { ...defender };
   const carryA: Partial<Record<UnitId, number>> = {}, carryD: Partial<Record<UnitId, number>> = {};
   const rounds: RoundLog[] = [];
@@ -56,7 +57,7 @@ export function battle(attacker: Force, defender: Force, seed: number, aMods: Mo
     return lost;
   };
   for (let r = 0; r < ROUNDS; r++) {
-    if (!total(a) || !total(d)) break;
+    if (!total(a) || !total(d) || (r > 0 && breakOff !== undefined && total(a) <= total(attacker) * (1 - breakOff))) break;
     const fireA = () => volley(a, d, aMods, dMods, seed + r * 7);
     const fireD = () => volley(d, a, dMods, aMods, seed + r * 7 + 3);
     const hitD = (dmg: ReturnType<typeof volley>) => apply(d, dmg, carryD, dMods);
@@ -73,6 +74,7 @@ export function battle(attacker: Force, defender: Force, seed: number, aMods: Mo
   // Unarmed hulls (landers) can't hold a fight on their own: the attacker wins only if every defender is gone.
   return {
     won: total(d) === 0,
+    fled: rounds.length < ROUNDS && total(a) > 0 && total(d) > 0,
     rounds,
     attacker: { start: attacker, end: a, lost: diff(attacker, a) },
     defender: { start: defender, end: d, lost: diff(defender, d) },

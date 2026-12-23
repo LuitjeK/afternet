@@ -15,7 +15,7 @@ export const TRAITS: Record<TraitId, { name: string; text: string; from: Deed; a
   hunter: { name: "Hunter", text: "Ships hit 20% harder when they catch a raid.", from: "catch", after: 2, how: "raids met on their way" },
   hauler: { name: "Quartermaster", text: "The fleet carries 25% more.", from: "haul", after: 3, how: "cargoes brought home" },
   navigator: { name: "Navigator", text: "The fleet arrives 15% sooner.", from: "flight", after: 7, how: "flights led" },
-  tactician: { name: "Tactician", text: "The right battle plan counts for half as much again.", from: "plan", after: 3, how: "times picked the right plan" },
+  tactician: { name: "Tactician", text: "Whatever your approach costs, costs half.", from: "plan", after: 3, how: "wins that cost a quarter of the fleet or less" },
 };
 export const TRAIT_IDS = Object.keys(TRAITS) as TraitId[];
 export interface Captain {
@@ -74,7 +74,9 @@ export function checkCaptain(s: FSave, id: string | undefined, now: number) {
 
 const has = (c: Captain | undefined, t: TraitId) => !!c?.traits.includes(t);
 export const captainMods = (m: Mods, c: Captain | undefined, ambush = false): Mods => ({ ...m, attack: m.attack * (has(c, "brawler") ? 1.1 : 1) * (ambush && has(c, "hunter") ? 1.2 : 1), hull: m.hull * (has(c, "shepherd") ? 1.12 : 1) });
-export const planEdge = (c: Captain | undefined) => (has(c, "tactician") ? 1.5 : 1);
+export const softens = (c: Captain | undefined) => has(c, "tactician");
+/** A win that cost no more than this is worth learning from. */
+export const CLEAN_WIN = 0.25;
 export const captainSpeed = (c: Captain | undefined) => (has(c, "navigator") ? 0.85 : 1);
 export const captainHold = (c: Captain | undefined) => (has(c, "hauler") ? 1.25 : 1);
 
@@ -90,10 +92,10 @@ export function didDeed(s: FSave, id: string | undefined, deed: Deed, at: number
 }
 
 /** What a fight does to whoever led it. `where` is the world that takes prisoners. */
-export function afterFight(s: FSave, id: string | undefined, o: { won: boolean; share: number; wiped: boolean; right: boolean; where?: string; seed: number }, at: number) {
+export function afterFight(s: FSave, id: string | undefined, o: { won: boolean; share: number; wiped: boolean; where?: string; seed: number }, at: number) {
   const c = captainOf(s, id);
   if (!c) return;
-  if (o.right) didDeed(s, id, "plan", at);
+  if (o.won && o.share <= CLEAN_WIN) didDeed(s, id, "plan", at);
   if (o.wiped && o.where) {
     c.held = { coord: o.where, until: at + HELD_H * H };
     addLog(s, "event", `${c.name} was captured and is held on ${planetAt(s.seed, o.where)!.name} (${o.where}). Win there to bring them home. After ${HELD_H / 24} days the Remnant lets its prisoners go.`, at);

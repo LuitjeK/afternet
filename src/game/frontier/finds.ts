@@ -80,7 +80,7 @@ export function findOptions(s: FSave, f: Fleet, at: number): FindOption[] {
       { label: "Turn and fight", text: `${bait.drone} drones. Beat them and the transmitter is yours: +${d} Data, and the exact defences of every world here.`, run: (x, g, t) => {
         const res = battle({ ...g.ships }, bait, g.seed + 5, captainMods(landingMods(x), captainOf(x, g.captain)), raidMods(x)), before = shipCount(g.ships), gone = surviveBattle(x, g, res), lost = shipCount(gone), won = res.won && shipCount(g.ships) > 0;
         x.stats.shipsLost += lost;
-        afterFight(x, g.captain, { won, share: lost / before, wiped: shipCount(g.ships) === 0, right: false, where: worlds(x).find((p) => p.system === n && p.owner === "remnant" && !x.colonies[p.coord])?.coord, seed: g.seed }, t);
+        afterFight(x, g.captain, { won, share: lost / before, wiped: shipCount(g.ships) === 0, where: worlds(x).find((p) => p.system === n && p.owner === "remnant" && !x.colonies[p.coord])?.coord, seed: g.seed }, t);
         if (won) { load(g, { data: d }); lookAround(x, n, t, "the transmitter in the trap"); }
         const body = won ? `You broke the trap and lost ${lost} ship${lost === 1 ? "" : "s"}. The transmitter held ${d} Data, and the exact defences of every world in this system.` : `The trap held. You lost ${lost} ship${lost === 1 ? "" : "s"}${shipCount(g.ships) ? ", the rest got away" : ", and nobody came home"}.`;
         addReport(x, { at: t, kind: "battle", title: won ? "The trap broke" : "Lost in a trap", body, won, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: battleSides(res, "attacker") });
