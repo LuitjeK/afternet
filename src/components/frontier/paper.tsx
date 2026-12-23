@@ -4,12 +4,13 @@
 // What it says comes from game/frontier/news.ts, the picture from pixels.ts.
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { newsToday, readNews, type StoryKind } from "@/game/frontier/news";
-import { PIX_H, PIX_W, drawStory } from "./pixels";
+import { newsToday, readNews } from "@/game/frontier/news";
+import { PIX_H, PIX_W, drawStory, type Scene } from "./pixels";
 import { Emblem, PEOPLE_COLOR } from "./ships";
 import { useFrontier } from "./state";
 
-function StoryPicture({ kind, seed, style }: { kind: StoryKind; seed: number; style: CSSProperties }) {
+/** A drawing in dots, in the colour of the text around it. */
+export function DotPicture({ kind, seed, style }: { kind: Scene; seed: number; style: CSSProperties }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current, ctx = canvas?.getContext("2d");
@@ -29,18 +30,18 @@ export function Newspaper({ fold }: { fold?: boolean }) {
   if (!issue) return null;
   const { reporter: r, lead, short } = issue, line = (i: number) => ({ ["--i"]: i }) as CSSProperties, after = 7 + short.length * 2;
   return (
-    <article className={`paper ${fresh ? "fresh" : ""}`} style={{ ["--from" as string]: PEOPLE_COLOR[r.id] }} onClick={() => setFresh(false)}>
-      <p className="paper-dim" style={line(0)}>AFTERNET WIRE {"//"} day {day}</p>
-      <p className="paper-dim" style={line(1)}>receiving issue {day} ........ ok</p>
-      <header style={line(2)}><Emblem people={r.id} size={46} /><div><h2>{r.paper}</h2><p className="paper-dim">{r.motto}</p></div></header>
+    <article className={`crt paper ${fresh ? "fresh" : ""}`} style={{ ["--from" as string]: PEOPLE_COLOR[r.id] }} onClick={() => setFresh(false)}>
+      <p className="crt-dim" style={line(0)}>AFTERNET WIRE {"//"} day {day}</p>
+      <p className="crt-dim" style={line(1)}>receiving issue {day} ........ ok</p>
+      <header style={line(2)}><Emblem people={r.id} size={46} /><div><h2>{r.paper}</h2><p className="crt-dim">{r.motto}</p></div></header>
       <section className="paper-lead">
         <h3 style={line(4)}><span>{lead.head}</span></h3>
-        <StoryPicture kind={lead.kind} seed={g.save.seed + day} style={line(5)} />
-        <div style={line(6)}><p>{lead.body}</p><p className="paper-dim paper-by">-- {r.name}</p></div>
+        <DotPicture kind={lead.kind} seed={g.save.seed + day} style={line(5)} />
+        <div style={line(6)}><p>{lead.body}</p><p className="crt-dim paper-by">-- {r.name}</p></div>
       </section>
       {short.length > 0 && <div className="paper-cols">{short.map((x, i) => <section key={x.head} style={line(8 + i * 2)}><h4>{x.head}</h4><p>{x.body}</p></section>)}</div>}
       <footer style={line(after + 1)}><span><b>Weather:</b> {issue.weather}</span><span><b>Small ads:</b> {issue.ad}</span></footer>
-      <p className="paper-dim paper-end" style={line(after + 2)}>end of issue <i /></p>
+      <p className="crt-dim paper-end" style={line(after + 2)}>end of issue <i /></p>
       {fold && <button className="btn sm" onClick={() => g.run((s) => readNews(s, day))}>Switch it off</button>}
     </article>
   );

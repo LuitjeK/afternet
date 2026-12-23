@@ -2,7 +2,7 @@
 
 // The screens: Command (what needs you now), Base, Sector, Fleet, Reports, Profile. They read the save directly and act through the pure engine.
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type CSSProperties } from "react";
 import { maxLevel, productionAt } from "@/game/config";
 import * as F from "@/game/frontier/engine";
 import { ECON_BUILDINGS, FRONTIER_BUILDINGS, MAX_HEAT, MAX_SHIP_BATCH, SCANS, COMMON_SHIPS, SHIP_IDS, UNITS, baseSeconds, roleDef, shipDef, type RoleId, type ShipId, type UnitId } from "@/game/frontier/config";
@@ -32,6 +32,7 @@ import { APPROACHES, FORMATIONS, RAID_SALVAGE } from "@/game/frontier/tactics";
 import { CaptainsPanel, FindCard, GeneralLine, LeadLine, LeadPicker, lossCell, oddsCell } from "./command";
 import { readRaid } from "@/game/frontier/generals";
 import { ForceLine, ForecastLine, ShipPicker, orderText, Price } from "./parts";
+import { DotPicture } from "./paper";
 import { RolePicker } from "./realm";
 import { BaseScene } from "./base";
 import { BuildingArt } from "./buildings";
@@ -526,6 +527,29 @@ export function FleetScreen() {
 
 // ---------- Reports ----------
 
+/** Scans on an old screen: tap a line and it prints what the scan found, a sentence at a time. */
+function ScanLog({ list, unread, open, setOpen }: { list: F.Report[]; unread: Set<string>; open: string | null; setOpen: (id: string | null) => void }) {
+  const g = useFrontier(), line = (i: number) => ({ ["--i"]: i }) as CSSProperties;
+  return (
+    <div className="crt scan-log">
+      {list.map((r) => (
+        <div key={r.id}>
+          <button className="report-h" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
+            <span className="grow">{open === r.id ? "v" : ">"} {r.title}{unread.has(r.id) && <> <span className="new">new</span></>}</span>
+            <span className="crt-dim">{when(r.at, g.now)}</span>
+          </button>
+          {open === r.id && (
+            <div className="crt scan-out fresh">
+              <DotPicture kind="scan" seed={Number((r.coord ?? "").replace(/\D/g, ""))} style={line(0)} />
+              <div>{(r.body.match(/[^.]+\.+/g) ?? [r.body]).map((x, i, all) => <p key={i} className={r.won === false && i === all.length - 1 ? "warn" : ""} style={line(i * 2 + 2)}>{x.trim()}</p>)}</div>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ReportsScreen() {
   const g = useFrontier();
   const [open, setOpen] = useState<string | null>(null);
@@ -537,11 +561,11 @@ export function ReportsScreen() {
   useEffect(() => { if (hasUnread) g.run((s) => F.markRead(s)); }, [hasUnread]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <PageHead path="reports" title="Reports" sub="Battles, raids, landings and scans. New ones are in bold." />
+      <PageHead path="reports" title="Reports" sub="Battles, raids, landings and scans. New ones stand out." />
       <div className="seg report-tabs" role="group" aria-label="Which reports">
         {(["fights", "scans"] as const).map((k) => { const n = lists[k].filter((r) => unread.has(r.id)).length; return <button key={k} aria-pressed={tab === k} onClick={() => { setTab(k); setOpen(null); }}>{k === "fights" ? "Fights and landings" : "Scans"}{n > 0 ? ` (${n} new)` : ""}</button>; })}
       </div>
-      <Panel>
+      {tab === "scans" && lists.scans.length > 0 ? <ScanLog list={lists.scans} unread={unread} open={open} setOpen={setOpen} /> : <Panel>
         {lists[tab].length === 0 && <div className="empty">{tab === "scans" ? "No scans yet. Pick a planet on the Map screen." : "No fights yet."}</div>}
         <div className="rows">
           {lists[tab].map((r) => (
@@ -572,7 +596,7 @@ export function ReportsScreen() {
             </div>
           ))}
         </div>
-      </Panel>
+      </Panel>}
     </>
   );
 }

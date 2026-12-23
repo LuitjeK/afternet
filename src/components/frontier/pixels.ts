@@ -1,9 +1,10 @@
-// The pictures in the morning paper: small drawings in dots, one per kind of news. Pure: the same story always gives
+// The pictures on the old screens: small drawings in dots, one per kind of news and one for a scan. Pure: the same story always gives
 // the same picture. A dot is 0 (off) to 3 (bright); the terminal decides which colour that is.
 
 import type { StoryKind } from "@/game/frontier/news";
 import { rand } from "@/game/rand";
 
+export type Scene = StoryKind | "scan";
 export const PIX_W = 150, PIX_H = 58;
 /** Ordered dither: turns a shade of 0 to 1 into dots that are on or off. */
 const DITHER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -11,7 +12,7 @@ const SHIP = ["0001000", "0011110", "1111111", "0011110", "0001000"];
 /** The Remnant flies something with teeth, so the two sides differ without colour. */
 const FOE = ["1100011", "0111110", "0011100", "0111110", "1100011"];
 
-export function drawStory(kind: StoryKind, seed: number): Uint8Array {
+export function drawStory(kind: Scene, seed: number): Uint8Array {
   const dots = new Uint8Array(PIX_W * PIX_H), r = (n: number) => rand(seed * 31 + n);
   const dot = (x: number, y: number, v: number) => { x = Math.floor(x); y = Math.floor(y); if (x >= 0 && y >= 0 && x < PIX_W && y < PIX_H) dots[y * PIX_W + x] = v; };
   const box = (x: number, y: number, w: number, h: number, v: number) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) dot(x + i, y + j, v); };
@@ -84,6 +85,13 @@ export function drawStory(kind: StoryKind, seed: number): Uint8Array {
       [[102, 18], [112, 24]].forEach(([x, top], n) => { box(x, top, 6, 54 - top, 3); smoke(x + 2, top, n); });
       for (let i = 0; i < 5; i++) box(51 + i * 9, 40, 5, 5, 0);
       foe(20, 14); foe(32, 24);
+      break;
+    }
+    case "scan": {
+      planet(75, 29, 19, ringed);
+      for (const [x, y, a, b] of [[44, 3, 1, 1], [106, 3, -1, 1], [44, 54, 1, -1], [106, 54, -1, -1]]) { line(x, y, x + a * 9, y, 3); line(x, y, x, y + b * 9, 3); }
+      line(0, 29, 40, 29, 2, 2); line(110, 29, 149, 29, 2, 2);
+      for (let x = 4; x < 146; x += 6) if (x < 38 || x > 110) line(x, 27, x, 31, 1);
       break;
     }
     case "quiet": planet(108, 27, 19, true); ground(); ship(34, 22); break;

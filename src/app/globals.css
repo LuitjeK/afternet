@@ -538,12 +538,14 @@ details.fold[open] > summary::after { content: "▴"; }
 .scan-mark .fill { fill: #9cc0ff; transition: width 1s linear; }
 .threat { fill: none; stroke: #ff7a5c; stroke-width: 2; stroke-dasharray: 3 7; animation: dash 1.6s linear infinite; }
 .spark { transform-box: fill-box; transform-origin: center; animation: blast 1.5s ease-out infinite; }
-.letter { display: flex; gap: 12px; padding: 12px; border-left: 3px solid var(--from); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--from) 7%, transparent); }
+/* The screen itself is .crt, further down; the face stays painted. */
+.letter { display: flex; gap: 12px; }
 .letter + .letter { margin-top: 10px; }
-.letter p { margin: 4px 0 0; font-size: 14px; }
+.letter .face { box-shadow: 0 0 0 1px var(--from), 0 0 12px color-mix(in srgb, var(--from) 35%, transparent); }
 .letter .grow { flex: 1; }
-.letter-h { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; font-size: 13px; }
-.letter-h .mono { margin-left: auto; font-size: 11px; }
+.letter .letter-h { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; margin-bottom: 6px; }
+.letter-h b { font-size: 24px; font-weight: 400; line-height: 1; text-transform: uppercase; }
+.letter-h .when { margin-left: auto; }
 .letters { margin-bottom: 16px; }
 @media (prefers-reduced-motion: reduce) { .threat { animation: none; } .spark { display: none; } }
 
@@ -569,7 +571,6 @@ details.fold[open] > summary::after { content: "▴"; }
 .over > .wide-panel { max-width: 860px; padding: 18px; }
 .ending-cols { display: grid; gap: 18px; }
 @media (min-width: 800px) { .ending-cols { grid-template-columns: 1fr 1.2fr; } }
-.ending-cols .letter p { font-size: 13px; }
 
 /* Prices, forecasts and report tabs (Plan 6) */
 .price { display: inline-flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; }
@@ -809,39 +810,58 @@ details.fold[open] > summary::after { content: "▴"; }
 @keyframes mo-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .moment-full, .moment-full *, .film-turn, .film-end { animation: none !important; } }
 .calm .moment-full, .calm .moment-full * { animation: none !important; }
-.paper { --glow: color-mix(in srgb, var(--from) 82%, white); position: relative; overflow: hidden; margin: 0 0 16px; padding: 18px 17px; border: 8px solid #1b2129; border-radius: 22px / 18px; box-shadow: 0 0 0 1px #3a4552; background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--from) 16%, #05090a), #030506 95%); color: var(--glow); font: 21px/1.14 var(--font-crt), var(--font-jet), monospace; text-shadow: 0 0 7px color-mix(in srgb, var(--from) 50%, transparent); overflow-wrap: anywhere; container-type: inline-size; }
-/* The lines of the tube, and a band of light that rolls over it. */
-.paper::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(#0000 0 2px, #0004 2px 4px); box-shadow: inset 0 0 50px #000b; }
+/* An old screen that glows in the colour of --from: the morning paper, messages and scan reports. */
+.crt { --glow: color-mix(in srgb, var(--from) 82%, white); position: relative; overflow: hidden; padding: 12px; border: 5px solid #1b2129; border-radius: 14px / 12px; box-shadow: 0 0 0 1px #3a4552; background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--from) 16%, #05090a), #030506 95%); color: var(--glow); font: 20px/1.14 var(--font-crt), var(--font-jet), monospace; text-shadow: 0 0 7px color-mix(in srgb, var(--from) 50%, transparent); overflow-wrap: anywhere; }
+/* The lines of the tube. */
+.crt::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(#0000 0 2px, #0004 2px 4px); box-shadow: inset 0 0 40px #000b; }
+.crt p { margin: 0; font: inherit; color: inherit; }
+.crt .crt-dim { opacity: 0.78; font-size: 19px; }
+.crt canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--from) 45%, transparent)); }
+.crt .btn { position: relative; margin-top: 12px; border-color: currentColor; border-radius: 4px; background: none; color: inherit; font: inherit; }
+/* New text comes in line by line. */
+.crt.fresh [style*="--i"] { animation: crt-line 0.09s linear both; animation-delay: calc(var(--i) * 95ms); }
+@keyframes crt-line { from { opacity: 0; } }
+
+/* Scan reports: a list on one screen, and what the scan found printed under the line you tap. */
+.scan-log { --from: #9cc0ff; padding: 6px 14px; }
+.scan-log > div + div { border-top: 2px dashed color-mix(in srgb, var(--from) 35%, transparent); }
+.scan-log .report-h { min-height: 46px; font: inherit; text-align: left; text-shadow: inherit; }
+.scan-log .report-h:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.scan-log .crt-dim { white-space: nowrap; }
+.scan-log .new { padding: 0 5px; background: var(--glow); color: #04080a; text-shadow: none; }
+.crt.scan-out { display: grid; gap: 6px 22px; padding: 2px 0 14px; border: 0; border-radius: 0; box-shadow: none; background: none; }
+.crt.scan-out::after { display: none; }
+.scan-out canvas { max-width: 380px; margin-bottom: 4px; }
+.scan-out .warn { color: #ff9c8a; text-shadow: 0 0 7px #e2503f90; }
+@media (min-width: 900px) { .crt.scan-out { grid-template-columns: 320px minmax(0, 1fr); align-items: center; } }
+
+/* The morning paper. */
+.paper { margin: 0 0 16px; padding: 18px 17px; border-width: 8px; border-radius: 22px / 18px; font-size: 21px; container-type: inline-size; }
+/* A band of light rolls over it. */
 .paper::before { content: ""; position: absolute; inset: 0 0 auto; height: 110px; pointer-events: none; background: linear-gradient(#0000, color-mix(in srgb, var(--from) 9%, transparent), #0000); transform: translateY(-120px); animation: paper-roll 8s linear infinite; }
 @keyframes paper-roll { to { transform: translateY(1400px); } }
-.paper h2, .paper h3, .paper h4, .paper p { margin: 0; font: inherit; color: inherit; letter-spacing: normal; }
-.paper .paper-dim { opacity: 0.78; font-size: 19px; }
+.paper h2, .paper h3, .paper h4 { margin: 0; font: inherit; color: inherit; letter-spacing: normal; }
 .paper header { display: flex; align-items: center; gap: 12px; margin: 8px 0 12px; }
 .paper header svg path { stroke: var(--glow); }
 .paper header h2 { font-size: 36px; line-height: 0.95; text-transform: uppercase; }
 .paper-lead { display: grid; gap: 12px; padding-top: 14px; border-top: 2px dashed color-mix(in srgb, var(--from) 50%, transparent); }
-.paper-lead canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--from) 45%, transparent)); }
 .paper h3 span { padding: 0 6px; background: var(--glow); color: #04080a; font-size: 31px; line-height: 1.08; text-transform: uppercase; text-shadow: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .paper h4 { font-size: 24px; line-height: 1.05; text-transform: uppercase; }
 .paper h4::before { content: "> "; }
-.paper .paper-dim.paper-by { margin-top: 2px; }
+.paper .paper-by { margin-top: 2px; }
 .paper-cols { display: grid; gap: 14px 26px; }
 .paper-cols, .paper footer { margin-top: 14px; padding-top: 14px; border-top: 2px dashed color-mix(in srgb, var(--from) 50%, transparent); }
 .paper footer { display: grid; gap: 4px; }
 .paper footer b { font-weight: 400; text-transform: uppercase; }
-.paper-end { margin-top: 12px !important; }
+.paper .paper-end { margin-top: 12px; }
 .paper-end i { display: inline-block; width: 0.5em; height: 0.8em; background: currentColor; vertical-align: -0.05em; animation: paper-blink 1s steps(1) infinite; }
 @keyframes paper-blink { 50% { opacity: 0; } }
-.paper .btn { position: relative; margin-top: 12px; border-color: currentColor; border-radius: 4px; background: none; color: inherit; font: inherit; }
-/* An issue you haven't read comes in line by line; a tap shows it all. */
-.paper.fresh [style*="--i"] { animation: paper-line 0.09s linear both; animation-delay: calc(var(--i) * 95ms); }
-@keyframes paper-line { from { opacity: 0; } }
 @container (min-width: 620px) {
   .paper-lead { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 14px 26px; align-items: start; }
   .paper-lead h3 { grid-column: 1 / -1; }
   .paper-cols { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
 }
-@media (prefers-reduced-motion: reduce) { .paper::before, .paper *, .paper.fresh [style*="--i"] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .paper::before, .paper *, .crt.fresh [style*="--i"] { animation: none; } }
 
 /* ---------- a desktop of its own: menu with status on the left, a fixed column on the right ---------- */
 @media (min-width: 900px) { .shell.frontier { --rail: 216px; } }

@@ -70,7 +70,7 @@ export function SeasonReport({ onClose }: { onClose: () => void }) {
           </div>
           <div>
             <h3 className="sub-h" style={{ marginTop: 0 }}>What they said</h3>
-            {lastWords(s).map((w) => <div key={w.from} className="letter" style={{ ["--from" as string]: PEOPLE_COLOR[w.from] }}><Face name={LEADERS[w.from].name} size={44} /><div className="grow"><div className="letter-h"><b>{LEADERS[w.from].name}</b></div><p>{w.text}</p></div></div>)}
+            {lastWords(s).map((w) => <div key={w.from} className="crt letter" style={{ ["--from" as string]: PEOPLE_COLOR[w.from] }}><Face name={LEADERS[w.from].name} size={44} /><div className="grow"><div className="letter-h"><b>{LEADERS[w.from].name}</b></div><p>{w.text}</p></div></div>)}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>

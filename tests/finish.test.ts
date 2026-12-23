@@ -3,8 +3,8 @@ import * as F from "@/game/frontier/engine";
 import { battle } from "@/game/frontier/combat";
 import { FILM_S, beats, gunFor, lastWord, scenes, type Doomed, turnText, turningPoint } from "@/game/frontier/film";
 import { chapterMoment, momentsSince } from "@/game/frontier/moments";
-import { PIX_H, PIX_W, drawStory } from "@/components/frontier/pixels";
-import { REPORTERS, countLines, newsToday, newsUnread, readNews, storiesOf, type StoryKind } from "@/game/frontier/news";
+import { PIX_H, PIX_W, drawStory, type Scene } from "@/components/frontier/pixels";
+import { REPORTERS, countLines, newsToday, newsUnread, readNews, storiesOf } from "@/game/frontier/news";
 import { worlds } from "@/game/frontier/front";
 import { lifted, start } from "./help";
 
@@ -145,7 +145,7 @@ it("the paper knows about neighbours and plans, not only about you", () => {
 });
 
 it("the paper has its own picture for every kind of news, the same each time you look", () => {
-  const kinds: StoryKind[] = ["won", "lost", "claimed", "fell", "raidHeld", "raidHit", "caught", "find", "settled", "neighbour", "blockade", "forge", "foiled", "quarrel", "quiet"];
+  const kinds: Scene[] = ["scan", "won", "lost", "claimed", "fell", "raidHeld", "raidHit", "caught", "find", "settled", "neighbour", "blockade", "forge", "foiled", "quarrel", "quiet"];
   const seen = kinds.map((k) => {
     const dots = drawStory(k, 7), on = dots.filter(Boolean).length / dots.length;
     expect(dots.length).toBe(PIX_W * PIX_H);

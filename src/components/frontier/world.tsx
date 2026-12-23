@@ -86,10 +86,10 @@ export function PlanCard() {
 function Letter({ m }: { m: Message }) {
   const g = useFrontier(), who = m.who ?? LEADERS[m.from];
   return (
-    <div className="letter" style={{ ["--from" as string]: PEOPLE_COLOR[m.from] }}>
+    <div className="crt letter" style={{ ["--from" as string]: PEOPLE_COLOR[m.from] }}>
       <Face name={who.name} size={56} />
       <div className="grow">
-        <div className="letter-h"><b>{who.name}</b><span className="muted">{who.title}</span><span className="muted mono">{when(m.at, g.now)}</span></div>
+        <div className="letter-h"><b>{who.name}</b><span className="crt-dim">{who.title}</span><span className="crt-dim when">{when(m.at, g.now)}</span></div>
         <p>{m.text}</p>
       </div>
     </div>
