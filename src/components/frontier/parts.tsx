@@ -64,12 +64,12 @@ export function Price({ cost }: { cost: Cost }) {
 
 const pct = (x: number) => (x >= 0.98 ? "over 95%" : x <= 0.02 ? "under 5%" : `about ${Math.round(x * 20) * 5}%`);
 /** What will probably happen, in words you can act on. `goal` says what winning means here. */
-export function ForecastLine({ f, goal = "to win" }: { f: Forecast; goal?: string }) {
+export function ForecastLine({ f, goal = "to win", bare }: { f: Forecast; goal?: string; /** only the chance */ bare?: boolean }) {
   const tone = f.win >= 0.8 ? "teal" : f.win >= 0.4 ? "gold" : "danger-text";
   return (
     <div className="forecast">
       <div className="forecast-bar" aria-hidden><i className={tone} style={{ width: `${Math.max(3, f.win * 100)}%` }} /></div>
-      <div><b className={tone}>{pct(f.win)}</b> {goal}{f.loss[1] > 0 ? <>, losing {f.loss[0] === f.loss[1] ? f.loss[0] : `${f.loss[0]} to ${f.loss[1]}`} ship{f.loss[1] === 1 ? "" : "s"}</> : ", without losses"}</div>
+      <div><b className={tone}>{pct(f.win)}</b> {goal}{bare ? "" : f.loss[1] > 0 ? <>, losing {f.loss[0] === f.loss[1] ? f.loss[0] : `${f.loss[0]} to ${f.loss[1]}`} ship{f.loss[1] === 1 ? "" : "s"}</> : ", without losses"}</div>
       {f.rough && <div className="muted">From a rough estimate. A defence scan makes this exact.</div>}
     </div>
   );

@@ -4,10 +4,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as F from "@/game/frontier/engine";
-import { MAX_ALERT, ROLES, SCANS, roleDef, type RoleId, type ShipId } from "@/game/frontier/config";
+import { LANDING_WAIT_H, MAX_ALERT, MAX_COLONIES, ROLES, SCANS, roleDef, type RoleId, type ShipId } from "@/game/frontier/config";
 import { turretsAt } from "@/game/frontier/colonies";
 import { FACTIONS, factionDef, isFriendly, type FactionId } from "@/game/frontier/factions";
-import { forecastLanding } from "@/game/frontier/forecast";
+import { mine } from "@/game/frontier/breakthroughs";
+import { forecastLanding, type Forecast } from "@/game/frontier/forecast";
 import { sightAt } from "@/game/frontier/fog";
 import { JOINT_EVERY_H, JOINT_TRAIT, cutOf, jointBlocked, partnerShips } from "@/game/frontier/joint";
 import { PlanetArt } from "../art";
@@ -18,7 +19,7 @@ import { knownFormation } from "@/game/frontier/tactics";
 import type { Lead } from "@/game/frontier/raids";
 import { LeadPicker } from "./command";
 import { Needs, useLive } from "./needs";
-import { ForceLine, ForecastLine, ORDER_LABEL, ScanBar, ShipPicker } from "./parts";
+import { ForceLine, ForecastLine, ORDER_LABEL, Price, ScanBar, ShipPicker } from "./parts";
 import { TurnWorld } from "./path";
 import { PEOPLE_COLOR } from "./ships";
 import { useFrontier } from "./state";
@@ -57,34 +58,68 @@ export function Sheet({ title, coord, meta, onClose, children }: { title: ReactN
   );
 }
 
-/** The order a fleet takes along at launch (4.3). */
-function OrderPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+/** What a fleet is sent for. It decides which order it takes along (4.3). */
+type Goal = "take" | "raid" | "wait";
+const GOALS: { id: Goal; name: string; text: string }[] = [
+  { id: "take", name: "Take the planet", text: "It joins your realm. Needs a lander." },
+  { id: "raid", name: "Raid it", text: "Grab something and fly home." },
+  { id: "wait", name: "Decide there", text: "The fleet waits for your orders." },
+];
+function GoalPicker({ value, onChange, full }: { value: Goal; onChange: (v: Goal) => void; /** no room for another colony */ full: boolean }) {
+  return (
+    <div className="tactics goals" role="group" aria-label="What is this fleet for?">
+      {GOALS.map((x) => (
+        <button key={x.id} type="button" aria-pressed={value === x.id} disabled={x.id === "take" && full} onClick={() => onChange(x.id)}>
+          <b>{x.name}</b><span className="muted">{x.id === "take" && full ? `You can hold ${MAX_COLONIES} colonies.` : x.text}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+function RaidPicker({ value, onChange }: { value: F.LandingOption; onChange: (v: F.LandingOption) => void }) {
   const g = useFrontier();
-  const live = useLive();
   const plain = (["plunder", "ransack", "salvage", "archives", "sabotage", "leave"] as F.LandingOption[]).filter((c) => c !== "ransack" || g.save.path?.id === "privateer");
   return (
-    <label className="order-pick">On landing
-      <select className="field" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">Wait for my orders</option>
-        {plain.map((c) => <option key={c} value={c}>{ORDER_LABEL[c]}</option>)}
-        {ROLES.map((r) => { const why = missing(live, roleNeeds(r.id)); return <option key={r.id} value={`claim:${r.id}`} disabled={!!why}>Claim as {r.name.toLowerCase()}{why ? ` (${why.replace(/\.$/, "").toLowerCase()})` : ""}</option>; })}
-      </select>
+    <label className="order-pick">After the landing
+      <select className="field" value={value} onChange={(e) => onChange(e.target.value as F.LandingOption)}>{plain.map((c) => <option key={c} value={c}>{ORDER_LABEL[c]}</option>)}</select>
     </label>
   );
 }
-const parseOrder = (v: string): F.LandingOrder | undefined => {
-  if (!v) return undefined;
-  const [choice, role] = v.split(":");
-  return { choice: choice as F.LandingOption, role: role as RoleId | undefined };
-};
+/** Everything about taking this planet in one place: what it becomes, what it costs and whether it will work. */
+function TakePlan({ coord, landers, odds, role, onRole }: { coord: string; landers: number; odds: Forecast | null; role: RoleId; onRole: (r: RoleId) => void }) {
+  const g = useFrontier(), s = g.save, live = useLive();
+  const remnant = F.planets(s).find((p) => p.coord === coord)?.known !== "wild", price = F.nextClaimCost(s);
+  const chance = odds?.claim;
+  return (
+    <div className="take-plan">
+      <label className="order-pick">It becomes a
+        <select className="field" value={role} onChange={(e) => onRole(e.target.value as RoleId)}>
+          {ROLES.map((r) => { const why = missing(live, roleNeeds(r.id)); return <option key={r.id} value={r.id} disabled={!!why}>{r.name}{why ? ` (${why.replace(/\.$/, "").toLowerCase()})` : ""}</option>; })}
+        </select>
+      </label>
+      {landers === 0 ? <p className="gold">{s.ships.lander > 0 ? "Add a lander: without one you can win, but not take the planet." : "You have no landers at home. Build one at the Shipyard first."}</p>
+        : chance !== undefined ? <ForecastLine f={{ win: chance, loss: [0, 0], share: 0, rough: false }} goal="that the planet becomes yours" bare />
+        : <p className="gold">Scan the planet first to see your chance of taking it.</p>}
+      {landers > 0 && chance !== undefined && odds!.win - chance > 0.1 && <p className="gold">They shoot at your landers too, and one has to survive. A quarter more escorts and strikers helps most, a few extra landers too.</p>}
+      <p className="muted">{remnant ? `After the fight your fleet holds the planet for ${F.holdHours(s, coord)} h, and they may strike back.` : `Your fleet stays ${F.holdHours(s, coord)} h while the outpost goes up.`} Then it flies home{mine(s, "prefabs") ? "" : ", and one lander stays behind"}.</p>
+      <div className="take-cost"><span className="muted">Outpost, paid on arrival</span><Price cost={price} /></div>
+      {!g.canAfford(price) && <p className="muted">Can&apos;t pay yet when you land? Then the fleet waits there and takes the planet as soon as you can.</p>}
+    </div>
+  );
+}
 
 function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) {
   const g = useFrontier();
   const s = g.save;
   const p = F.planets(s).find((x) => x.coord === coord)!;
-  const [send, setSend] = useState<Record<ShipId, number>>(F.fleetSet({}));
-  const [order, setOrder] = useState("");
+  const [send, setSend] = useState<Record<ShipId, number>>(() => F.fleetSet({ lander: !p.colony && p.known === "wild" && F.colonySlotsLeft(s) > 0 ? Math.min(1, s.ships.lander) : 0 }));
   const owner = p.known, open = sightAt(s, coord) === "open";
+  const [loot, setLoot] = useState<F.LandingOption>("plunder"), [role, setRole] = useState<RoleId>("mine");
+  const [wanted, setGoal] = useState<Goal>(owner === "wild" ? "take" : "wait"), full = F.colonySlotsLeft(s) <= 0;
+  const goal = full && wanted === "take" ? "wait" : wanted;
+  const order: F.LandingOrder | undefined = goal === "take" ? { choice: "claim", role } : goal === "raid" ? { choice: loot } : undefined;
+  // Taking a planet starts with landers on board: one for a free planet, a few where they shoot back.
+  const pickGoal = (v: Goal) => { setGoal(v); if (v === "take" && send.lander === 0) setSend({ ...send, lander: Math.min(s.ships.lander, owner === "wild" ? 1 : 3) }); };
   const [burn, setBurn] = useState(false);
   const [lead, setLead] = useState<Lead>({});
   const mins = F.flightMinutes(s, coord, send, burn, lead.captain);
@@ -97,7 +132,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
   const [wish, setWish] = useState<FactionId | "">("");
   const partner = wish && !c && !jointBlocked(s, wish, g.now) ? wish : "";
   const along = partner ? partnerShips(s, partner, send) : null;
-  const mine = F.power(send) + (along ? F.power(along) : 0);
+  const power = F.power(send) + (along ? F.power(along) : 0);
   const odds = forecastLanding(s, coord, send, partner || undefined, lead, g.now);
   if (p.faction && open) {
     const f = factionDef(p.faction);
@@ -154,18 +189,19 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
       {!busy && <Needs needs={flight} />}
       {far ? <p className="muted" style={{ fontSize: 13 }}>Your fleets can&apos;t fly this far yet. Scans can.</p> : busy ? <p className="muted" style={{ fontSize: 13 }}>A fleet is already there or on its way.</p> : F.shipCount(s.ships) === 0 ? <p className="muted" style={{ fontSize: 13 }}>No ships at home. Build some at the Shipyard.</p> : (
         <>
+          {!c && <GoalPicker value={goal} onChange={pickGoal} full={full} />}
           <ShipPicker value={send} onChange={setSend} max={s.ships} />
           <dl className="kv" style={{ margin: "10px 0" }}>
             <dt>Travel</dt><dd>{duration(mins * 60_000)}{burn ? " out" : " each way"}</dd>
             <dt>Fuel</dt><dd>{fuel.minerals} Minerals</dd>
-            <dt>{along ? "Power together" : "Your power"}</dt><dd className="teal">{mine}</dd>
+            <dt>{along ? "Power together" : "Your power"}</dt><dd className="teal">{power}</dd>
             {(!c || c.occupier) && <><dt>Their power</dt><dd>{theirLo === null ? (owner === "wild" ? "0" : "unknown") : theirLo === theirHi ? theirLo : `${theirLo}–${theirHi}`}{p.defence && !p.defence.exact ? " (estimate)" : ""}</dd></>}
             {!c && <><dt>Cargo</dt><dd>{F.cargoRoom(s, send)}</dd></>}
           </dl>
           <LeadPicker value={lead} onChange={setLead} formation={knownFormation(s, coord, g.now)} unknown="A defence scan shows it. They change it every two days." fight={c ? !!c.occupier : owner !== "wild"} />
           <label className="check burn"><input type="checkbox" checked={burn} onChange={(e) => setBurn(e.target.checked)} /><span>Full burn<span className="muted"> There 40% sooner, for four times the fuel. Home at normal speed.</span></span></label>
           {odds ? <ForecastLine f={odds} /> : (!c || c.occupier) && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 13, margin: "0 0 10px" }}>No forecast: you don&apos;t know who waits there. A surface scan gives a rough one, a defence scan an exact one.</p>}
-          {!c && send.lander === 0 && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.cargoRoom(s, send) > 0 ? "No landers: you can win and plunder, but not claim the planet." : "No landers: you can win the fight, but not claim or plunder the planet."}</p>}
+          {!c && goal !== "take" && send.lander === 0 && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.cargoRoom(s, send) > 0 ? "No landers: you can win and plunder, but not claim the planet." : "No landers: you can win the fight, but not claim or plunder the planet."}</p>}
           {!c && s.factions && (
             <label className="order-pick">Attack together
               <select className="field" value={partner} onChange={(e) => setWish(e.target.value as FactionId | "")}>
@@ -175,9 +211,10 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
             </label>
           )}
           {partner && along && <p className="muted" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.shipCount(along) ? <>They bring <ForceLine force={along} /> and take {Math.round(cutOf(partner, send, along) * 100)}% of the loot.</> : "Pick your ships: the more you send, the more they bring."} {JOINT_TRAIT[partner]} Once every {JOINT_EVERY_H} h.</p>}
-          {!c && <OrderPicker value={order} onChange={setOrder} />}
-          {!c && order.startsWith("claim") && <p className="muted" style={{ fontSize: 12, margin: "-4px 0 12px" }}>The outpost costs {F.nextClaimCost(s).metals} Metals and {F.nextClaimCost(s).minerals} Minerals on arrival. If you don&apos;t have that yet, the fleet waits there and claims the planet as soon as you do.</p>}
-          <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : parseOrder(order), partner || undefined, burn, lead), `Fleet launched to ${coord}.`)) onDone(); }}>Launch to {coord}</button>
+          {!c && goal === "take" && <TakePlan coord={coord} landers={send.lander} odds={odds} role={role} onRole={setRole} />}
+          {!c && goal === "raid" && <RaidPicker value={loot} onChange={setLoot} />}
+          {!c && goal === "wait" && F.shipCount(send) > 0 && <p className="muted" style={{ fontSize: 12, margin: "0 0 12px" }}>{send.lander > 0 ? "Your landers do nothing until you choose. " : ""}The fleet waits {LANDING_WAIT_H} h for your orders, then takes what it can carry and flies home.</p>}
+          <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || (!c && goal === "take" && send.lander === 0) || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : order, partner || undefined, burn, lead), `Fleet launched to ${coord}.`)) onDone(); }}>{!c && goal === "take" ? `Launch and take ${open ? p.name : coord}` : `Launch to ${coord}`}</button>
         </>
       )}
     </Sheet>

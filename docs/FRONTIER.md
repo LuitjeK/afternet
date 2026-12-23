@@ -63,6 +63,7 @@ Planets regrow loot over 48 h and rebuild losses over 24 h; each win makes that 
 ## Your realm (Plan 4, step 1)
 
 - **Claim** (landing order): needs a lander, a free slot (8 colonies) and 350 Metals / 250 Minerals, ×1.5 per colony. Your fleet holds the planet for 1 h (unclaimed) or 8 h (Remnant). A Remnant planet may strike back at 60% of that time; without a surviving lander the claim is lost. One lander stays behind.
+- **What a fleet is for** is picked first in the planet panel: *Take the planet* (role, outpost price and the chance that it becomes yours), *Raid it* or *Decide there*. That chance (`claim` in `forecast.ts`) counts a lander that survives the landing and a possible counterattack. An army that only just wins keeps a single lander alive about one time in five; a quarter more warships makes it nearly certain.
 - **Role** per planet: mining world, shipyard world, fortress, listening post or archive world, five levels. Changing role resets it to level 1; the Bulwark (+2 turrets per level) stays.
 - **Supply**: a colony only works if a chain of systems with a colony of yours connects it to home. A fortress works without supply.
 - **Whole system**: owning every planet gives a bonus (`SYSTEM_BONUS`) and the right to name it.

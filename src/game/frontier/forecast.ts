@@ -4,10 +4,10 @@
 import { rand } from "../rand";
 import { battle, total, type Force, type Mods } from "./combat";
 import { SHIP_IDS, type ShipId } from "./config";
-import { defenceAgainst, groundMods, guardMods, ledMods, planets, power, raidMods, type FSave, type Raid, type Ships } from "./engine";
+import { defenceAgainst, fleetSet, groundMods, guardMods, ledMods, myMods, planets, power, raidMods, strikeDrones, strikeGuess, type FSave, type Raid, type Ships } from "./engine";
 import type { FactionId } from "./factions";
 import { bonusOf, ringNow } from "./finale";
-import { partnerShips } from "./joint";
+import { partnerShips, splitBattle } from "./joint";
 import { mine } from "./breakthroughs";
 import { meetBattle, type Lead } from "./raids";
 import { RING_FORMATION, knownFormation, type Formation } from "./tactics";
@@ -22,6 +22,8 @@ export interface Forecast {
   share: number;
   /** Based on an estimate, so the truth can lie outside it. */
   rough: boolean;
+  /** With landers: the chance that one of them survives and the planet becomes yours, 0 to 1. */
+  claim?: number;
 }
 
 const RUNS = 48;
@@ -39,21 +41,34 @@ export function forecastLanding(s: FSave, coord: string, send: Partial<Ships>, p
   if (!sent) return null;
   const free = p.colony?.occupier;
   if (p.colony && !free) return null;
-  if (!free && !p.defence) return p.known === "wild" ? { win: 1, loss: [0, 0], share: 0, rough: false } : null;
+  if (!free && !p.defence) return p.known === "wild" ? { win: 1, loss: [0, 0], share: 0, rough: false, ...(send.lander ? { claim: 1 } : {}) } : null;
   const along = partner ? partnerShips(s, partner, send) : {};
   const all: Force = Object.fromEntries(SHIP_IDS.map((k) => [k, (send[k] ?? 0) + ((along as Partial<Ships>)[k] ?? 0)]));
   const range = ([lo, hi]: [number, number], r: number) => Math.round(lo + (hi - lo) * r);
   const mine_ = sent / Math.max(1, lostShips(all));
   // How they stand is only certain from a fresh defence scan.
   const form = now === undefined ? null : knownFormation(s, coord, now), any: Formation[] = ["wall", "swarm", "open"];
+  const landers = !free && (send.lander ?? 0) > 0, strikes = p.known === "remnant" ? strikeGuess(s, coord) : 0;
+  let claimed = 0;
   const results = times((seed, i) => {
     const them: Force = free ?? { drone: range(p.defence!.drones, rand(seed + 1)), turret: range(p.defence!.turrets, rand(seed + 2)) };
-    if (!total(them)) return { won: true, lost: 0 };
+    // Holding on: a lander has to be left after the landing, and after their counterattack if it comes.
+    const holds = (left: Partial<Ships>) => {
+      if (!left.lander) return false;
+      if (rand(seed + 3) >= strikes) return true;
+      return (battle({ drone: strikeDrones(them.drone ?? 0, rand(seed + 4)) }, { ...left }, seed + 13, raidMods(s), myMods(s)).defender.end.lander ?? 0) > 0;
+    };
+    if (!total(them)) { if (landers && holds(send)) claimed++; return { won: true, lost: 0 }; }
     const res = battle(all, them, seed, ledMods(s, lead, form ?? any[i % 3]), groundMods(s, free ? 0 : s.planets[coord]?.adapted ?? 0));
+    if (landers && res.won) {
+      const own = splitBattle({ ships: fleetSet(send), partner: partner && { id: partner, ships: fleetSet(along) } }, res).attacker;
+      const back = (k: ShipId) => (mine(s, "lifeboats") ? Math.round((own.lost[k] ?? 0) / 3) : 0);
+      if (holds(fleetSet(Object.fromEntries(SHIP_IDS.map((k) => [k, (own.end[k] ?? 0) + back(k)]))))) claimed++;
+    }
     const lost = lostShips(res.attacker.lost) * mine_;
     return { won: res.won && lostShips(res.attacker.end) > 0, lost: Math.round(mine(s, "lifeboats") ? (lost * 2) / 3 : lost) };
   });
-  return sum(results, sent, !free && !p.defence!.exact);
+  return { ...sum(results, sent, !free && !p.defence!.exact), ...(landers ? { claim: claimed / RUNS } : {}) };
 }
 
 /** The raid that is coming, against what stands there now. Losing means they get through, not that all is lost. */
