@@ -9,7 +9,7 @@ import { total, type Force } from "@/game/frontier/combat";
 import { UNITS, type UnitId } from "@/game/frontier/config";
 import type { Report } from "@/game/frontier/engine";
 import { factionAt } from "@/game/frontier/factions";
-import { FILM_S, beats, scenes, turnText, turningPoint, without } from "@/game/frontier/film";
+import { FILM_S, beats, gunFor, lastWord, scenes, turnText, turningPoint, without } from "@/game/frontier/film";
 import { planetAt } from "@/game/frontier/sector";
 import { rand } from "@/game/rand";
 import { lookFor } from "../art";
@@ -57,19 +57,20 @@ function direct(r: Report, w: number, h: number, phone: boolean): Film {
     return out;
   };
   const left = line(first.mine, list.map((b) => b.myLoss), false), right = line(first.theirs, list.map((b) => b.theirLoss), true);
+  for (const s of plan) if (s.kind === "round") lastWord(left, right, s.from, s.to, s.round === turn ? turnAt : undefined);
   const shots: Shot[] = [];
   const fire = (from: Ship[], to: Ship[], mine: boolean) => {
     const guns = from.filter((s) => UNITS[s.unit].attack > 0);
     if (!guns.length) return;
     to.forEach((t, i) => {
       if (t.dies === Infinity) return;
-      const up = guns.filter((g) => g.dies > t.dies - FLY_S), g = (up.length ? up : guns)[Math.floor(rand(seed + i * 37 + (mine ? 1 : 2)) * (up.length || guns.length))];
-      shots.push({ from: g, to: t, at: t.dies - FLY_S, mine, kill: true });
+      const g = gunFor(from, t.dies, FLY_S, rand(seed + i * 37 + (mine ? 1 : 2)));
+      if (g) shots.push({ from: g, to: t, at: t.dies - FLY_S, mine, kill: true });
     });
     for (const s of plan) if (s.kind === "round") {
       const n = Math.min(110, Math.max(34, guns.length * 4));
       for (let i = 0; i < n; i++) {
-        const at = s.from + (s.to - s.from) * rand(seed + i * 19 + s.round * 101 + (mine ? 7 : 8)), up = guns.filter((g) => g.dies > at), goal = to.filter((t) => t.dies > at + FLY_S);
+        const at = s.from + (s.to - s.from) * rand(seed + i * 19 + s.round * 101 + (mine ? 7 : 8)), up = guns.filter((g) => g.dies > at + FLY_S), goal = to.filter((t) => t.dies > at + FLY_S);
         if (up.length && goal.length) shots.push({ from: up[Math.floor(rand(seed + i * 23 + s.round) * up.length)], to: goal[Math.floor(rand(seed + i * 31 + s.round) * goal.length)], at, mine, kill: false });
       }
     }
@@ -184,7 +185,9 @@ export function Replay({ report: r, onClose }: { report: Report; onClose: () => 
   const go = (x: number) => { clock.current = x; setT(x); canvas.current?.dispatchEvent(new Event("seek")); };
   const scene = plan.findLast((x) => t >= x.from) ?? plan[0], over = scene.kind === "end", turned = t >= film.turnAt && t < film.turnAt + 3.2;
   const beat = list[Math.max(0, Math.min(list.length - 1, scene.round))], done = over || (scene.kind === "round" && t > scene.from + (scene.to - scene.from) * 0.85);
-  const now = { mine: done ? without(beat.mine, beat.myLoss) : beat.mine, theirs: done ? without(beat.theirs, beat.theirLoss) : beat.theirs };
+  // Ship for ship what you see; when one stands for more, the count goes by round.
+  const flying = (ships: Ship[]): Force => ships.reduce<Force>((f, s) => (s.dies > t ? { ...f, [s.unit]: (f[s.unit] ?? 0) + 1 } : f), {});
+  const now = film.per === 1 ? { mine: flying(film.left), theirs: flying(film.right) } : { mine: done ? without(beat.mine, beat.myLoss) : beat.mine, theirs: done ? without(beat.theirs, beat.theirLoss) : beat.theirs };
   const count = (f: Force) => kinds(f).map((k) => `${f[k]} ${UNITS[k].name.toLowerCase()}${f[k] === 1 ? "" : "s"}`).join(", ") || "none left";
   return (
     <div className="over" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>

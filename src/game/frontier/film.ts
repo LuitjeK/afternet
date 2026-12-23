@@ -47,3 +47,35 @@ export function scenes(r: Report): Scene[] {
   const from = out.at(-1)!.to;
   return [...out, { kind: "end", round: n, from, to: from + END_S }];
 }
+
+/** One ship on screen, and the second it goes down (Infinity if it doesn't). */
+export interface Doomed { unit: UnitId; dies: number }
+/** How long before the last enemy gun falls your own last loss is, at least. */
+const LAST_WORD_S = 0.25;
+const armed = <T extends Doomed>(ships: T[]) => ships.filter((s) => UNITS[s.unit].attack > 0);
+/** Both sides fire at the same time in a round, but on screen one ship falls after the other. So nobody may still fall once
+ *  the last gun on the other side is gone: whoever is wiped out in this round keeps a gun up until the end of it. */
+export function lastWord(left: Doomed[], right: Doomed[], from: number, to: number, earliest = from + (to - from) * 0.55) {
+  const here = (s: Doomed) => s.dies >= from && s.dies < to;
+  const last = (ships: Doomed[]) => {
+    const guns = armed(ships);
+    if (guns.some((s) => s.dies >= to) || !guns.some(here)) return null;
+    return guns.reduce((a, b) => (b.dies > a.dies ? b : a));
+  };
+  const a = last(left), b = last(right);
+  if (!a && !b) return;
+  const end = Math.max(earliest, a?.dies ?? 0, b?.dies ?? 0);
+  if (a) a.dies = end;
+  if (b) b.dies = end;
+  const hurry = (ships: Doomed[], keep: Doomed | null) => {
+    const falling = ships.filter((s) => s !== keep && here(s)), latest = Math.max(...falling.map((s) => s.dies)), limit = end - LAST_WORD_S;
+    if (latest > limit) for (const s of falling) s.dies = from + ((s.dies - from) * (limit - from)) / (latest - from);
+  };
+  if (b) hurry(left, a);
+  if (a) hurry(right, b);
+}
+/** Who fired the shot that lands at `lands`: a gun that is still there then, or at least was when it fired. */
+export function gunFor<T extends Doomed>(from: T[], lands: number, flight: number, pick: number): T | null {
+  const guns = armed(from), up = guns.filter((g) => g.dies > lands), then = up.length ? up : guns.filter((g) => g.dies > lands - flight);
+  return then[Math.floor(pick * then.length)] ?? null;
+}

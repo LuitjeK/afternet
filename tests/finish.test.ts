@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
 import { battle } from "@/game/frontier/combat";
-import { FILM_S, beats, scenes, turnText, turningPoint } from "@/game/frontier/film";
+import { FILM_S, beats, gunFor, lastWord, scenes, type Doomed, turnText, turningPoint } from "@/game/frontier/film";
 import { chapterMoment, momentsSince } from "@/game/frontier/moments";
 import { REPORTERS, countLines, newsToday, newsUnread, readNews, storiesOf } from "@/game/frontier/news";
 import { worlds } from "@/game/frontier/front";
@@ -29,6 +29,43 @@ describe("The battle film", () => {
       expect(turn).toBeLessThan(list.length);
       if (r.won) expect(F.power(list[turn].theirLoss)).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("Nobody falls to a shot out of nowhere", () => {
+  const ship = (unit: Doomed["unit"], dies = Infinity): Doomed => ({ unit, dies });
+  it("the winner's last loss comes before the last enemy gun is gone", () => {
+    const left = [ship("escort"), ship("striker", 9.4), ship("lander")], right = [ship("drone", 6), ship("drone", 7)];
+    lastWord(left, right, 5, 10);
+    expect(Math.max(...right.map((x) => x.dies))).toBeGreaterThan(left[1].dies);
+    expect(left[1].dies).toBeGreaterThan(5);
+    expect(gunFor(right, left[1].dies, 0.42, 0.5)).toBeTruthy();
+  });
+  it("works for any fight, also when both sides go down together", () => {
+    for (let k = 1; k < 300; k++) {
+      const r = (n: number) => { const x = Math.sin(k * 97 + n * 31) * 9999; return x - Math.floor(x); };
+      const wiped = k % 3, line = (n: number, all: boolean, o: number) => Array.from({ length: n }, (_, i) => ship(i % 3 ? "escort" : "striker", all || (i && r(o + i) < 0.5) ? 5 + 4.8 * r(o + 50 + i) : Infinity));
+      const left = line(1 + (k % 6), wiped !== 0, 1), right = line(1 + (k % 5), wiped !== 1, 200);
+      lastWord(left, right, 5, 10);
+      for (const [a, b] of [[left, right], [right, left]]) for (const x of a) if (x.dies < Infinity) { expect(x.dies).toBeGreaterThanOrEqual(5); expect(x.dies).toBeLessThan(10); expect(gunFor(b, x.dies, 0.42, r(400))).toBeTruthy(); }
+    }
+  });
+});
+
+describe("Where you know it from", () => {
+  it("a surface scan only estimates; exact numbers name their source", () => {
+    let s = lifted(start(T0, 9));
+    const c = worlds(s).find((p) => p.owner === "remnant" && p.system === 2)!.coord, see = () => F.planets(s).find((p) => p.coord === c)!.defence!;
+    s.stock.data = 9000;
+    s = F.advance(F.scan(s, "surface", c, T0, 1), T0 + 3 * H);
+    expect(see()).toMatchObject({ exact: false, from: "surface scan" });
+    expect(see().drones[1]).toBeGreaterThan(see().drones[0]);
+    s.intel[c] = F.fullIntel(s, c, T0 + 4 * H, "the Drift");
+    expect(see()).toMatchObject({ exact: true, from: "the Drift" });
+    delete s.intel[c].defence!.from;
+    expect(see().from).toBe("a full report");
+    s = F.advance(F.scan(s, "defence", c, T0 + 5 * H, 1), T0 + 9 * H);
+    expect(see()).toMatchObject({ exact: true, from: "defence scan" });
   });
 });
 

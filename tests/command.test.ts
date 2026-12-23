@@ -34,7 +34,7 @@ describe("Battle plans", () => {
   it("you only know how they stand from a defence scan, until they change it", () => {
     const s = rich(), c = remnant(s);
     expect(knownFormation(s, c, T0)).toBeNull();
-    s.intel[c] = F.fullIntel(s, c, T0);
+    s.intel[c] = F.fullIntel(s, c, T0, "the Drift");
     expect(knownFormation(s, c, T0 + H)).toBe(formationAt(s, c, T0));
     expect(knownFormation(s, c, T0 + FORMATION_H * H)).toBeNull();
   });

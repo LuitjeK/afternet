@@ -124,8 +124,8 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
           <dt>Kind</dt><dd>{open ? p.kind : "?"}</dd>
           <dt>Distance</dt><dd>{p.system - 1}</dd>
           <dt>Owner</dt><dd>{owner === "remnant" ? <span className="gold">Remnant</span> : owner === "wild" ? "unclaimed" : "? (surface scan)"}</dd>
-          <dt>Defences</dt><dd>{p.defence ? <>{range(p.defence.drones)} drones · {range(p.defence.turrets)} turrets{!p.defence.exact && <span className="muted"> (estimate)</span>}</> : owner === "wild" ? "none" : "?"}</dd>
-          {p.defence && <><dt>Seen</dt><dd className="muted">{ago(g.now - p.defence.at)}</dd></>}
+          <dt>Defences</dt><dd>{p.defence ? <>{range(p.defence.drones)} drone{p.defence.drones[1] === 1 ? "" : "s"} · {range(p.defence.turrets)} turret{p.defence.turrets[1] === 1 ? "" : "s"}{!p.defence.exact && <span className="muted"> (estimate)</span>}</> : owner === "wild" ? "none" : "?"}</dd>
+          {p.defence && <><dt>Source</dt><dd className="muted">{p.defence.from}, {ago(g.now - p.defence.at)}</dd></>}
           <dt>Loot</dt><dd>{p.intel.surface ? <RewardLine reward={p.intel.surface.loot} /> : "?"}</dd>
           <dt>Alert</dt><dd>{p.intel.activity ? <>{p.intel.activity.alert}/{MAX_ALERT} · {Math.round(p.intel.activity.reinforce * 100)}% calls for help <span className="muted">({ago(g.now - p.intel.activity.at)})</span></> : "?"}</dd>
         </dl>}
