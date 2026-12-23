@@ -1,9 +1,9 @@
 "use client";
 
-// Who leads and how (Plan 6, 1.2, 3.4, 4.1 and 4.2): the battle plan and the captain you send along, your captains,
+// Who leads and how (Plan 6, 1.2, 3.4, 4.1 and 4.2): how you attack and the captain you send along, your captains,
 // the generals on the other side, and what a fleet finds at a strange signal.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { MAX_CAPTAINS, TRAITS, TRAIT_IDS, captainBlocked, captainOf, leads } from "@/game/frontier/captains";
 import { nameOfSystem } from "@/game/frontier/colonies";
 import { SHIP_IDS, type ShipId } from "@/game/frontier/config";
@@ -13,7 +13,8 @@ import { FIND_TEXT, FIND_TITLE, HINT, answerFind, explore, exploreBlocked, findI
 import { GENERALS, GRUDGE, KNOWN_AT, MAX_GRUDGE, generalDef, generalState, knowsWeakness, type GeneralId } from "@/game/frontier/generals";
 import type { Lead } from "@/game/frontier/raids";
 import { coordOf, planetAt } from "@/game/frontier/sector";
-import { FORMATIONS, TACTICS, fitOf, type Formation } from "@/game/frontier/tactics";
+import type { Forecast } from "@/game/frontier/forecast";
+import { APPROACHES, FORMATIONS, RETREAT_AT, approachDef, type Formation } from "@/game/frontier/tactics";
 import { Countdown, Panel, duration } from "../ui";
 import { ForceLine, Price, ShipPicker } from "./parts";
 import { PEOPLE_COLOR } from "./ships";
@@ -33,21 +34,29 @@ export function FormationArt({ kind }: { kind: Formation | null }) {
   );
 }
 
-/** The plan and the captain for a fleet. `fight` is off when nobody will be there. */
-export function LeadPicker({ value, onChange, formation, unknown, fight = true }: { value: Lead; onChange: (v: Lead) => void; formation: Formation | null; /** how to find out how they stand */ unknown: string; fight?: boolean }) {
-  const g = useFrontier(), s = g.save, captains = s.captains ?? [], now = value.tactic ?? "steady";
+/** One line of the comparison: the same question for all three approaches. */
+export interface CompareRow { label: string; cells: ReactNode[] }
+const oddsTone = (x: number) => (x >= 0.8 ? "teal" : x >= 0.4 ? "gold" : "danger-text");
+export const oddsCell = (x: number | undefined) => (x === undefined ? "?" : <b className={oddsTone(x)}>{Math.round(x * 100)}%</b>);
+export const lossCell = (f: Forecast | null) => (!f ? "?" : f.loss[1] === 0 ? "none" : f.loss[0] === f.loss[1] ? f.loss[0] : `${f.loss[0]}–${f.loss[1]}`);
+
+/** How to attack and who leads. The three approaches stand side by side with what each one gives and costs. `fight` is off when nobody will be there. */
+export function LeadPicker({ value, onChange, formation, unknown, fight = true, where = "world", rows = [] }: { value: Lead; onChange: (v: Lead) => void; formation: Formation | null; /** how to find out how they stand */ unknown: string; fight?: boolean; where?: "world" | "raid" | "ring"; rows?: CompareRow[] }) {
+  const g = useFrontier(), s = g.save, captains = s.captains ?? [], d = formation && FORMATIONS[formation], said = d && (where === "world" ? d : d[where]), picked = value.approach && approachDef(value.approach);
   return (
     <div className="lead">
       {fight && <>
-        <div className="lead-h"><FormationArt kind={formation} /><span><b>{formation ? `They stand as a ${FORMATIONS[formation].name.toLowerCase()}` : "You don't know how they stand"}</b><span className="muted">{formation ? FORMATIONS[formation].text : unknown}</span></span></div>
-        <div className="tactics" role="group" aria-label="Battle plan">
-          {TACTICS.map((t) => { const fit = formation ? fitOf(t.id, formation) : "even"; return (
-            <button key={t.id} type="button" aria-pressed={now === t.id} onClick={() => onChange({ ...value, tactic: t.id })}>
-              <b>{t.name}{fit !== "even" && <i className={fit === "right" ? "teal" : "danger-text"}>{fit === "right" ? "breaks it" : "runs into it"}</i>}</b>
-              <span className="muted">{t.text}{!formation && t.beats ? ` Breaks a ${FORMATIONS[t.beats].name.toLowerCase()}, not a ${FORMATIONS[t.fears!].name.toLowerCase()}.` : ""}</span>
+        <div className="lead-h"><FormationArt kind={formation} />{d && said ? <span><b>They stand as {formation === "open" ? "an open ring" : `a ${formation}`}</b><span><b className="teal">+</b> {said.good}</span><span><b className="gold">−</b> {said.bad}</span></span> : <span><b>You don&apos;t know how they stand</b><span className="muted">{unknown} Until then this is an average.</span></span>}</div>
+        <div className="compare" role="radiogroup" aria-label="How do you attack?" style={{ gridTemplateRows: `repeat(${rows.length + 1}, auto)` }}>
+          <div className="compare-l" aria-hidden><span />{rows.map((r) => <span key={r.label}>{r.label}</span>)}</div>
+          {APPROACHES.map((a, i) => (
+            <button key={a.id} type="button" role="radio" aria-checked={value.approach === a.id} onClick={() => onChange({ ...value, approach: a.id })}>
+              <b>{a.name}</b>{rows.map((r) => <span key={r.label}><span className="sr-only">{r.label}: </span>{r.cells[i]}</span>)}
             </button>
-          ); })}
+          ))}
         </div>
+        <p className="muted compare-t">{picked ? picked.text : "Pick how you attack. Each way gives something and costs something."}</p>
+        <label className="check burn"><input type="checkbox" checked={!!value.retreat} onChange={(e) => onChange({ ...value, retreat: e.target.checked || undefined })} /><span>Turn back at {Math.round(RETREAT_AT * 100)}% losses<span className="muted"> Saves ships when it goes badly, but sometimes gives up a fight you would have won.</span></span></label>
       </>}
       {captains.length > 0 && (
         <label className="order-pick">Captain
@@ -61,11 +70,11 @@ export function LeadPicker({ value, onChange, formation, unknown, fight = true }
   );
 }
 
-/** Who leads this fleet and with which plan, in one line. */
+/** Who leads this fleet and how it attacks, in one line. */
 export function LeadLine({ f }: { f: F.Fleet }) {
-  const c = captainOf(useFrontier().save, f.captain), t = f.tactic && TACTICS.find((x) => x.id === f.tactic);
+  const c = captainOf(useFrontier().save, f.captain), t = f.approach && approachDef(f.approach);
   if (!c && !t) return null;
-  return <div className="muted" style={{ fontSize: 12 }}>{c ? `Led by ${c.name}` : ""}{c && t ? ". " : ""}{t ? `Plan: ${t.name.toLowerCase()}` : ""}</div>;
+  return <div className="muted" style={{ fontSize: 12 }}>{c ? `Led by ${c.name}` : ""}{c && t ? ". " : ""}{t ? `${t.name}${f.retreat ? `, back at ${Math.round(RETREAT_AT * 100)}% losses` : ""}` : ""}</div>;
 }
 
 export function CaptainsPanel() {

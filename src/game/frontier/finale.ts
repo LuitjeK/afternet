@@ -5,11 +5,12 @@ import type { Cost } from "../config";
 import { canPay, pay } from "../economy";
 import { battle, total } from "./combat";
 import { SHIP_IDS, type ShipId } from "./config";
-import { GameError, addLog, advance, addReport, battleSides, coolTo, fleetFuel, fleetSet, goHome, flightMinutes, ledMods, newFrontier, sendRaid, shipCount, surviveBattle, takeId, type FSave, type Fleet, type Ships } from "./engine";
+import { GameError, addLog, advance, addReport, approachFor, battleSides, breakOff, coolTo, fleetFuel, fleetSet, goHome, flightMinutes, ledMods, newFrontier, sendRaid, shipCount, surviveBattle, takeId, type FSave, type Fleet, type Ships } from "./engine";
 import { FACTIONS, isAlly, isFriendly, shiftTrust, type FactionId } from "./factions";
 import { flightNeeds, missing } from "./needs";
 import { afterFight, checkCaptain } from "./captains";
-import { RING_FORMATION, fitOf, planLine, type TacticId } from "./tactics";
+import { FORMATIONS, RING_FORMATION, RING_HEADSTART, RING_PAUSE, planLine, stands } from "./tactics";
+import type { Lead } from "./raids";
 import type { PathId } from "./paths";
 import type { RaceId } from "./races";
 import { actStart, dayNumber, seasonEnd } from "./season";
@@ -75,7 +76,7 @@ export function ringNow(s: FSave, at: number): { drones: number; turrets: number
   if (siege.ring >= RINGS.length) return null;
   const f = full(s, siege.ring);
   if (!siege.at) return f;
-  const back = (RING_REPAIR * (at - siege.at)) / (24 * H);
+  const back = (RING_REPAIR * FORMATIONS[RING_FORMATION[siege.ring]].ring.repair * Math.max(0, at - siege.at)) / (24 * H);
   return { drones: Math.min(f.drones, Math.round(siege.drones + f.drones * back)), turrets: Math.min(f.turrets, Math.round(siege.turrets + f.turrets * back)) };
 }
 export const siegeOpen = (s: FSave, now: number) => now >= actStart(s, 4) && now < seasonEnd(s) && !s.ending;
@@ -91,7 +92,7 @@ export function siegeBlocked(s: FSave, now: number): string | null {
 }
 
 /** Send a fleet against the ring that stands. */
-export function assault(save: FSave, ships: Partial<Ships>, now: number, seed = Math.floor(Math.random() * 2 ** 31), lead: { tactic?: TacticId; captain?: string } = {}): FSave {
+export function assault(save: FSave, ships: Partial<Ships>, now: number, seed = Math.floor(Math.random() * 2 ** 31), lead: Lead = {}): FSave {
   const s = advance(save, now), why = siegeBlocked(s, now);
   if (why) throw new GameError(why);
   checkCaptain(s, lead.captain, now);
@@ -102,30 +103,36 @@ export function assault(save: FSave, ships: Partial<Ships>, now: number, seed = 
   if (!canPay(s.stock, fuel)) throw new GameError("Not enough Minerals for fuel.");
   s.stock = pay(s.stock, fuel);
   for (const k of SHIP_IDS) s.ships[k] -= send[k];
-  s.fleets.push({ id: takeId(s, "f"), coord: BASTION, ships: send, seed, launchedAt: now, arrivesAt: now + flightMinutes(s, BASTION, send, false, lead.captain) * 60_000, phase: "out", cargo: { metals: 0, minerals: 0, data: 0 }, siege: true, ...lead });
+  const wait = approachFor(s, lead).wait * H;
+  s.fleets.push({ id: takeId(s, "f"), coord: BASTION, ships: send, seed, launchedAt: now, arrivesAt: now + flightMinutes(s, BASTION, send, false, lead.captain) * 60_000 + wait, ...(wait ? { wait } : {}), phase: "out", cargo: { metals: 0, minerals: 0, data: 0 }, siege: true, ...lead });
   return s;
 }
+
+const ringPause = (f: Fleet) => (f.approach ? RING_PAUSE[f.approach] : RING_PAUSE_H);
 
 /** The fleet is there. What you shoot down stays down, apart from what they repair. */
 export function arriveSiege(s: FSave, f: Fleet) {
   const at = f.arrivesAt, w = s.war!, now = ringNow(s, at);
   if (!now || s.ending || w.talks) { addLog(s, "battle", "Your fleet reached The Bastion, but there was nothing left to fight.", at); goHome(s, f, at); return; }
   const ring = RINGS[w.siege.ring], b = bonusOf(s), form = RING_FORMATION[w.siege.ring], mods = ledMods(s, f, form), before = shipCount(f.ships);
-  const res = battle({ ...f.ships }, { drone: now.drones, turret: now.turrets }, f.seed, { ...mods, attack: mods.attack * (1 + b), hull: mods.hull * (1 + b / 2), shield: projectOn(s, "sector_shield") ? 0.2 : 0 });
+  const res = battle({ ...f.ships }, { drone: now.drones, turret: now.turrets }, f.seed, { ...mods, attack: mods.attack * (1 + b), hull: mods.hull * (1 + b / 2), shield: projectOn(s, "sector_shield") ? 0.2 : 0 }, stands({ attack: 1, hull: 1, shield: 0 }, f.approach, form, "ring"), breakOff(f));
   const gone = surviveBattle(s, f, res), lost = shipCount(gone), won = total(res.defender.end) === 0;
   s.stats.shipsLost += lost;
   coolTo(s, at);
-  afterFight(s, f.captain, { won, share: lost / before, wiped: shipCount(f.ships) === 0, right: fitOf(f.tactic, form) === "right", where: BASTION, seed: f.seed }, at);
+  afterFight(s, f.captain, { won, share: lost / before, wiped: shipCount(f.ships) === 0, where: BASTION, seed: f.seed }, at);
   if (won) {
-    w.siege = { ring: w.siege.ring + 1, drones: 0, turrets: 0, at: 0, opens: at + RING_PAUSE_H * H };
+    const n = w.siege.ring + 1, opens = at + ringPause(f) * H;
+    w.siege = { ring: n, drones: 0, turrets: 0, at: 0, opens };
+    // Their own guns, turned around: the next ring starts damaged, and repairs from there.
+    if (f.approach === "precision" && n < RINGS.length) { const next = full(s, n); w.siege = { ...w.siege, drones: Math.round(next.drones * (1 - RING_HEADSTART)), turrets: Math.round(next.turrets * (1 - RING_HEADSTART)), at: opens }; }
     s.stats.farthestWin = 9;
     s.stats.wins++;
     if (s.factions) shiftTrust(s, "clans", 5);
   } else w.siege = { ...w.siege, drones: res.defender.end.drone ?? 0, turrets: res.defender.end.turret ?? 0, at };
   const left = total(res.defender.end);
-  const body = won ? `${ring.name} is broken. You lost ${lost} ship${lost === 1 ? "" : "s"}.${w.siege.ring < RINGS.length ? ` Behind it waits ${RINGS[w.siege.ring].name.replace(/^The/, "the")}. Clearing a way through takes ${RING_PAUSE_H} hours.` : ""}`
-    : `${ring.name} still stands, with ${left} defenders left. You lost ${lost} ship${lost === 1 ? "" : "s"}. They repair a fifth of it a day, so don't wait too long.`;
-  addReport(s, { at, kind: "battle", coord: BASTION, title: won ? `${ring.name} is broken` : `${ring.name} holds`, body: body + planLine(f.tactic, form), won, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: battleSides(res, "attacker") });
+  const body = won ? `${ring.name} is broken. You lost ${lost} ship${lost === 1 ? "" : "s"}.${w.siege.ring < RINGS.length ? ` Behind it waits ${RINGS[w.siege.ring].name.replace(/^The/, "the")}. Clearing a way through takes ${ringPause(f)} hours.${f.approach === "precision" ? " You turned its guns around, so the next ring is already damaged." : ""}` : ""}`
+    : `${res.fled ? "Your fleet broke off, as you ordered. " : ""}${ring.name} still stands, with ${left} defenders left. You lost ${lost} ship${lost === 1 ? "" : "s"}. They repair ${Math.round(RING_REPAIR * FORMATIONS[form].ring.repair * 100)}% of it a day, so don't wait too long.`;
+  addReport(s, { at, kind: "battle", coord: BASTION, title: won ? `${ring.name} is broken` : `${ring.name} holds`, body: body + planLine(f.approach, form), won, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: battleSides(res, "attacker") });
   addLog(s, "season", body, at);
   goHome(s, f, at);
   if (w.siege.ring >= RINGS.length) endSeason(s, "broken", at);

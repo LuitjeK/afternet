@@ -6,10 +6,10 @@ import { battle, total, type Force } from "./combat";
 import { SHIP_IDS } from "./config";
 import { systemOf } from "./colonies";
 import { canPay, pay } from "../economy";
-import { BURN_TIME, GameError, addLog, addReport, advance, battleSides, coolTo, fleetSet, flightFuel, flightMinutes, goHome, landingMods, ledMods, raidMods, salvageFrom, shipCount, surviveBattle, takeId, type Fleet, type FSave, type Raid, type Ships } from "./engine";
+import { BURN_TIME, GameError, breakOff, addLog, addReport, advance, battleSides, coolTo, fleetSet, flightFuel, flightMinutes, goHome, landingMods, ledMods, raidMods, salvageFrom, shipCount, surviveBattle, takeId, type Fleet, type Led, type FSave, type Raid, type Ships } from "./engine";
 import { afterFight, checkCaptain, didDeed } from "./captains";
 import { generalMet, knowsWeakness, openFlank } from "./generals";
-import { fitOf, planLine, raidFormation, type TacticId } from "./tactics";
+import { FORMATIONS, RAID_SALVAGE, planLine, raidFormation, stands, type ApproachId } from "./tactics";
 import { factionAt, react } from "./factions";
 import { sightAt } from "./fog";
 import { worlds } from "./front";
@@ -71,7 +71,7 @@ export function meetPlan(s: FSave, r: Raid, system: number, ships: Partial<Ships
   return { why, burn, fuel, travel, pass };
 }
 
-export interface Lead { tactic?: TacticId; captain?: string }
+export interface Lead { approach?: ApproachId; /** turn around at 40% losses */ retreat?: boolean; captain?: string }
 function send(s: FSave, r: Raid, system: number, ships: Partial<Ships>, mode: HuntMode, now: number, seed: number, lead: Lead = {}) {
   const out = warships(ships), p = meetPlan(s, r, system, out, mode, now, lead.captain);
   s.stock = pay(s.stock, p.fuel);
@@ -93,9 +93,20 @@ export function intercept(save: FSave, system: number, ships: Partial<Ships>, mo
 }
 
 /** The fight between the systems. You were waiting for them, so you fire first. There are no turrets here. */
-export function meetBattle(s: FSave, ships: Force, r: Raid, seed: number, lead: Lead = {}) {
-  const m = ledMods(s, lead, raidFormation(r), landingMods(s), true);
-  return battle(ships, r.force, seed, { ...m, attack: m.attack * openFlank(s, r), first: true }, { ...raidMods(s), first: false });
+export function meetBattle(s: FSave, ships: Force, r: Raid, seed: number, lead: Led & Pick<Lead, "retreat"> = {}, form = raidFormation(r)) {
+  const m = ledMods(s, lead, form, landingMods(s), true);
+  return battle(ships, r.force, seed, { ...m, attack: m.attack * openFlank(s, r), first: true }, { ...stands(raidMods(s), lead.approach, form, "raid"), first: false }, breakOff(lead));
+}
+
+/** How much of the wrecks you can use, by your approach and how they flew. */
+export const raidSalvage = (r: Raid, id?: ApproachId) => (id ? RAID_SALVAGE[id] * FORMATIONS[raidFormation(r)].raid.salvage : 1);
+
+/** They arrive later. Whoever else is waiting for them waits along. */
+function holdUp(s: FSave, r: Raid, but: Fleet) {
+  r.delayed = true;
+  r.launchedAt += DELAY_H * H;
+  r.arrivesAt += DELAY_H * H;
+  for (const o of s.fleets) if (o !== but && o.phase === "out" && o.hunt?.raid === r.id) { o.launchedAt += DELAY_H * H; o.arrivesAt += DELAY_H * H; }
 }
 
 /** Your ships and the raid are in the same place. */
@@ -120,18 +131,15 @@ export function meetRaid(s: FSave, f: Fleet) {
       return;
     }
     r.force = { drone: Math.max(1, Math.round((r.force.drone ?? 0) * (1 - DELAY_HURT))), raider: Math.max(1, Math.round((r.force.raider ?? 0) * (1 - DELAY_HURT))) };
-    r.delayed = true;
-    r.launchedAt += DELAY_H * H;
-    r.arrivesAt += DELAY_H * H;
-    for (const o of s.fleets) if (o !== f && o.phase === "out" && o.hunt?.raid === r.id) { o.launchedAt += DELAY_H * H; o.arrivesAt += DELAY_H * H; }
+    holdUp(s, r, f);
     addLog(s, "raid", `Your ships led the raid astray. It arrives ${DELAY_H} hours later and a little smaller. It cost you ${gone} ship${gone === 1 ? "" : "s"}.`, at);
     goHome(s, f, at);
     return;
   }
   const before = shipCount(f.ships), res = meetBattle(s, { ...f.ships }, r, f.seed, f), gone = surviveBattle(s, f, res), lost = shipCount(gone), won = res.won;
   s.stats.shipsLost += lost;
-  afterFight(s, f.captain, { won, share: lost / before, wiped: shipCount(f.ships) === 0, right: fitOf(f.tactic, raidFormation(r)) === "right", where: r.home, seed: f.seed }, at);
-  const salvage = salvageFrom(s, res.defender.lost);
+  afterFight(s, f.captain, { won, share: lost / before, wiped: shipCount(f.ships) === 0, where: r.home, seed: f.seed }, at);
+  const salvage = salvageFrom(s, res.defender.lost, raidSalvage(r, f.approach));
   if (won) {
     s.incoming = null;
     s.stats.raidsSurvived++;
@@ -140,9 +148,11 @@ export function meetRaid(s: FSave, f: Fleet) {
     generalMet(s, r.general, true, at);
     react(s, "raidBroken");
   } else r.force = res.defender.end;
+  const late = !won && f.approach === "siege" && !r.delayed;
+  if (late) holdUp(s, r, f);
   const body = won ? `The raid was destroyed on its way. You lost ${lost} ship${lost === 1 ? "" : "s"} and salvaged ${salvage} Metals.`
-    : `The raid fought its way through, with ${res.defender.end.drone ?? 0} drones and ${res.defender.end.raider ?? 0} raiders left. You lost ${lost} ship${lost === 1 ? "" : "s"} and salvaged ${salvage} Metals.`;
-  addReport(s, { at, kind: "battle", title: won ? "Raid caught" : "The raid broke through", body: body + planLine(f.tactic, raidFormation(r)), won, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: battleSides(res, "attacker") });
+    : `${res.fled ? "Your ships broke off, as you ordered. " : ""}The raid fought its way through, with ${res.defender.end.drone ?? 0} drones and ${res.defender.end.raider ?? 0} raiders left. You lost ${lost} ship${lost === 1 ? "" : "s"} and salvaged ${salvage} Metals.${late ? ` You held them up: they arrive ${DELAY_H} hours later.` : ""}`;
+  addReport(s, { at, kind: "battle", title: won ? "Raid caught" : "The raid broke through", body: body + planLine(f.approach, raidFormation(r)), won, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: battleSides(res, "attacker") });
   addLog(s, "raid", `In system ${where}: ${body}`, at);
   goHome(s, f, at);
 }

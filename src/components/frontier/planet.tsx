@@ -4,11 +4,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as F from "@/game/frontier/engine";
-import { LANDING_WAIT_H, MAX_ALERT, MAX_COLONIES, ROLES, SCANS, roleDef, type RoleId, type ShipId } from "@/game/frontier/config";
+import { LANDING_WAIT_H, MAX_ALERT, MAX_COLONIES, MAX_ROLE_LEVEL, ROLES, SCANS, roleDef, type RoleId, type ShipId } from "@/game/frontier/config";
 import { turretsAt } from "@/game/frontier/colonies";
 import { FACTIONS, factionDef, isFriendly, type FactionId } from "@/game/frontier/factions";
 import { mine } from "@/game/frontier/breakthroughs";
-import { forecastLanding, type Forecast } from "@/game/frontier/forecast";
+import { compareLandings, forecastLanding, type Forecast, type LandingOption } from "@/game/frontier/forecast";
 import { sightAt } from "@/game/frontier/fog";
 import { JOINT_EVERY_H, JOINT_TRAIT, cutOf, jointBlocked, partnerShips } from "@/game/frontier/joint";
 import { PlanetArt } from "../art";
@@ -17,7 +17,7 @@ import { RewardLine, ago, duration, range, usePhone } from "../ui";
 import { flightNeeds, missing, roleNeeds } from "@/game/frontier/needs";
 import { knownFormation } from "@/game/frontier/tactics";
 import type { Lead } from "@/game/frontier/raids";
-import { LeadPicker } from "./command";
+import { LeadPicker, lossCell, oddsCell, type CompareRow } from "./command";
 import { Needs, useLive } from "./needs";
 import { ForceLine, ForecastLine, ORDER_LABEL, Price, ScanBar, ShipPicker } from "./parts";
 import { TurnWorld } from "./path";
@@ -86,9 +86,9 @@ function RaidPicker({ value, onChange }: { value: F.LandingOption; onChange: (v:
   );
 }
 /** Everything about taking this planet in one place: what it becomes, what it costs and whether it will work. */
-function TakePlan({ coord, landers, odds, role, onRole }: { coord: string; landers: number; odds: Forecast | null; role: RoleId; onRole: (r: RoleId) => void }) {
+function TakePlan({ coord, landers, odds, how, role, onRole }: { coord: string; landers: number; odds: Forecast | null; /** the approach you picked */ how?: LandingOption; role: RoleId; onRole: (r: RoleId) => void }) {
   const g = useFrontier(), s = g.save, live = useLive();
-  const remnant = F.planets(s).find((p) => p.coord === coord)?.known !== "wild", price = F.nextClaimCost(s);
+  const remnant = F.planets(s).find((p) => p.coord === coord)?.known !== "wild", price = how?.outpost ?? F.nextClaimCost(s), hold = how?.hold ?? F.holdHours(s, coord);
   const chance = odds?.claim;
   return (
     <div className="take-plan">
@@ -99,9 +99,10 @@ function TakePlan({ coord, landers, odds, role, onRole }: { coord: string; lande
       </label>
       {landers === 0 ? <p className="gold">{s.ships.lander > 0 ? "Add a lander: without one you can win, but not take the planet." : "You have no landers at home. Build one at the Shipyard first."}</p>
         : chance !== undefined ? <ForecastLine f={{ win: chance, loss: [0, 0], share: 0, rough: false }} goal="that the planet becomes yours" bare />
+        : remnant && !how ? <p className="gold">Pick how you attack to see your chance of taking it.</p>
         : <p className="gold">Scan the planet first to see your chance of taking it.</p>}
       {landers > 0 && chance !== undefined && odds!.win - chance > 0.1 && <p className="gold">They shoot at your landers too, and one has to survive. A quarter more escorts and strikers helps most, a few extra landers too.</p>}
-      <p className="muted">{remnant ? `After the fight your fleet holds the planet for ${F.holdHours(s, coord)} h, and they may strike back.` : `Your fleet stays ${F.holdHours(s, coord)} h while the outpost goes up.`} Then it flies home{mine(s, "prefabs") ? "" : ", and one lander stays behind"}.</p>
+      <p className="muted">{remnant ? `After the fight your fleet holds the planet for ${hold} h, and they may strike back.` : `Your fleet stays ${hold} h while the outpost goes up.`} Then it flies home{mine(s, "prefabs") ? "" : ", and one lander stays behind"}.</p>
       <div className="take-cost"><span className="muted">Outpost, paid on arrival</span><Price cost={price} /></div>
       {!g.canAfford(price) && <p className="muted">Can&apos;t pay yet when you land? Then the fleet waits there and takes the planet as soon as you can.</p>}
     </div>
@@ -133,7 +134,21 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
   const partner = wish && !c && !jointBlocked(s, wish, g.now) ? wish : "";
   const along = partner ? partnerShips(s, partner, send) : null;
   const power = F.power(send) + (along ? F.power(along) : 0);
-  const odds = forecastLanding(s, coord, send, partner || undefined, lead, g.now);
+  // Nobody shoots on a free planet, and then there is nothing to choose.
+  const fight = c ? !!c.occupier : owner !== "wild", options = fight ? compareLandings(s, coord, send, partner || undefined, lead, g.now) : [];
+  const how = options.find((o) => o.id === lead.approach), odds = fight ? how?.odds ?? null : forecastLanding(s, coord, send, partner || undefined, lead, g.now);
+  const flown = fight ? lead : { captain: lead.captain }, some = F.shipCount(send) > 0, hours = (h: number) => duration(h * 3_600_000), away = mins / 60;
+  const row = (label: string, cell: (o: LandingOption) => ReactNode): CompareRow => ({ label, cells: options.map(cell) });
+  const rows: CompareRow[] = [
+    row("You win", (o) => oddsCell(some ? o.odds?.win : undefined)),
+    ...(goal === "take" && !c ? [row("It becomes yours", (o) => oddsCell(some ? (send.lander ? o.odds?.claim : 0) : undefined))] : []),
+    row("Ships lost", (o) => lossCell(some ? o.odds : null)),
+    row("Fight in", (o) => hours(away + o.wait)),
+    ...(c ? [row("Planet level", (o) => (o.id === "storm" ? Math.max(1, c.level - 1) : o.id === "precision" ? Math.min(MAX_ROLE_LEVEL, c.level + 1) : c.level))]
+      : goal === "take" ? [row("Hold it for", (o) => hours(o.hold)), row("Outpost", (o) => <>{o.outpost.metals} Met<br />{o.outpost.minerals} Min</>), row("Starts at level", (o) => o.level)]
+      : [row("Plunder", (o) => (some && o.odds?.loot !== undefined ? o.odds.loot.toLocaleString("en-US") : o.id === "storm" ? "half" : o.id === "precision" ? "×1.5" : "normal"))]),
+    ...(c ? [] : [row("They call for help", (o) => `${Math.round(o.help * 100)}%`), row("Heat", (o) => `+${o.heat}`)]),
+  ];
   if (p.faction && open) {
     const f = factionDef(p.faction);
     return (
@@ -198,9 +213,9 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
             {(!c || c.occupier) && <><dt>Their power</dt><dd>{theirLo === null ? (owner === "wild" ? "0" : "unknown") : theirLo === theirHi ? theirLo : `${theirLo}–${theirHi}`}{p.defence && !p.defence.exact ? " (estimate)" : ""}</dd></>}
             {!c && <><dt>Cargo</dt><dd>{F.cargoRoom(s, send)}</dd></>}
           </dl>
-          <LeadPicker value={lead} onChange={setLead} formation={knownFormation(s, coord, g.now)} unknown="A defence scan shows it. They change it every two days." fight={c ? !!c.occupier : owner !== "wild"} />
+          <LeadPicker value={lead} onChange={setLead} formation={knownFormation(s, coord, g.now)} unknown="A defence scan shows it. They change it every two days." fight={fight} rows={rows} />
           <label className="check burn"><input type="checkbox" checked={burn} onChange={(e) => setBurn(e.target.checked)} /><span>Full burn<span className="muted"> There 40% sooner, for four times the fuel. Home at normal speed.</span></span></label>
-          {odds ? <ForecastLine f={odds} /> : (!c || c.occupier) && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 13, margin: "0 0 10px" }}>No forecast: you don&apos;t know who waits there. A surface scan gives a rough one, a defence scan an exact one.</p>}
+          {odds && (!fight || odds.rough) ? <ForecastLine f={odds} /> : fight && some && (how || !options[0]?.odds) && <p className="gold" style={{ fontSize: 13, margin: "0 0 10px" }}>No forecast: you don&apos;t know who waits there. A surface scan gives a rough one, a defence scan an exact one.</p>}
           {!c && goal !== "take" && send.lander === 0 && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.cargoRoom(s, send) > 0 ? "No landers: you can win and plunder, but not claim the planet." : "No landers: you can win the fight, but not claim or plunder the planet."}</p>}
           {!c && s.factions && (
             <label className="order-pick">Attack together
@@ -211,10 +226,10 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
             </label>
           )}
           {partner && along && <p className="muted" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.shipCount(along) ? <>They bring <ForceLine force={along} /> and take {Math.round(cutOf(partner, send, along) * 100)}% of the loot.</> : "Pick your ships: the more you send, the more they bring."} {JOINT_TRAIT[partner]} Once every {JOINT_EVERY_H} h.</p>}
-          {!c && goal === "take" && <TakePlan coord={coord} landers={send.lander} odds={odds} role={role} onRole={setRole} />}
+          {!c && goal === "take" && <TakePlan coord={coord} landers={send.lander} odds={odds} how={how} role={role} onRole={setRole} />}
           {!c && goal === "raid" && <RaidPicker value={loot} onChange={setLoot} />}
           {!c && goal === "wait" && F.shipCount(send) > 0 && <p className="muted" style={{ fontSize: 12, margin: "0 0 12px" }}>{send.lander > 0 ? "Your landers do nothing until you choose. " : ""}The fleet waits {LANDING_WAIT_H} h for your orders, then takes what it can carry and flies home.</p>}
-          <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || (!c && goal === "take" && send.lander === 0) || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : order, partner || undefined, burn, lead), `Fleet launched to ${coord}.`)) onDone(); }}>{!c && goal === "take" ? `Launch and take ${open ? p.name : coord}` : `Launch to ${coord}`}</button>
+          <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || (fight && !lead.approach) || (!c && goal === "take" && send.lander === 0) || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : order, partner || undefined, burn, flown), `Fleet launched to ${coord}.`)) onDone(); }}>{fight && !lead.approach && some ? "Pick how you attack first" : !c && goal === "take" ? `Launch and take ${open ? p.name : coord}` : `Launch to ${coord}`}</button>
         </>
       )}
     </Sheet>

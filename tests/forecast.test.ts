@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
 import { forecastLanding, forecastRaid } from "@/game/frontier/forecast";
 import { sector } from "@/game/frontier/sector";
+import type { ApproachId } from "@/game/frontier/tactics";
 import { start } from "./help";
 
 const H = 3_600_000, T0 = Date.UTC(2026, 11, 23, 12);
@@ -24,11 +25,11 @@ describe("The forecast", () => {
   it("agrees with what really happens", () => {
     const base = run();
     base.intel[target.coord] = F.fullIntel(base, target.coord, T0, "the Drift");
-    for (const send of [{ escort: 2, striker: 1 }, { escort: 3, striker: 3 }, { escort: 5, striker: 5 }, { escort: 20, striker: 20 }]) {
-      const f = forecastLanding(base, target.coord, send)!;
+    for (const [send, approach] of [[{ escort: 2, striker: 1 }], [{ escort: 3, striker: 3 }], [{ escort: 5, striker: 5 }], [{ escort: 20, striker: 20 }], [{ escort: 3, striker: 3 }, "storm"], [{ escort: 3, striker: 3 }, "siege"], [{ escort: 4, striker: 3 }, "precision"]] as [Partial<F.Ships>, ApproachId?][]) {
+      const f = forecastLanding(base, target.coord, send, undefined, { approach }, T0)!;
       let won = 0, n = 0;
       for (let seed = 1; seed <= 160; seed++) {
-        let s = F.launch(base, target.coord, send, T0, seed * 6011);
+        let s = F.launch(base, target.coord, send, T0, seed * 6011, undefined, undefined, false, { approach });
         if (s.fleets[0].reinforce) continue;
         s = F.advance(s, s.fleets[0].arrivesAt);
         n++;
