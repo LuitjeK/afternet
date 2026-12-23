@@ -7,6 +7,7 @@ import { MAX_BREAKTHROUGHS } from "@/game/frontier/breakthroughs";
 import * as C from "@/game/frontier/colonies";
 import * as F from "@/game/frontier/engine";
 import { friendHolds, friendlySystems } from "@/game/frontier/factions";
+import { sightOf } from "@/game/frontier/fog";
 import { LANES, MAX_COLONIES, ROLES, SYSTEM_BONUS, SYSTEM_COUNT, roleDef, workCost, workSeconds, type ColonyWork, type RoleId } from "@/game/frontier/config";
 import { eventDef } from "@/game/frontier/events";
 import { siegeBlocked } from "@/game/frontier/finale";
@@ -59,7 +60,7 @@ const POS: Record<number, [number, number]> = { 1: [40, 90], 2: [115, 45], 3: [1
 function SupplyMap() {
   const g = useFrontier();
   const s = g.save;
-  const supplied = C.suppliedSystems(s);
+  const supplied = C.suppliedSystems(s), see = sightOf(s);
   const held = new Set(C.activeColonies(s).map((c) => C.systemOf(c.coord)));
   const friends = new Set(friendlySystems(s));
   const passes = (n: number) => n === 1 || held.has(n) || friends.has(n);
@@ -68,22 +69,22 @@ function SupplyMap() {
   const open = (n: number) => g.setTarget(sector(s.seed).find((p) => p.system === n && p.owner !== "home")!.coord);
   return (
     <svg className="supply" viewBox="0 0 480 180" role="group" aria-label="Supply map of Sector 7">
-      {LANES.map(([a, b]) => {
+      {LANES.filter(([a, b]) => see[a - 1] !== "dark" && see[b - 1] !== "dark").map(([a, b]) => {
         const live = passes(a) && passes(b) && supplied.has(a) && supplied.has(b);
         return <line key={`${a}-${b}`} x1={POS[a][0]} y1={POS[a][1]} x2={POS[b][0]} y2={POS[b][1]} className={live ? "lane-on" : "lane-off"} />;
       })}
-      {Array.from({ length: SYSTEM_COUNT }, (_, i) => i + 1).map((n) => {
-        const [x, y] = POS[n];
+      {Array.from({ length: SYSTEM_COUNT }, (_, i) => i + 1).filter((n) => see[n - 1] !== "dark").map((n) => {
+        const [x, y] = POS[n], name = see[n - 1] === "open" ? C.nameOfSystem(s, n) : "signal";
         const cut = held.has(n) && !supplied.has(n);
         const count = Object.keys(s.colonies).filter((c) => C.systemOf(c) === n).length;
         const cls = n === 1 ? "home" : cut ? "cut" : held.has(n) ? "mine" : lost.has(n) ? "lost" : friends.has(n) ? "friend" : "";
         return (
-          <g key={n} className={`node ${cls} ${target === n ? "hit" : ""}`} role="button" tabIndex={0} aria-label={`${C.nameOfSystem(s, n)}: ${n === 1 ? "home, " : ""}${count} ${count === 1 ? "colony" : "colonies"}`}
+          <g key={n} className={`node ${cls} ${target === n ? "hit" : ""}`} role="button" tabIndex={0} aria-label={`${name}: ${n === 1 ? "home, " : ""}${count} ${count === 1 ? "colony" : "colonies"}`}
             onClick={() => open(n)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(n); } }}>
             <circle cx={x} cy={y} r="22" className="touch" />
             <circle cx={x} cy={y} r="14" />
             <text x={x} y={y + 4} className="n">{count || (n === 1 ? "⌂" : "")}</text>
-            <text x={x} y={y + 30} className="l">{C.nameOfSystem(s, n)}</text>
+            <text x={x} y={y + 30} className="l">{name}</text>
           </g>
         );
       })}
@@ -230,7 +231,8 @@ export function RealmScreen() {
         {list.map((c) => <ColonyCard key={c.coord} c={c} />)}
         <Panel fold="systems" title="Whole systems" className="span2">
           <p className="muted" style={{ fontSize: 13, margin: "0 0 6px" }}>Own every planet in a system and you earn its bonus and may name it. Planets of friendly factions count, as long as one is yours.</p>
-          <div className="rows">{Array.from({ length: SYSTEM_COUNT }, (_, i) => <SystemRow key={i} n={i + 1} />)}</div>
+          <div className="rows">{sightOf(s).map((x, i) => x === "open" && <SystemRow key={i} n={i + 1} />)}</div>
+          {sightOf(s).some((x) => x !== "open") && <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>There is more behind the fog.</p>}
         </Panel>
       </div>
     </>

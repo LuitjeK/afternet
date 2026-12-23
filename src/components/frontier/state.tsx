@@ -25,10 +25,12 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
   const [save, setSave] = useState(initialSave);
   const [clock, setClock] = useState(initialClock);
   const [now, setNow] = useState(() => gameTime(initialClock));
-  const [view, setViewState] = useState<FView>("command");
+  const [view, setViewState] = useState<FView>("sector");
   const [target, setTarget] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: "error" | "ok" } | null>(null);
   const [briefing, setBriefing] = useState(() => briefingFor(initialSave, initialSave.visit, gameTime(initialClock)));
+  const [calm, setCalmState] = useState(() => { try { return localStorage.getItem("afternet.calm") === "1"; } catch { return false; } });
+  const setCalm = useCallback((on: boolean) => { setCalmState(on); try { localStorage.setItem("afternet.calm", on ? "1" : "0"); } catch { /* only a preference */ } }, []);
   const saveRef = useRef(save);
   const clockRef = useRef(clock);
   useEffect(() => { saveRef.current = save; clockRef.current = clock; }, [save, clock]);
@@ -71,7 +73,7 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
   useEffect(() => {
     const read = () => {
       const h = location.hash.slice(1) as FView;
-      setViewState(FVIEWS.includes(h) ? h : "command");
+      setViewState(FVIEWS.includes(h) ? h : "sector");
     };
     read();
     addEventListener("hashchange", read);
@@ -141,7 +143,7 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
   const canAfford = (c: Cost) => (Object.keys(c) as Stock[]).every((k) => live.stock[k] >= (c[k] ?? 0));
   const queue = (kind: F.FQueue["kind"]) => save.queues.filter((q) => q.kind === kind && q.finishesAt > now);
 
-  return { save, now, view, setView, target, setTarget, toast, setToast, stock: live.stock, levels, rates, cap, canAfford, queue, briefing, setBriefing, run, speed: clock.speed, setSpeed, replaceSave, sync };
+  return { save, now, view, setView, target, setTarget, toast, setToast, stock: live.stock, levels, rates, cap, canAfford, queue, briefing, setBriefing, run, speed: clock.speed, setSpeed, replaceSave, sync, calm, setCalm };
 }
 
 type Frontier = ReturnType<typeof useFrontierState>;

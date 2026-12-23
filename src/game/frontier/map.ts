@@ -5,23 +5,27 @@ import { LANES, SYSTEM_COUNT } from "./config";
 import { suppliedSystems, systemOf } from "./colonies";
 import { knownOwner, type Fleet, type FSave, type Raid } from "./engine";
 import { FACTIONS, factionAt, isFriendly, type FactionId } from "./factions";
+import { sightOf, type Sight } from "./fog";
 import { planTarget } from "./plans";
 import { sector } from "./sector";
 
 export type Holder = "you" | "remnant" | "wild" | "unknown" | FactionId;
 export interface Dot { coord: string; slot: number; holder: Holder; /** yours, but occupied */ lost?: boolean; home?: boolean }
-export interface SystemView { n: number; dots: Dot[]; /** who dominates here */ holder: Holder; /** someone else with a foothold */ second: Holder | null; camp: boolean }
+export interface SystemView { n: number; dots: Dot[]; /** who dominates here */ holder: Holder; /** someone else with a foothold */ second: Holder | null; camp: boolean; sight: Sight }
 
 export const SYSTEMS = Array.from({ length: SYSTEM_COUNT }, (_, i) => i + 1);
 
 /** The map as you know it: planets you never scanned stay unknown. */
 export function viewSystems(s: FSave): SystemView[] {
+  const see = sightOf(s);
   return SYSTEMS.map((n) => {
+    const sight = see[n - 1];
     const dots = sector(s.seed).filter((p) => p.system === n).map((p): Dot => {
       const c = s.colonies[p.coord];
-      const holder: Holder = p.owner === "home" || c ? "you" : factionAt(s, p.coord) ?? knownOwner(s, p.coord) as Holder | null ?? "unknown";
+      const holder: Holder = sight !== "open" ? "unknown" : p.owner === "home" || c ? "you" : factionAt(s, p.coord) ?? knownOwner(s, p.coord) as Holder | null ?? "unknown";
       return { coord: p.coord, slot: p.slot, holder, lost: !!c?.occupier, home: p.owner === "home" };
     });
+    if (sight !== "open") return { n, dots, holder: "unknown", second: null, camp: false, sight };
     const weight = new Map<Holder, number>();
     for (const d of dots) {
       // Whatever nobody scanned belongs to the Remnant, until you know better.
@@ -29,7 +33,7 @@ export function viewSystems(s: FSave): SystemView[] {
       weight.set(h, (weight.get(h) ?? 0) + (d.home ? 5 : h === "wild" ? 0.4 : d.holder === "unknown" ? 0.7 : 1));
     }
     const order = [...weight].sort((a, b) => b[1] - a[1]).map(([h]) => h);
-    return { n, dots, holder: order[0], second: order.find((h) => h !== order[0] && h !== "wild") ?? null, camp: s.factions?.camp === n };
+    return { n, dots, holder: order[0], second: order.find((h) => h !== order[0] && h !== "wild") ?? null, camp: s.factions?.camp === n, sight };
   });
 }
 

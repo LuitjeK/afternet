@@ -1,38 +1,47 @@
 "use client";
 
-// The living map (Plan 5, 1.1, style B): coloured space, territory you can see at a glance, and everything that moves.
+// The map of the sector (Plan 5, 1.1 and Plan 6, 1.1 and 6.1): suns with their planets in orbit, territory you can see
+// at a glance, everything that moves, and fog where you haven't been. The screen around it is in mapscreen.tsx.
 
-import { useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { rand } from "@/game/rand";
-import { nameOfSystem, ownsSystem, systemOf } from "@/game/frontier/colonies";
-import { SYSTEM_BONUS, roleDef, scanDef } from "@/game/frontier/config";
+import { nameOfSystem, systemOf } from "@/game/frontier/colonies";
+import { roleDef, scanDef } from "@/game/frontier/config";
 import * as F from "@/game/frontier/engine";
 import { FACTIONS, factionDef } from "@/game/frontier/factions";
-import { SYSTEMS, fleetAt, gatherings, raidAt, raidFrom, raidTarget, route, viewLanes, viewSystems, type Holder, type SystemView } from "@/game/frontier/map";
+import { fleetAt, gatherings, raidAt, raidFrom, raidTarget, route, viewLanes, type Holder, type SystemView } from "@/game/frontier/map";
 import { RINGS } from "@/game/frontier/finale";
-import { armName } from "@/game/frontier/sector";
+import { planetAt } from "@/game/frontier/sector";
 import { actAt } from "@/game/frontier/season";
 import { warOf } from "@/game/frontier/war";
-import { PlanetArt } from "../art";
-import { PageHead, Panel, doneShare, duration, range, usePhone } from "../ui";
+import { PlanetArt, lookFor } from "../art";
+import { doneShare, duration, range } from "../ui";
+import { Backdrop, type Clear, type Glow } from "./backdrop";
 import { Emblem, PEOPLE_COLOR, ShipShape, type People } from "./ships";
 import { ScanBar } from "./parts";
 import { useFrontier } from "./state";
 
 type Point = [number, number];
-interface Layout { w: number; h: number; at: Record<number, Point>; r: number }
-/** Home on the left and The Bastion on the right; on a phone home is at the bottom. */
-const WIDE: Layout = { w: 720, h: 430, r: 1, at: { 1: [74, 215], 2: [182, 108], 3: [182, 318], 4: [302, 92], 5: [312, 306], 6: [432, 122], 7: [442, 322], 8: [552, 112], 9: [636, 232] } };
-const TALL: Layout = { w: 400, h: 580, r: 1.08, at: { 1: [200, 512], 2: [92, 430], 3: [308, 424], 4: [78, 322], 5: [298, 316], 6: [104, 212], 7: [312, 206], 8: [96, 104], 9: [236, 78] } };
-const SIZE = [0, 27, 19, 18, 22, 18, 21, 18, 19, 30];
-
-const WILD = "#8d86b8", UNKNOWN = "#5d6680";
+export interface Layout { w: number; h: number; k: number; phone: boolean; at: Record<number, Point> }
+export interface Inset { l: number; r: number; t: number; b: number }
+/** Where the systems lie, from 0 to 1. Home on the left and The Bastion on the right; on a phone home is at the bottom. */
+const WIDE: Record<number, Point> = { 1: [0, 0.6], 2: [0.21, 0.16], 3: [0.24, 1], 4: [0.44, 0], 5: [0.47, 0.78], 6: [0.67, 0.22], 7: [0.7, 0.98], 8: [0.88, 0], 9: [1, 0.6] };
+const TALL: Record<number, Point> = { 1: [0.45, 1], 2: [0.04, 0.79], 3: [0.95, 0.76], 4: [0, 0.52], 5: [0.96, 0.49], 6: [0.08, 0.25], 7: [1, 0.23], 8: [0.05, 0], 9: [0.66, 0.02] };
+export function layoutFor(w: number, h: number, phone: boolean, i: Inset): Layout {
+  const iw = Math.max(200, w - i.l - i.r), ih = Math.max(200, h - i.t - i.b), at = phone ? TALL : WIDE;
+  return { w, h, phone, k: phone ? Math.min(0.72, ih / 640) : Math.max(0.72, Math.min(1.2, iw / 1000, ih / 480)), at: Object.fromEntries(Object.entries(at).map(([n, [x, y]]) => [n, [i.l + x * iw, i.t + y * ih]])) };
+}
+const SIZE = [0, 30, 21, 20, 23, 20, 22, 20, 21, 32];
+const WILD = "#8d86b8", UNKNOWN = "#8f95b5";
+const SQUASH = 0.62;
 const colorOf = (h: Holder, you: People) => (h === "you" ? PEOPLE_COLOR[you] : h === "wild" ? WILD : h === "unknown" ? UNKNOWN : PEOPLE_COLOR[h]);
 
-function dotAt(m: Layout, n: number, slot: number): Point {
-  const [x, y] = m.at[n], a = -Math.PI / 2 + (slot - 1) * 1.05 + n, r = SIZE[n] * m.r + 12;
-  return [x + Math.cos(a) * r, y + Math.sin(a) * r * 0.92];
+const orbit = (m: Layout, n: number, slot: number) => (SIZE[n] * 1.3 + 11 + slot * (m.phone ? 8 : 10)) * m.k;
+export function dotAt(m: Layout, n: number, slot: number): Point {
+  const [x, y] = m.at[n], a = slot * 2.2 + n * 1.3, o = orbit(m, n, slot);
+  return [x + Math.cos(a) * o, y + Math.sin(a) * o * SQUASH];
 }
+const slotOf = (coord: string) => Number(coord.split(":")[2]);
 /** A point part of the way along a line of points, and which way it is heading. */
 function along(points: Point[], t: number): { x: number; y: number; angle: number } {
   const len = points.slice(1).map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]));
@@ -45,140 +54,166 @@ function along(points: Point[], t: number): { x: number; y: number; angle: numbe
   return { x: points[0][0], y: points[0][1], angle: 0 };
 }
 const line = (ps: Point[]) => `M${ps.map((p) => p.map((v) => v.toFixed(1)).join(" ")).join("L")}`;
-const glow = (c: string) => `t${c.slice(1)}`;
+const id = (c: string) => c.slice(1);
 
-function Mover({ points, t, back, color, label, onClick, children }: { points: Point[]; t: number; back?: boolean; color: string; label: string; onClick: () => void; children: ReactNode }) {
+function Mover({ points, t, back, color, label, clock, onClick, children }: { points: Point[]; t: number; back?: boolean; color: string; label: string; /** time left, written above it */ clock?: string; onClick: () => void; children: ReactNode }) {
   const p = along(points, t);
   return (
     <g className="mover">
       <path d={line(points)} className="route" style={{ stroke: color }} />
       <g transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`} role="button" tabIndex={0} aria-label={label} onClick={onClick} onKeyDown={(e) => { if (e.key === "Enter") onClick(); }}>
         <title>{label}</title>
-        <circle r="15" fill="#0c0920" fillOpacity=".78" stroke={color} strokeWidth="1.2" />
-        <g transform={`rotate(${(p.angle + (back ? 180 : 0)).toFixed(0)}) scale(.72)`}>{children}</g>
+        <circle r="22" fill="transparent" />
+        <g transform={`rotate(${(p.angle + (back ? 180 : 0)).toFixed(0)})`}><path d="M-14 0H-46" stroke={color} strokeWidth="5" strokeOpacity=".28" strokeLinecap="round" />{children}</g>
+        {clock && <g transform="translate(0 -28)"><rect x="-34" y="-11" width="68" height="21" rx="10.5" fill="#0b0c22" fillOpacity=".9" stroke={color} /><text y="4" className="clock" style={{ fill: color }}>{clock}</text></g>}
       </g>
     </g>
   );
 }
+const until = (ms: number) => duration(ms).replace(/ \d\ds$/, "");
 
-function SectorMap({ systems, picked, onPick }: { systems: SystemView[]; picked: number; onPick: (n: number) => void }) {
+export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; systems: SystemView[]; picked: number | null; onPick: (n: number) => void; onScout: () => void }) {
   const g = useFrontier();
-  const phone = usePhone();
   const { save: s, now } = g;
-  const m = phone ? TALL : WIDE;
-  const lanes = viewLanes(s, systems);
   const you = s.race, tone = (h: Holder) => colorOf(h, you);
-  const tones = [...new Set(systems.flatMap((v) => [v.holder, v.second]).filter((h): h is Holder => !!h).map(tone)), "#6a3bb0"];
+  const sight = (n: number) => systems[n - 1].sight;
+  const lanes = viewLanes(s, systems).filter(({ a, b }) => sight(a) !== "dark" && sight(b) !== "dark" && (sight(a) === "open" || sight(b) === "open"));
+  const lit = systems.filter((v) => v.sight === "open");
+  const look = `${m.w}x${m.h}:${m.at[1]}:${systems.map((v) => `${v.sight}${v.holder}${v.second}`).join()}`;
+  const [glows, clear] = useMemo((): [Glow[], Clear[]] => [
+    lit.flatMap((v) => [{ x: m.at[v.n][0], y: m.at[v.n][1], color: tone(v.holder), size: (v.holder === "wild" ? 90 : 135) * m.k }, ...(v.second ? [{ x: m.at[v.n][0] + 40 * m.k, y: m.at[v.n][1] - 34 * m.k, color: tone(v.second), size: 80 * m.k }] : [])]),
+    systems.filter((v) => v.sight !== "dark").map((v) => ({ x: m.at[v.n][0], y: m.at[v.n][1], r: (v.sight === "open" ? 185 : 80) * m.k, full: v.sight === "open" ? 1 : 0.3 })),
+  ], [look]); // eslint-disable-line react-hooks/exhaustive-deps
+  const kinds = [...new Set(lit.flatMap((v) => v.dots.map((d) => lookFor(planetAt(s.seed, d.coord)!.kind))))];
   const path = (to: number, coord?: string): Point[] => {
-    const end = coord ? dotAt(m, to, Number(coord.split(":")[2])) : m.at[to];
+    const end = coord ? dotAt(m, to, slotOf(coord)) : m.at[to];
     return to === 1 ? [m.at[1], end] : [...route(1, to).slice(0, -1).map((n) => m.at[n]), end];
   };
+  /** The part of a route you can see. What comes out of the fog appears halfway the last lane. */
+  const outOfFog = (nodes: number[]): Point[] => {
+    const i = nodes.findIndex((n) => sight(n) !== "dark");
+    if (i <= 0) return nodes.map((n) => m.at[n]);
+    const a = m.at[nodes[i - 1]], b = m.at[nodes[i]];
+    return [[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ...nodes.slice(i).map((n) => m.at[n])];
+  };
   const raid = s.incoming, hit = raid ? raidTarget(raid) : 0;
-  const raidPath = raid ? [...route(raidFrom(s), hit).map((n) => m.at[n])] : [];
+  const project = (c: string) => warOf(s).projects.find((p) => p.site === c);
+  const scout = s.world?.event?.key === "scout";
   return (
-    <svg className="starmap" viewBox={`0 0 ${m.w} ${m.h}`} role="group" aria-label="Map of Sector 7">
-      <defs>
-        {tones.map((c) => <radialGradient key={c} id={glow(c)}><stop offset="0" stopColor={c} stopOpacity=".62" /><stop offset=".55" stopColor={c} stopOpacity=".26" /><stop offset="1" stopColor={c} stopOpacity="0" /></radialGradient>)}
-        {[...new Set(systems.map((v) => tone(v.holder)))].map((c) => <radialGradient key={c} id={`s${glow(c)}`} cx=".32" cy=".3" r=".8"><stop offset="0" stopColor="#fff" /><stop offset=".22" stopColor={c} /><stop offset=".95" stopColor="#0a0a18" /></radialGradient>)}
-      </defs>
-      <rect width={m.w} height={m.h} fill="#0c0920" />
-      {/* Colour of nobody, then territory. */}
-      {[[0.55, 0.5, 0.3], [0.2, 0.85, 0.22], [0.85, 0.15, 0.2]].map(([x, y, r]) => <circle key={x} cx={x * m.w} cy={y * m.h} r={r * Math.max(m.w, m.h)} fill={`url(#${glow("#6a3bb0")})`} opacity=".45" />)}
-      {systems.map((v) => {
-        const [x, y] = m.at[v.n], share = v.dots.filter((d) => d.holder === v.holder || (v.holder === "remnant" && d.holder === "unknown")).length / v.dots.length;
-        return (
-          <g key={v.n} className="land">
-            <circle cx={x} cy={y} r={78 + 42 * share} fill={`url(#${glow(tone(v.holder))})`} opacity={v.holder === "wild" ? 0.35 : 0.85} />
-            {v.second && <circle cx={x + 26} cy={y - 24} r="62" fill={`url(#${glow(tone(v.second))})`} opacity=".9" />}
+    <>
+      <Backdrop w={m.w} h={m.h} seed={s.seed} glows={glows} clear={clear} look={look} />
+      <svg className="starmap" viewBox={`0 0 ${m.w} ${m.h}`} width={m.w} height={m.h} role="group" aria-label="Map of the sector">
+        <defs>
+          {[...new Set([...lit.map((v) => tone(v.holder)), UNKNOWN])].map((c) => <radialGradient key={c} id={`sun${id(c)}`}><stop offset="0" stopColor="#fff" /><stop offset=".3" stopColor="#fff1d6" /><stop offset=".5" stopColor={c} /><stop offset=".66" stopColor={c} stopOpacity=".5" /><stop offset="1" stopColor={c} stopOpacity="0" /></radialGradient>)}
+          {kinds.map((l) => <radialGradient key={l.light} id={`pl${id(l.light)}`} cx=".32" cy=".3" r=".85"><stop offset="0" stopColor="#fff" /><stop offset=".25" stopColor={l.light} /><stop offset="1" stopColor={l.dark} /></radialGradient>)}
+        </defs>
+        {lanes.map(({ a, b, state }) => {
+          const d = line([m.at[a], m.at[b]]), open = sight(a) === "open" && sight(b) === "open";
+          return (
+            <g key={`${a}-${b}`}>
+              <path d={d} className={`way ${open ? state : "unsure"}`} style={state === "supply" ? { stroke: PEOPLE_COLOR[you] } : undefined} />
+              {/* Traffic: your convoys on your lanes, patrols on theirs. */}
+              {open && (state === "supply" || state === "remnant") && [0, 1].map((k) => (
+                <circle key={k} r="2.1" className="traffic" fill={state === "supply" ? "#fff" : "#ff9078"} style={{ offsetPath: `path("${k ? line([m.at[b], m.at[a]]) : d}")`, animationDuration: `${14 + ((a * 5 + b * 3 + k * 4) % 9)}s`, animationDelay: `${-((a + b * k) * 3)}s` }} />
+              ))}
+            </g>
+          );
+        })}
+        {systems.map((v) => {
+          if (v.sight === "dark") return null;
+          const [x, y] = m.at[v.n], r = SIZE[v.n] * m.k, c = tone(v.holder), open = v.sight === "open", name = open ? nameOfSystem(s, v.n) : "Unknown signal";
+          const last = orbit(m, v.n, Math.max(...v.dots.map((d) => d.slot)));
+          return (
+            <g key={v.n} className={`sun ${picked === v.n ? "on" : ""}`} role="button" tabIndex={0} aria-pressed={picked === v.n} aria-label={`${name}${open ? `, ${v.holder === "you" ? "yours" : v.holder === "remnant" ? "Remnant" : v.holder === "wild" ? "unclaimed" : v.holder === "unknown" ? "unknown" : factionDef(v.holder).name}` : ""}`}
+              onClick={() => onPick(v.n)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(v.n); } }}>
+              <ellipse cx={x} cy={y} rx={open ? last + 8 : 40} ry={open ? last * SQUASH + 14 : 40} fill="transparent" />
+              {picked === v.n && <ellipse cx={x} cy={y} rx={(open ? last : r) + 12} ry={(open ? last * SQUASH : r) + 12} fill="none" stroke="#fff" strokeOpacity=".7" strokeWidth="1.5" strokeDasharray="3 5" />}
+              {hit === v.n && <circle cx={x} cy={y} r={r + 8} fill="none" stroke={PEOPLE_COLOR.remnant} strokeWidth="2.5" className="pulse" />}
+              {!open ? <>
+                <circle cx={x} cy={y} r={r * 0.95} fill="none" stroke="#c9c6ee" strokeOpacity=".5" strokeDasharray="3 6" />
+                <circle cx={x} cy={y} r={r * 0.95} fill="none" stroke="#c9c6ee" strokeOpacity=".5" className="pulse" />
+                <circle cx={x} cy={y} r={r * 0.34} fill="#d9d6f6" opacity=".7" className="twinkle" />
+              </> : <>
+                {v.dots.map((d) => <ellipse key={d.coord} cx={x} cy={y} rx={orbit(m, v.n, d.slot)} ry={orbit(m, v.n, d.slot) * SQUASH} fill="none" stroke="#fff" strokeOpacity=".13" />)}
+                <circle cx={x} cy={y} r={r * 1.7} fill={`url(#sun${id(c)})`} opacity=".9" />
+                {v.n === 9 && actAt(s, now).id === 4 && RINGS.map((ring, i) => i >= warOf(s).siege.ring && <circle key={ring.name} cx={x} cy={y} r={r + 6 + (RINGS.length - i) * 5} fill="none" stroke={PEOPLE_COLOR.remnant} strokeWidth="2" strokeDasharray={`${18 - i * 4} 5`} strokeOpacity=".9" />)}
+                {v.dots.map((d) => {
+                  const [dx, dy] = dotAt(m, v.n, d.slot), size = (d.home ? 8.5 : 4.8 + rand(v.n * 31 + d.slot) * 2.8) * Math.max(0.85, m.k), done = project(d.coord), known = d.holder !== "unknown";
+                  return (
+                    <g key={d.coord} transform={`translate(${dx.toFixed(1)} ${dy.toFixed(1)})`}>
+                      <circle r={size} fill={known ? `url(#pl${id(lookFor(planetAt(s.seed, d.coord)!.kind).light)})` : "#1b1a35"} stroke={known ? "none" : "#b4b8d8"} strokeDasharray={known ? undefined : "2 2"} />
+                      {known && d.holder !== "wild" && <circle r={size + 3.4} fill="none" stroke={d.lost ? PEOPLE_COLOR.remnant : tone(d.holder)} strokeWidth={d.lost ? 3 : 1.9} strokeDasharray={d.lost ? "4 3" : undefined} />}
+                      {done && <path d="M0 -15L3 -11L0 -7L-3 -11Z" fill={done.done >= 3 ? "#ffe9a8" : "none"} stroke="#ffe9a8" strokeWidth="1.4" className={done.until ? "twinkle" : undefined} />}
+                    </g>
+                  );
+                })}
+                {v.camp && <g transform={`translate(${x + r + 16} ${y - r - 14})`}><title>The Drift camps here</title><circle r="11" fill="#0c0920" fillOpacity=".8" stroke={PEOPLE_COLOR.drift} strokeWidth="1" /><g transform="translate(-8 -8)"><g transform="scale(.66)"><Emblem people="drift" /></g></g></g>}
+              </>}
+              <text x={x} y={y + (open ? last * SQUASH + 22 : r + 20)} className={open ? "" : "vague"}>{name}</text>
+            </g>
+          );
+        })}
+        {gatherings(s).map(({ at: c, system }) => {
+          const n = systemOf(c), [x, y] = sight(n) === "open" ? dotAt(m, n, slotOf(c)) : m.at[n], to = m.at[system];
+          return (
+            <g key={c + system} className="plan">
+              <title>The Remnant gathers here</title>
+              <path d={`M${x} ${y}Q${(x + to[0]) / 2 + 22} ${(y + to[1]) / 2 - 26} ${to[0]} ${to[1]}`} className="threat" />
+              <circle cx={x} cy={y} r="11" fill="none" stroke={PEOPLE_COLOR.remnant} strokeWidth="2" className="pulse" />
+              <path d={`M${x - 7} ${y - 13}l7 -5l7 5`} fill="none" stroke="#ffb08a" strokeWidth="2" />
+            </g>
+          );
+        })}
+        {s.world?.quarrel && <Quarrel m={m} seen={(n) => sight(n) === "open"} />}
+        <Scans m={m} open={(n) => sight(n) === "open"} />
+        {s.fleets.filter((f) => f.phase !== "home").map((f) => {
+          const n = systemOf(f.coord), p = fleetAt(f, now);
+          const end = f.phase === "out" ? f.arrivesAt : f.phase === "back" ? f.returnsAt ?? now : now;
+          const label = f.phase === "out" ? `Fleet to ${f.coord}, ${duration(end - now)}` : f.phase === "back" ? `Fleet coming home, ${duration(end - now)}` : `Fleet on ${f.coord}`;
+          return (
+            <Mover key={f.id} points={path(n, sight(n) === "open" ? f.coord : undefined)} t={p.at} back={p.homeward} color={PEOPLE_COLOR[you]} label={label} clock={end > now ? until(end - now) : undefined} onClick={() => onPick(n)}>
+              <ShipShape unit="escort" people={you} />
+              {F.shipCount(f.ships) > 3 && <g transform="translate(-16 10) scale(.7)"><ShipShape unit="striker" people={you} /></g>}
+              {f.partner && f.phase === "out" && <g transform="translate(-14 -11) scale(.7)"><ShipShape unit="escort" people={f.partner.id} /></g>}
+            </Mover>
+          );
+        })}
+        {scout && (() => { const [x, y] = [m.at[1][0] + 58 * m.k, m.at[1][1] - 74 * m.k]; return (
+          <g transform={`translate(${x} ${y})`} role="button" tabIndex={0} aria-label="A damaged scout" className="scout" onClick={onScout} onKeyDown={(e) => { if (e.key === "Enter") onScout(); }}>
+            <circle r="26" fill="transparent" /><circle r="16" fill="none" stroke={PEOPLE_COLOR.remnant} strokeWidth="2" className="pulse" />
+            <g className="hover"><g transform="rotate(152)"><ShipShape unit="drone" people="remnant" /></g><circle cx="9" cy="-6" r="3" fill="#ffb95e" className="twinkle" /><circle cx="14" cy="-9" r="4" fill="#9fa3bd" opacity=".4" className="smoke" /></g>
           </g>
-        );
-      })}
-      {Array.from({ length: 150 }, (_, i) => <circle key={i} cx={(rand(i * 3 + 1) * m.w).toFixed(0)} cy={(rand(i * 3 + 2) * m.h).toFixed(0)} r={[0.6, 0.8, 1.2][i % 3]} fill="#fff" opacity={(0.2 + rand(i * 3 + 3) * 0.6).toFixed(2)} className={i % 9 === 0 ? "twinkle" : undefined} />)}
-      {lanes.map(({ a, b, state }) => {
-        const d = line([m.at[a], m.at[b]]);
-        return (
-          <g key={`${a}-${b}`}>
-            <path d={d} className={`way ${state}`} style={state === "supply" ? { stroke: PEOPLE_COLOR[you] } : undefined} />
-            {/* Traffic: your convoys on your lanes, patrols on theirs. */}
-            {(state === "supply" || state === "remnant") && [0, 1].map((k) => (
-              <circle key={k} r="2.1" className="traffic" fill={state === "supply" ? "#fff" : "#ff9078"} style={{ offsetPath: `path("${k ? line([m.at[b], m.at[a]]) : d}")`, animationDuration: `${14 + ((a * 5 + b * 3 + k * 4) % 9)}s`, animationDelay: `${-((a + b * k) * 3)}s` }} />
-            ))}
-          </g>
-        );
-      })}
-      {systems.map((v) => {
-        const [x, y] = m.at[v.n], r = SIZE[v.n] * m.r, c = tone(v.holder), name = nameOfSystem(s, v.n);
-        return (
-          <g key={v.n} className={`sun ${picked === v.n ? "on" : ""}`} role="button" tabIndex={0} aria-pressed={picked === v.n} aria-label={`${name}, ${v.holder === "you" ? "yours" : v.holder === "remnant" ? "Remnant" : v.holder === "wild" ? "unclaimed" : v.holder === "unknown" ? "unknown" : factionDef(v.holder).name}`}
-            onClick={() => onPick(v.n)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(v.n); } }}>
-            <circle cx={x} cy={y} r={r + 24} fill="transparent" />
-            {picked === v.n && <circle cx={x} cy={y} r={r + 20} fill="none" stroke="#fff" strokeOpacity=".7" strokeWidth="1.5" strokeDasharray="3 5" />}
-            {hit === v.n && <circle cx={x} cy={y} r={r + 8} fill="none" stroke={PEOPLE_COLOR.remnant} strokeWidth="2.5" className="pulse" />}
-            <circle cx={x} cy={y} r={r + 9} fill={`url(#${glow(c)})`} />
-            {v.n === 9 && actAt(s, now).id === 4 && RINGS.map((ring, i) => i >= warOf(s).siege.ring && <circle key={ring.name} cx={x} cy={y} r={r + 8 + (RINGS.length - i) * 5} fill="none" stroke={PEOPLE_COLOR.remnant} strokeWidth="2" strokeDasharray={`${18 - i * 4} 5`} strokeOpacity=".9" />)}
-            <circle cx={x} cy={y} r={r} fill={`url(#s${glow(c)})`} />
-            {[2, 6, 9].includes(v.n) && <ellipse cx={x} cy={y} rx={r * 1.65} ry={r * 0.38} fill="none" stroke="#f3e2c4" strokeWidth="2.2" strokeOpacity=".65" transform={`rotate(-16 ${x} ${y})`} />}
-            {v.dots.filter((d) => !d.home).map((d) => {
-              const [dx, dy] = dotAt(m, v.n, d.slot);
-              return <circle key={d.coord} cx={dx} cy={dy} r="4.4" fill={d.holder === "unknown" ? "#141329" : tone(d.holder)} stroke={d.lost ? PEOPLE_COLOR.remnant : d.holder === "unknown" ? "#9aa3bd" : "#0a0a18"} strokeWidth={d.lost ? 3 : 1.4} />;
-            })}
-            {warOf(s).projects.filter((p) => systemOf(p.site) === v.n).map((p) => { const [px, py] = dotAt(m, v.n, Number(p.site.split(":")[2])); return <g key={p.id} transform={`translate(${px} ${py})`}><title>Grand project</title><path d="M0 -11L3 -3L11 0L3 3L0 11L-3 3L-11 0L-3 -3Z" fill={p.done >= 3 ? "#ffe9a8" : "none"} stroke="#ffe9a8" strokeWidth="1.4" className={p.until ? "twinkle" : undefined} /></g>; })}
-            {v.camp && <g transform={`translate(${x + r + 14} ${y - r - 10})`}><title>The Drift camps here</title><circle r="11" fill="#0c0920" fillOpacity=".8" stroke={PEOPLE_COLOR.drift} strokeWidth="1" /><g transform="translate(-8 -8)"><g transform="scale(.66)"><Emblem people="drift" /></g></g></g>}
-            <text x={x} y={y + r + 30}>{name}</text>
-          </g>
-        );
-      })}
-      {gatherings(s).map(({ at: c, system }) => {
-        const [x, y] = dotAt(m, systemOf(c), Number(c.split(":")[2])), to = m.at[system];
-        return (
-          <g key={c + system} className="plan">
-            <title>The Remnant gathers here</title>
-            <path d={`M${x} ${y}Q${(x + to[0]) / 2 + 22} ${(y + to[1]) / 2 - 26} ${to[0]} ${to[1]}`} className="threat" />
-            <circle cx={x} cy={y} r="9" fill="none" stroke={PEOPLE_COLOR.remnant} strokeWidth="2" className="pulse" />
-            <path d={`M${x - 7} ${y - 13}l7 -5l7 5`} fill="none" stroke="#ffb08a" strokeWidth="2" />
-          </g>
-        );
-      })}
-      {s.world?.quarrel && <Quarrel m={m} />}
-      <Scans m={m} />
-      {s.fleets.filter((f) => f.phase !== "home").map((f) => {
-        const n = systemOf(f.coord), p = fleetAt(f, now);
-        const end = f.phase === "out" ? f.arrivesAt : f.phase === "back" ? f.returnsAt ?? now : now;
-        const label = f.phase === "out" ? `Fleet to ${f.coord}, ${duration(end - now)}` : f.phase === "back" ? `Fleet coming home, ${duration(end - now)}` : `Fleet on ${f.coord}`;
-        return (
-          <Mover key={f.id} points={path(n, f.coord)} t={p.at} back={p.homeward} color={PEOPLE_COLOR[you]} label={label} onClick={() => onPick(n)}>
-            <ShipShape unit="escort" people={you} />
-            {f.partner && f.phase === "out" && <g transform="translate(-6 13) scale(.8)"><ShipShape unit="escort" people={f.partner.id} /></g>}
+        ); })()}
+        {raid && (
+          <Mover points={outOfFog(route(raidFrom(s), hit))} t={raidAt(raid, now)} color="#ff6a52" label={`Remnant raid, ${duration(raid.arrivesAt - now)}`} clock={until(raid.arrivesAt - now)} onClick={() => onPick(hit)}>
+            <ShipShape unit="raider" people="remnant" />
+            <g transform="translate(-14 -11) scale(.7)"><ShipShape unit="drone" people="remnant" /></g>
+            <g transform="translate(-14 11) scale(.7)"><ShipShape unit="drone" people="remnant" /></g>
           </Mover>
-        );
-      })}
-      {raid && (
-        <Mover points={raidPath} t={raidAt(raid, now)} color={PEOPLE_COLOR.remnant} label={`Remnant raid, ${duration(raid.arrivesAt - now)}`} onClick={() => onPick(hit)}>
-          <ShipShape unit="raider" people="remnant" />
-          <g transform="translate(-14 -11) scale(.7)"><ShipShape unit="drone" people="remnant" /></g>
-          <g transform="translate(-14 11) scale(.7)"><ShipShape unit="drone" people="remnant" /></g>
-        </Mover>
-      )}
-    </svg>
+        )}
+      </svg>
+    </>
   );
 }
 
 /** Scans that are running: a beam from your base, and a bar at the planet that fills up. One per planet: the first to finish. */
-function Scans({ m }: { m: Layout }) {
+function Scans({ m, open }: { m: Layout; open: (n: number) => boolean }) {
   const { save: s, now } = useFrontier();
   const first = F.planets(s).flatMap((p) => p.scanning.slice(0, 1));
-  return first.map((j) => {
-    const n = systemOf(j.coord), [x, y] = dotAt(m, n, Number(j.coord.split(":")[2])), w = 34;
-    // Beside the planet, away from its star, so it covers neither the star nor its name. Straight above or below: over it.
-    const dx = x - m.at[n][0], beside = Math.abs(dx) > 12, by = beside ? y - 2.5 : y + (y > m.at[n][1] ? 14 : -19);
+  return first.map((j, i) => {
+    const n = systemOf(j.coord), [sx, sy] = m.at[n], w = 34;
+    // In a system you don't know there are no planets to point at yet: the bars stand in a row under the signal.
+    const row = first.slice(0, i).filter((x) => systemOf(x.coord) === n).length;
+    const [x, y] = open(n) ? dotAt(m, n, slotOf(j.coord)) : [sx, sy];
+    const dx = x - sx, beside = open(n) && Math.abs(dx) > 12, by = !open(n) ? sy + 48 * m.k + row * 12 : beside ? y - 2.5 : y + (y > sy ? 14 : -19);
     const bx = Math.max(4, Math.min(m.w - w - 4, beside ? (dx > 0 ? x + 14 : x - 14 - w) : x - w / 2));
     const label = `${scanDef(j.kind).name} of ${j.coord}, ${duration(j.finishesAt - now)}`;
     return (
       <g key={j.id} className="scan-mark" role="img" aria-label={label}>
         <title>{label}</title>
         <path d={line([m.at[1], [x, y]])} className="beam" />
-        <circle cx={x} cy={y} r="8" className="pulse" />
-        <circle cx={x} cy={y} r="8" />
+        <circle cx={x} cy={y} r="10" className="pulse" />
+        <circle cx={x} cy={y} r="10" />
         <rect x={bx - 2} y={by - 2} width={w + 4} height="9" rx="4.5" className="track" />
         <rect x={bx} y={by} width={w * doneShare(j.startedAt, j.finishesAt, now)} height="5" rx="2.5" className="fill" />
       </g>
@@ -186,13 +221,12 @@ function Scans({ m }: { m: Layout }) {
   });
 }
 
-/** Two factions fighting it out: sparks between their worlds. */
-function Quarrel({ m }: { m: Layout }) {
+/** Two factions fighting it out: sparks between their worlds, as far as you can see them. */
+function Quarrel({ m, seen }: { m: Layout; seen: (n: number) => boolean }) {
   const { save: s } = useFrontier();
-  const [a, b] = s.world!.quarrel!.pair.map((id): Point => {
-    const c = s.factions!.of[id].planets.at(-1);
-    return c ? dotAt(m, systemOf(c), Number(c.split(":")[2])) : m.at[s.factions!.camp];
-  });
+  const where = s.world!.quarrel!.pair.map((who) => { const c = s.factions!.of[who].planets.at(-1); return c ? { n: systemOf(c), p: dotAt(m, systemOf(c), slotOf(c)) } : { n: s.factions!.camp, p: m.at[s.factions!.camp] }; });
+  if (!where.every((x) => seen(x.n))) return null;
+  const [a, b] = where.map((x) => x.p);
   return (
     <g className="plan">
       <title>Two factions are fighting</title>
@@ -202,28 +236,28 @@ function Quarrel({ m }: { m: Layout }) {
   );
 }
 
-function Key({ systems }: { systems: SystemView[] }) {
+export function Key({ systems }: { systems: SystemView[] }) {
   const { save: s } = useFrontier();
   const seen = new Set(systems.flatMap((v) => v.dots.map((d) => d.holder)));
-  const items: [string, string][] = [["You", PEOPLE_COLOR[s.race]], ["Remnant", PEOPLE_COLOR.remnant], ...FACTIONS.filter((f) => seen.has(f.id) || (f.id === "drift" && s.factions)).map((f): [string, string] => [f.name, PEOPLE_COLOR[f.id]]), ["Unclaimed", WILD]];
+  const items: [string, string][] = [["You", PEOPLE_COLOR[s.race]], ["Remnant", PEOPLE_COLOR.remnant], ...FACTIONS.filter((f) => seen.has(f.id)).map((f): [string, string] => [f.name, PEOPLE_COLOR[f.id]]), ["Unclaimed", WILD]];
   return <div className="map-key">{items.map(([n, c]) => <span key={n}><i style={{ background: c }} />{n}</span>)}<span><i className="open" />Not scanned</span></div>;
 }
 
-/** The planets of one system, one line each. */
-export function PlanetRows({ n }: { n: number }) {
+/** The planets of one system, one line each. A signal only shows that something is there. */
+export function PlanetRows({ v }: { v: SystemView }) {
   const g = useFrontier();
-  const s = g.save;
+  const s = g.save, open = v.sight === "open";
   return (
     <div className="rows">
-      {F.planets(s).filter((p) => p.system === n).map((p) => {
+      {F.planets(s).filter((p) => p.system === v.n).map((p) => {
         const owner = p.owner === "home" ? "home" : p.colony ? "yours" : p.known;
         return (
           <button key={p.coord} className={`row planet-row ${g.target === p.coord ? "on" : ""}`} onClick={() => (p.owner === "home" ? g.setView("base") : g.setTarget(p.coord))}>
-            <PlanetArt kind={p.kind} id={p.coord} size={38} hidden={!p.known && !p.colony && !p.faction} role={p.colony?.role} level={p.colony?.level} lost={!!p.colony?.occupier} tone={PEOPLE_COLOR[s.race]} />
+            <PlanetArt kind={p.kind} id={p.coord} size={38} hidden={!open || (!p.known && !p.colony && !p.faction)} role={p.colony?.role} level={p.colony?.level} lost={!!p.colony?.occupier} tone={PEOPLE_COLOR[s.race]} />
             <span className="grow" style={{ textAlign: "left" }}>
-              {p.owner === "home" ? s.homeName : p.name} <span className="mono muted" style={{ fontSize: 11 }}>{p.coord}</span>
+              {p.owner === "home" ? s.homeName : open ? p.name : `Signal ${"ABCDEF"[p.slot - 1]}`} <span className="mono muted" style={{ fontSize: 11 }}>{p.coord}</span>
               <div className="muted" style={{ fontSize: 12 }}>
-                {owner === "home" ? "your base" : p.colony ? <span className={p.colony.occupier ? "danger-text" : "teal"}>{p.colony.occupier ? "occupied by the Remnant" : `yours · ${roleDef(p.colony.role).name} ${p.colony.level}`}</span> : p.faction ? <span style={{ color: PEOPLE_COLOR[p.faction] }}>{factionDef(p.faction).name}</span> : owner === "remnant" ? `Remnant${p.defence ? ` · ${range(p.defence.drones)} drones, ${range(p.defence.turrets)} turrets` : ""}` : owner === "wild" ? "unclaimed" : "not scanned yet"}
+                {!open ? "scan it to see what it is" : owner === "home" ? "your base" : p.colony ? <span className={p.colony.occupier ? "danger-text" : "teal"}>{p.colony.occupier ? "occupied by the Remnant" : `yours · ${roleDef(p.colony.role).name} ${p.colony.level}`}</span> : p.faction ? <span style={{ color: PEOPLE_COLOR[p.faction] }}>{factionDef(p.faction).name}</span> : owner === "remnant" ? `Remnant${p.defence ? ` · ${range(p.defence.drones)} drones, ${range(p.defence.turrets)} turrets` : ""}` : owner === "wild" ? "unclaimed" : "not scanned yet"}
               </div>
               {p.scanning.map((j) => <ScanBar key={j.id} job={j} named />)}
             </span>
@@ -232,44 +266,5 @@ export function PlanetRows({ n }: { n: number }) {
         );
       })}
     </div>
-  );
-}
-
-const systemTitle = (s: F.FSave, n: number) => <>{nameOfSystem(s, n)} <span className="muted mono" style={{ fontSize: 12 }}>7:{n}</span></>;
-const systemMeta = (s: F.FSave, n: number) => (n === 1 ? "home" : `${s.factions?.camp === n ? "Drift camp · " : ""}distance ${n - 1}`);
-
-const VIEW_KEY = "afternet.map";
-const storedList = () => { try { return localStorage.getItem(VIEW_KEY) === "list"; } catch { return false; } };
-
-export function SectorScreen() {
-  const g = useFrontier();
-  const s = g.save;
-  const [list, setList] = useState(storedList);
-  const [picked, setPicked] = useState(() => (s.incoming ? raidTarget(s.incoming) : 1));
-  const systems = viewSystems(s);
-  const show = (v: boolean) => { setList(v); try { localStorage.setItem(VIEW_KEY, v ? "list" : "map"); } catch { /* only a preference */ } };
-  return (
-    <>
-      <PageHead path="sector/7" title={armName(s.seed)} sub="Pick a system to see its planets. The further out, the richer and the better guarded.">
-        <div className="seg" role="group" aria-label="Show as">
-          <button aria-pressed={!list} onClick={() => show(false)}>Map</button>
-          <button aria-pressed={list} onClick={() => show(true)}>List</button>
-        </div>
-      </PageHead>
-      {list ? (
-        <div className="grid g3">{SYSTEMS.map((n) => <Panel key={n} title={systemTitle(s, n)} meta={systemMeta(s, n)}><PlanetRows n={n} /></Panel>)}</div>
-      ) : (
-        <div className="map-screen">
-          <div className="map-box">
-            <SectorMap systems={systems} picked={picked} onPick={setPicked} />
-            <Key systems={systems} />
-          </div>
-          <Panel title={systemTitle(s, picked)} meta={systemMeta(s, picked)}>
-            <PlanetRows n={picked} />
-            <p className={ownsSystem(s, picked) ? "teal" : "muted"} style={{ fontSize: 12, margin: "10px 0 0" }}>{ownsSystem(s, picked) ? "Yours: " : "Hold every planet here: "}{SYSTEM_BONUS[picked].replace(/^\w/, (c) => c.toLowerCase())}.</p>
-          </Panel>
-        </div>
-      )}
-    </>
   );
 }

@@ -8,6 +8,7 @@ import * as F from "@/game/frontier/engine";
 import * as D from "@/game/frontier/diplomacy";
 import { nameOfSystem } from "@/game/frontier/colonies";
 import { ALLY_AT, ALLY_HELP, ALLY_LEAVES, FACTIONS, FRIENDLY, factionDef, giftCost, isAlly, isBetrayed, isCold, isFriendly, type FactionDef, type FactionId } from "@/game/frontier/factions";
+import { sightAt } from "@/game/frontier/fog";
 import { planetAt } from "@/game/frontier/sector";
 import { BROKEN_TRUST, askText, keptTrust } from "@/game/frontier/promises";
 import { Countdown, PageHead, Panel, RewardLine, fmt, when } from "../ui";
@@ -83,7 +84,7 @@ function Intel() {
     <>
       <p className="muted" style={{ fontSize: 13, margin: "0 0 8px" }}>Intel: loot, defences and alert of one planet, at once and unnoticed. Every {D.INTEL_EVERY_H} h.</p>
       <div className="exchange">
-        <label>Planet<select className="field" value={target} onChange={(e) => setCoord(e.target.value)}>{open.map((p) => <option key={p.coord} value={p.coord}>{p.coord} {p.name}</option>)}</select></label>
+        <label>Planet<select className="field" value={target} onChange={(e) => setCoord(e.target.value)}>{open.map((p) => <option key={p.coord} value={p.coord}>{p.coord} {sightAt(g.save, p.coord) === "open" ? p.name : "unknown world"}</option>)}</select></label>
         <button className="btn" disabled={!!blocked || !target || !g.canAfford(cost)} onClick={() => { if (target && g.run((s, t) => D.buyIntel(s, target, t), "The Drift told you what they saw.")) g.setTarget(target); }}>{cost.data ? `Ask for ${cost.data} Data` : "Ask, free"}</button>
       </div>
     </>

@@ -64,3 +64,6 @@
 | 2026-12-23 | The Combine market also stands on the Base screen, 3 for 1 instead of 4, and says how to open it | Kevin never found a trade post. No second market next to it |
 | 2026-12-23 | **A forecast before every fight** (Plan 6), based only on your scans | One power number misled: what you send matters more than how much. Losing should be a risk you took, not a surprise |
 | 2026-12-23 | Minerals buy speed (full burn) and go into the war stockpile | They piled up from the second week. Speed is a choice you can want on any day |
+| 2026-12-23 | **Fog hides systems you have not reached** (Plan 6, 1.1); sight is computed from scans, landings and colonies | Seeing everything on day one left nothing to discover. Nothing to store means nothing to get out of step |
+| 2026-12-23 | **One main mission** instead of a list of objectives (Plan 6, 2.1); objectives stay as side goals | Kevin did not know what to do or why. One next step with a button answers both |
+| 2026-12-23 | The map is the main screen and ten menu items became four (Plan 6, 5.1) | The world is the game; the tables are tools. Every screen kept its own address |

@@ -16,3 +16,13 @@ export function neutral(s: F.FSave) {
   for (const f of Object.values(s.factions!.of)) f.trust = 0;
   return s;
 }
+
+/** Every system in sight, for tests about something other than the fog. */
+export function lifted(s: F.FSave) {
+  for (let n = 2; n <= 9; n++) {
+    const c = `7:${n}:1`;
+    s.planets[c] ??= { alert: 0, alertAt: s.createdAt, lostDrones: 0, lostTurrets: 0, lostAt: s.createdAt, taken: 0, takenAt: s.createdAt, adapted: 0 };
+    s.planets[c].landed = true;
+  }
+  return s;
+}

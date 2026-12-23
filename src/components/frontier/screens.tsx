@@ -54,7 +54,7 @@ function HeatMeter() {
   );
 }
 
-function Incoming() {
+export function Incoming() {
   const g = useFrontier();
   const r = g.save.incoming;
   if (!r) return null;
@@ -81,7 +81,7 @@ function Incoming() {
   );
 }
 
-function ReinforceCard({ f }: { f: F.Fleet }) {
+export function ReinforceCard({ f }: { f: F.Fleet }) {
   const g = useFrontier();
   const [extra, setExtra] = useState<Record<ShipId, number>>(F.fleetSet({}));
   const r = f.reinforce!;
@@ -107,7 +107,7 @@ function ReinforceCard({ f }: { f: F.Fleet }) {
   );
 }
 
-function LandingCard({ f }: { f: F.Fleet }) {
+export function LandingCard({ f }: { f: F.Fleet }) {
   const g = useFrontier();
   const [claiming, setClaiming] = useState(false);
   const [role, setRole] = useState<RoleId | null>(null);
@@ -230,7 +230,7 @@ function Objectives() {
   const g = useFrontier();
   const open = F.F_OBJECTIVES.filter((o) => !g.save.objectivesDone.includes(o.id));
   return (
-    <Panel fold="objectives" open title="Objectives" meta={`${g.save.objectivesDone.length}/${F.F_OBJECTIVES.length}`}>
+    <Panel fold="objectives" title="Side goals" meta={`${g.save.objectivesDone.length}/${F.F_OBJECTIVES.length}`}>
       {open.length === 0 && <div className="empty">There is nothing left to prove. What remains is how this season ends.</div>}
       <div className="rows">
         {open.slice(0, 4).map((o, i) => (
@@ -251,7 +251,7 @@ export function CommandScreen() {
   const away = g.now - s.lastVisit;
   return (
     <>
-      <PageHead path={`command/${HOME_COORD}`} title={<>Commander <span className="teal">{s.alias}</span></>}
+      <PageHead path={`overview/${HOME_COORD}`} title={<>Commander <span className="teal">{s.alias}</span></>}
         sub={away > 15 * 60_000 ? `You were away for ${duration(away)}. ${s.homeName} kept working.` : `${s.homeName} · ${raceDef(s.race).name} · Sector 7`} />
       <div className="grid g3">
         <SeasonOver />
@@ -509,6 +509,17 @@ function TestSpeed() {
   );
 }
 
+/** For old phones, and for people who like it still. */
+function CalmMode() {
+  const { calm, setCalm } = useFrontier();
+  return (
+    <Panel title="Calm map">
+      <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>Everything stays visible, but nothing blinks or drifts. Easier on an older phone and its battery.</p>
+      <button className="btn" aria-pressed={calm} onClick={() => setCalm(!calm)}>{calm ? "Turn movement back on" : "Make it calm"}</button>
+    </Panel>
+  );
+}
+
 export function ProfileScreen() {
   const g = useFrontier();
   const s = g.save;
@@ -561,6 +572,7 @@ export function ProfileScreen() {
           </div>
         </Panel>
         <TestSpeed />
+        <CalmMode />
         <HallOfHonour />
         <Panel title="Start over">
           <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>A new season replaces this one{g.sync.link ? ", on your linked devices too" : ""}. Your hall of honour stays. Copy your save code first if you want to keep the rest.</p>

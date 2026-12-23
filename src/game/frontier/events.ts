@@ -6,11 +6,12 @@ import { canPay, pay } from "../economy";
 import { rand } from "../rand";
 import { MAX_BULWARK } from "./config";
 import { activeColonies } from "./colonies";
-import { GameError, addHeat, addLog, advance, coolTo, theName, type FSave } from "./engine";
-import { FACTIONS, isBetrayed, shiftTrust, trustOf, type FactionId } from "./factions";
+import { GameError, addHeat, addLog, advance, coolTo, fullIntel, theName, type FSave } from "./engine";
+import { FACTIONS, factionAt, isBetrayed, shiftTrust, trustOf, type FactionId } from "./factions";
 import { learnPlan } from "./plans";
 import { dayOf } from "./season";
-import { planetAt } from "./sector";
+import { HUNT_H } from "./missions";
+import { planetAt, sector } from "./sector";
 import { theOther } from "./world";
 
 const H = 3_600_000;
@@ -144,9 +145,28 @@ export function endQuarrel(s: FSave, at: number) {
   }
 }
 
+// ---------- the damaged scout (Plan 6, 2.2) ----------
+
+/** Where the scout flies home to: the closest Remnant world. */
+const scoutHome = (s: FSave) => sector(s.seed).find((p) => p.system > 1 && p.owner === "remnant" && !s.colonies[p.coord] && !factionAt(s, p.coord))?.coord;
+const SCOUT: EventDef = {
+  key: "scout", title: "A damaged scout",
+  text: (s) => `It came out of the fog with one engine burning, and it is drifting towards ${s.homeName}. No markings you know. Its eye keeps turning to your lights. In a day it will have repaired itself.`,
+  options: () => [
+    { label: "Shoot it down", text: "+300 Metals and +80 Data from the wreck. Somebody will miss it: a search party comes for your base within a day.", run: (x, at) => { gain(x, { metals: 300, data: 80 }); x.story!.scout = "shot"; x.story!.huntAt = at + HUNT_H * H; return "The scout broke up over your base. For a moment every channel was silent. Then something, far away, began to call its number."; } },
+    { label: "Let it go, and follow", text: "You learn which world it calls home. They learn where you live: Heat +2.", run: (x, at) => { const c = scoutHome(x); x.story!.scout = "followed"; if (c) x.intel[c] = { ...x.intel[c], ...fullIntel(x, c, at) }; addHeat(x, at, 2); return c ? `The scout limped home to ${planetAt(x.seed, c)!.name} (${c}). Now you know that world, and it knows yours.` : "The scout vanished into the fog."; } },
+    { label: "Turn off every light", text: "You hide until it is gone. Nothing won, nobody warned.", run: (x) => { x.story!.scout = "hid"; return "The base went dark for a night. The scout blinked twice, and drifted on."; } },
+  ],
+};
+export function raiseScout(s: FSave, at: number) {
+  s.story!.scoutAt = undefined;
+  s.world!.event = { key: SCOUT.key, at, until: at + EVENT_WAIT_H * H, seed: s.seed };
+  addLog(s, "event", "A damaged ship is drifting towards your base. It isn't one of yours.", at);
+}
+
 // ---------- the schedule ----------
 
-export const eventDef = (key: string) => (key === QUARREL.key ? QUARREL : EVENTS.find((e) => e.key === key)!);
+export const eventDef = (key: string) => (key === QUARREL.key ? QUARREL : key === SCOUT.key ? SCOUT : EVENTS.find((e) => e.key === key)!);
 export const eventOptions = (s: FSave, e: WorldEvent) => eventDef(e.key).options(s, e);
 
 /** Why you can't pick an option now, or null. */

@@ -8,6 +8,7 @@ import { MAX_ALERT, ROLES, SCANS, roleDef, type RoleId, type ShipId } from "@/ga
 import { turretsAt } from "@/game/frontier/colonies";
 import { FACTIONS, factionDef, isFriendly, type FactionId } from "@/game/frontier/factions";
 import { forecastLanding } from "@/game/frontier/forecast";
+import { sightAt } from "@/game/frontier/fog";
 import { JOINT_EVERY_H, JOINT_TRAIT, cutOf, jointBlocked, partnerShips } from "@/game/frontier/joint";
 import { PlanetArt } from "../art";
 import { IconClose } from "../icons";
@@ -19,7 +20,7 @@ import { TurnWorld } from "./path";
 import { PEOPLE_COLOR } from "./ships";
 import { useFrontier } from "./state";
 
-function Sheet({ title, coord, meta, onClose, children }: { title: ReactNode; coord: string; meta?: ReactNode; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, coord, meta, onClose, children }: { title: ReactNode; coord?: string; meta?: ReactNode; onClose: () => void; children: ReactNode }) {
   const phone = usePhone();
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -41,9 +42,9 @@ function Sheet({ title, coord, meta, onClose, children }: { title: ReactNode; co
   return (
     <>
       {phone && <div className="sheet-backdrop" onClick={onClose} />}
-      <section ref={box} className="planet-sheet" role="dialog" aria-modal={phone} aria-label={`Planet ${coord}`} tabIndex={-1}>
+      <section ref={box} className="planet-sheet" role="dialog" aria-modal={phone} aria-label={coord ? `Planet ${coord}` : typeof title === "string" ? title : undefined} tabIndex={-1}>
         <header className="sheet-h">
-          <h2>{title} <span className="muted mono">{coord}</span></h2>
+          <h2>{title}{coord && <> <span className="muted mono">{coord}</span></>}</h2>
           {meta && <span className="mono muted">{meta}</span>}
           <button className="icon-btn" aria-label="Close" onClick={onClose}><IconClose /></button>
         </header>
@@ -80,7 +81,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
   const p = F.planets(s).find((x) => x.coord === coord)!;
   const [send, setSend] = useState<Record<ShipId, number>>(F.fleetSet({}));
   const [order, setOrder] = useState("");
-  const owner = p.known;
+  const owner = p.known, open = sightAt(s, coord) === "open";
   const [burn, setBurn] = useState(false);
   const mins = F.flightMinutes(s, coord, send, burn);
   const fuel = F.flightFuel(s, coord, send, burn);
@@ -94,7 +95,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
   const along = partner ? partnerShips(s, partner, send) : null;
   const mine = F.power(send) + (along ? F.power(along) : 0);
   const odds = forecastLanding(s, coord, send, partner || undefined);
-  if (p.faction) {
+  if (p.faction && open) {
     const f = factionDef(p.faction);
     return (
       <Sheet title={p.name} coord={p.coord} meta={f.name} onClose={onDone}>
@@ -109,14 +110,14 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
     );
   }
   return (
-    <Sheet title={p.name} coord={p.coord} meta={c ? (c.occupier ? "occupied" : "yours") : owner === "wild" ? "unclaimed" : owner ?? "unknown"} onClose={onDone}>
+    <Sheet title={open ? p.name : "Unknown world"} coord={p.coord} meta={c ? (c.occupier ? "occupied" : "yours") : owner === "wild" ? "unclaimed" : owner ?? "unknown"} onClose={onDone}>
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
         <PlanetArt kind={p.kind} id={p.coord} size={72} hidden={!p.known && !p.colony && !p.faction} role={c?.role} level={c?.level} lost={!!c?.occupier} tone={PEOPLE_COLOR[s.race]} />
         {c ? <dl className="kv" style={{ flex: "1 1 240px" }}>
           <dt>Role</dt><dd>{roleDef(c.role).name} {c.level}</dd>
           {c.occupier ? <><dt>Occupiers</dt><dd className="gold"><ForceLine force={c.occupier} /></dd></> : <><dt>Turrets</dt><dd>{turretsAt(s, coord)}</dd><dt>Guard</dt><dd><ForceLine force={c.guard} /></dd></>}
         </dl> : <dl className="kv" style={{ flex: "1 1 240px" }}>
-          <dt>Kind</dt><dd>{p.kind}</dd>
+          <dt>Kind</dt><dd>{open ? p.kind : "?"}</dd>
           <dt>Distance</dt><dd>{p.system - 1}</dd>
           <dt>Owner</dt><dd>{owner === "remnant" ? <span className="gold">Remnant</span> : owner === "wild" ? "unclaimed" : "? (surface scan)"}</dd>
           <dt>Defences</dt><dd>{p.defence ? <>{range(p.defence.drones)} drones · {range(p.defence.turrets)} turrets{!p.defence.exact && <span className="muted"> (estimate)</span>}</> : owner === "wild" ? "none" : "?"}</dd>
