@@ -5,6 +5,7 @@ import { LANES, SYSTEM_COUNT } from "./config";
 import { suppliedSystems, systemOf } from "./colonies";
 import type { Fleet, FSave, Raid } from "./engine";
 import { FACTIONS, factionAt, isFriendly, type FactionId } from "./factions";
+import { planTarget } from "./plans";
 import { sector } from "./sector";
 
 export type Holder = "you" | "remnant" | "wild" | "unknown" | FactionId;
@@ -77,3 +78,12 @@ export function raidFrom(s: FSave): number {
 }
 export const raidAt = (r: Raid, now: number) => share(now, r.launchedAt, r.arrivesAt);
 export const raidTarget = (r: Raid) => (r.target ? systemOf(r.target) : 1);
+
+/** Where the Remnant gathers, as far as you know, and which system it threatens from there. */
+export function gatherings(s: FSave): { at: string; system: number }[] {
+  const plan = s.world?.plan, blockade = s.world?.blockade;
+  return [
+    ...(plan?.known ? [{ at: plan.staging, system: planTarget(s, plan) }] : []),
+    ...(blockade ? [{ at: blockade.staging, system: blockade.system }] : []),
+  ];
+}

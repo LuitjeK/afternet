@@ -8,8 +8,7 @@ import { nameOfSystem, ownsSystem, systemOf } from "@/game/frontier/colonies";
 import { SYSTEM_BONUS, roleDef } from "@/game/frontier/config";
 import * as F from "@/game/frontier/engine";
 import { FACTIONS, factionDef } from "@/game/frontier/factions";
-import { SYSTEMS, fleetAt, raidAt, raidFrom, raidTarget, route, viewLanes, viewSystems, type Holder, type SystemView } from "@/game/frontier/map";
-import { planTarget } from "@/game/frontier/plans";
+import { SYSTEMS, fleetAt, gatherings, raidAt, raidFrom, raidTarget, route, viewLanes, viewSystems, type Holder, type SystemView } from "@/game/frontier/map";
 import { RINGS } from "@/game/frontier/finale";
 import { armName } from "@/game/frontier/sector";
 import { actAt } from "@/game/frontier/season";
@@ -130,10 +129,10 @@ function SectorMap({ systems, picked, onPick }: { systems: SystemView[]; picked:
           </g>
         );
       })}
-      {[s.world?.plan?.known ? s.world.plan.staging : null, s.world?.blockade?.staging ?? null].filter((c): c is string => !!c).map((c, i) => {
-        const [x, y] = dotAt(m, systemOf(c), Number(c.split(":")[2])), to = m.at[i ? s.world!.blockade!.system : planTarget(s, s.world!.plan!)];
+      {gatherings(s).map(({ at: c, system }) => {
+        const [x, y] = dotAt(m, systemOf(c), Number(c.split(":")[2])), to = m.at[system];
         return (
-          <g key={c + i} className="plan">
+          <g key={c + system} className="plan">
             <title>The Remnant gathers here</title>
             <path d={`M${x} ${y}Q${(x + to[0]) / 2 + 22} ${(y + to[1]) / 2 - 26} ${to[0]} ${to[1]}`} className="threat" />
             <circle cx={x} cy={y} r="9" fill="none" stroke={PEOPLE_COLOR.remnant} strokeWidth="2" className="pulse" />
