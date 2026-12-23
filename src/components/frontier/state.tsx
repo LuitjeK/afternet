@@ -27,6 +27,8 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
   const [now, setNow] = useState(() => gameTime(initialClock));
   const [view, setViewState] = useState<FView>("sector");
   const [target, setTarget] = useState<string | null>(null);
+  /** The system picked on the map. Kept here, so the mission can point at one from any screen. */
+  const [system, setSystem] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: "error" | "ok" } | null>(null);
   const [briefing, setBriefing] = useState(() => briefingFor(initialSave, initialSave.visit, gameTime(initialClock)));
   const [calm, setCalmState] = useState(() => { try { return localStorage.getItem("afternet.calm") === "1"; } catch { return false; } });
@@ -83,6 +85,7 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
     if (location.hash !== `#${v}`) location.hash = v;
     setViewState(v);
     setTarget(null);
+    setSystem(null);
     window.scrollTo({ top: 0 });
   }, []);
 
@@ -143,7 +146,7 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
   const canAfford = (c: Cost) => (Object.keys(c) as Stock[]).every((k) => live.stock[k] >= (c[k] ?? 0));
   const queue = (kind: F.FQueue["kind"]) => save.queues.filter((q) => q.kind === kind && q.finishesAt > now);
 
-  return { save, now, view, setView, target, setTarget, toast, setToast, stock: live.stock, levels, rates, cap, canAfford, queue, briefing, setBriefing, run, speed: clock.speed, setSpeed, replaceSave, sync, calm, setCalm };
+  return { save, now, view, setView, target, setTarget, system, setSystem, toast, setToast, stock: live.stock, levels, rates, cap, canAfford, queue, briefing, setBriefing, run, speed: clock.speed, setSpeed, replaceSave, sync, calm, setCalm };
 }
 
 type Frontier = ReturnType<typeof useFrontierState>;
