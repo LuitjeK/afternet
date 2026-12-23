@@ -19,7 +19,7 @@ export const REPORTERS: Reporter[] = [
 ];
 export type StoryKind = "won" | "lost" | "claimed" | "fell" | "raidHeld" | "raidHit" | "caught" | "find" | "settled" | "neighbour" | "blockade" | "forge" | "foiled" | "quarrel" | "quiet";
 export interface Story { kind: StoryKind; n: number; place: string; at: number; weight: number; detail?: string }
-export interface Issue { day: number; reporter: Reporter; lead: { head: string; body: string }; short: { head: string; body: string }[]; ad: string; weather: string }
+export interface Issue { day: number; reporter: Reporter; lead: { kind: StoryKind; head: string; body: string }; short: { head: string; body: string }[]; ad: string; weather: string }
 
 const WEIGHT: Record<StoryKind, number> = { fell: 9, raidHit: 8, claimed: 7, caught: 6, raidHeld: 5, find: 5, won: 4, lost: 4, settled: 3, neighbour: 6, blockade: 6, forge: 5, foiled: 6, quarrel: 3, quiet: 0 };
 
@@ -114,9 +114,9 @@ export function newsToday(s: FSave, now: number): Issue | null {
   const write = (x: Story, i: number) => {
     const [head, body] = pick(LINES[reporter.id][x.kind], seed + i * 17 + 3);
     const fill = (t: string) => t.replaceAll("{p}", x.place).replaceAll("{c}", s.alias).replaceAll("{h}", s.homeName).replaceAll("{d}", x.detail ?? "").replaceAll("{n}", x.n === 1 ? "One fight" : `${x.n} fights`).replace(/^./, (c) => c.toUpperCase());
-    return { head: fill(head), body: fill(body) };
+    return { kind: x.kind, head: fill(head), body: fill(body) };
   };
-  const [lead, ...short] = list.slice(0, 4).map(write), act = ACTS.find((a) => a.from === day);
+  const [lead, ...rest] = list.slice(0, 4).map(write), short: Issue["short"] = rest.map(({ head, body }) => ({ head, body })), act = ACTS.find((a) => a.from === day);
   if (act) short.unshift({ head: `The sector enters "${act.name}"`, body: `${act.they} ${factionDef(reporter.id).name} readers are advised to keep a bag packed.` });
   return { day: dayNumber(s, now), reporter, lead, short, ad: pick(ADS, seed + 5), weather: pick(WEATHER, seed + 6) };
 }

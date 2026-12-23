@@ -3,7 +3,8 @@ import * as F from "@/game/frontier/engine";
 import { battle } from "@/game/frontier/combat";
 import { FILM_S, beats, gunFor, lastWord, scenes, type Doomed, turnText, turningPoint } from "@/game/frontier/film";
 import { chapterMoment, momentsSince } from "@/game/frontier/moments";
-import { REPORTERS, countLines, newsToday, newsUnread, readNews, storiesOf } from "@/game/frontier/news";
+import { PIX_H, PIX_W, drawStory } from "@/components/frontier/pixels";
+import { REPORTERS, countLines, newsToday, newsUnread, readNews, storiesOf, type StoryKind } from "@/game/frontier/news";
 import { worlds } from "@/game/frontier/front";
 import { lifted, start } from "./help";
 
@@ -141,4 +142,18 @@ it("the paper knows about neighbours and plans, not only about you", () => {
   F.addLog(s, "season", "x", T0 + 5 * H, { kind: "neighbour", place: "Grell I" });
   expect(storiesOf(s, T0, T0 + DAY).map((x) => x.kind)).toContain("neighbour");
   expect(JSON.stringify(newsToday(s, T0 + DAY + H))).toContain("Grell I");
+});
+
+it("the paper has its own picture for every kind of news, the same each time you look", () => {
+  const kinds: StoryKind[] = ["won", "lost", "claimed", "fell", "raidHeld", "raidHit", "caught", "find", "settled", "neighbour", "blockade", "forge", "foiled", "quarrel", "quiet"];
+  const seen = kinds.map((k) => {
+    const dots = drawStory(k, 7), on = dots.filter(Boolean).length / dots.length;
+    expect(dots.length).toBe(PIX_W * PIX_H);
+    expect(drawStory(k, 7)).toEqual(dots);
+    expect(on, k).toBeGreaterThan(0.03);
+    expect(on, k).toBeLessThan(0.6);
+    return dots.join("");
+  });
+  // A plan you broke up looks like a fight you won.
+  expect(new Set(seen).size).toBe(kinds.length - 1);
 });
