@@ -9,8 +9,9 @@ import { AREAS, BREAKTHROUGHS, MAX_BREAKTHROUGHS, breakDef, mine, remnantTakes, 
 import { missing, studyNeeds } from "@/game/frontier/needs";
 import { offerSize } from "@/game/frontier/races";
 import { spec } from "@/game/frontier/specs";
-import { CostLine, Countdown, PageHead, Panel, Progress, duration, fmt } from "../ui";
+import { Countdown, PageHead, Panel, Progress, duration, fmt } from "../ui";
 import { Needs, useLive } from "./needs";
+import { Price } from "./parts";
 import { useFrontier } from "./state";
 
 /** The choice itself: what you gain, and what the Remnant walks away with. */
@@ -65,7 +66,7 @@ function StudyPanel() {
         <Progress startedAt={study.startedAt} endsAt={study.finishesAt} now={g.now} tone="blue" />
       </> : (
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <CostLine cost={cost} have={g.stock} />
+          <Price cost={cost} />
           <span className="muted mono" style={{ fontSize: 12 }}>{duration(seconds * 1000)}</span>
           <button className="btn primary" style={{ marginLeft: "auto" }} disabled={blocked || !g.canAfford(cost)} onClick={() => g.run((s, t) => F.startStudy(s, t), "Study started.")}>Start study</button>
           <Needs needs={needs} />
@@ -75,7 +76,7 @@ function StudyPanel() {
         <div className="deal">
           <p style={{ margin: "0 0 6px", fontSize: 13 }}><span className="teal">You already hear it coming:</span></p>
           <div className="rows">{ahead.map((id) => <div key={id} className="row" style={{ fontSize: 13, padding: "7px 0" }}><span className="grow"><b style={{ fontWeight: 600 }}>{breakDef(id).name}</b> <span className="muted">{AREAS[breakDef(id).area]} · {breakDef(id).mine}</span></span></div>)}</div>
-          {!study && <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 8 }}><CostLine cost={skip} have={g.stock} /><button className="btn sm" style={{ marginLeft: "auto" }} disabled={!g.canAfford(skip)} onClick={() => g.run((s, t) => F.lookFurther(s, t), "You listen for something else.")}>Look for others</button></div>}
+          {!study && <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 8 }}><Price cost={skip} /><button className="btn sm" style={{ marginLeft: "auto" }} disabled={!g.canAfford(skip)} onClick={() => g.run((s, t) => F.lookFurther(s, t), "You listen for something else.")}>Look for others</button></div>}
         </div>
       )}
     </Panel>

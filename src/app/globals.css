@@ -579,3 +579,15 @@ details.fold[open] > summary::after { content: "▴"; }
 .ending-cols { display: grid; gap: 18px; }
 @media (min-width: 800px) { .ending-cols { grid-template-columns: 1fr 1.2fr; } }
 .ending-cols .letter p { font-size: 13px; }
+
+/* Prices, forecasts and report tabs (Plan 6) */
+.price { display: inline-flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; }
+.price .wait { font-size: 12px; white-space: nowrap; }
+.forecast { display: grid; gap: 5px; margin: 0 0 12px; font-size: 13px; }
+.forecast .muted { font-size: 12px; }
+.forecast-bar { height: 8px; border-radius: 4px; background: #ffffff12; overflow: hidden; }
+.forecast-bar > i { display: block; height: 100%; border-radius: 4px; background: currentColor; transition: width .3s; }
+.report-tabs { margin-bottom: 14px; }
+.report-tabs button { min-height: 40px; padding: 0 16px; }
+.burn { display: grid; grid-template-columns: 20px 1fr; gap: 10px; align-items: start; font-size: 13px; margin: 0 0 12px; cursor: pointer; }
+.burn input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--teal); }

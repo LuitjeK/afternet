@@ -10,8 +10,9 @@ import { nameOfSystem } from "@/game/frontier/colonies";
 import { ALLY_AT, ALLY_HELP, ALLY_LEAVES, FACTIONS, FRIENDLY, factionDef, giftCost, isAlly, isBetrayed, isCold, isFriendly, type FactionDef, type FactionId } from "@/game/frontier/factions";
 import { planetAt } from "@/game/frontier/sector";
 import { BROKEN_TRUST, askText, keptTrust } from "@/game/frontier/promises";
-import { CostLine, Countdown, PageHead, Panel, RewardLine, fmt, when } from "../ui";
+import { Countdown, PageHead, Panel, RewardLine, fmt, when } from "../ui";
 import { Emblem } from "./ships";
+import { Price } from "./parts";
 import { useFrontier } from "./state";
 import { Messages } from "./world";
 
@@ -66,7 +67,7 @@ function Warband() {
   return (
     <>
       <p className="muted" style={{ fontSize: 13, margin: "0 0 8px" }}>Warband: {D.WARBAND.escort} escorts and {D.WARBAND.striker} strikers, ready at once. Every {D.WARBAND_EVERY_H} h.</p>
-      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}><CostLine cost={cost} have={g.stock} />
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}><Price cost={cost} />
         <button className="btn" style={{ marginLeft: "auto" }} disabled={!!blocked || !g.canAfford(cost)} onClick={() => g.run((s, t) => D.hireWarband(s, t), "The warband has joined your fleet.")}>Hire them</button></div>
     </>
   );
@@ -172,7 +173,7 @@ function FactionCard({ f }: { f: FactionDef }) {
         {blocked && <p className="gold" style={{ fontSize: 12, margin: "6px 0 0" }}>{blocked}</p>}
       </div>
       <div className="deal" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <CostLine cost={cost} have={g.stock} />
+        <Price cost={cost} />
         <button className="btn sm" style={{ marginLeft: "auto" }} disabled={waiting || full || isBetrayed(s, f.id) || !g.canAfford(cost)} onClick={() => g.run((sv, t) => D.giveGift(sv, f.id, t), `They will remember it. Trust +${D.giftTrust(s, f.id)}.`)}>{full ? "Only deeds count now" : waiting ? `Next gift ${when(me.giftAt, g.now)}` : `Send a gift (+${D.giftTrust(s, f.id)})`}</button>
       </div>
       <Alliance f={f} />

@@ -1,0 +1,76 @@
+// An honest forecast of a fight, before you send anybody (Plan 6). It plays the battle many times with the real
+// rules and only with what you know: a rough scan gives a rough forecast, and no scan gives none.
+
+import { rand } from "../rand";
+import { battle, total, type Force, type Mods } from "./combat";
+import { SHIP_IDS, type ShipId } from "./config";
+import { defenceAgainst, groundMods, guardMods, landingMods, planets, power, raidMods, type FSave, type Raid, type Ships } from "./engine";
+import type { FactionId } from "./factions";
+import { bonusOf, ringNow } from "./finale";
+import { partnerShips } from "./joint";
+import { mine } from "./breakthroughs";
+import { projectOn } from "./war";
+
+export interface Forecast {
+  /** Share of the fights you win, 0 to 1. */
+  win: number;
+  /** Your own ships lost: a good day and a bad day. */
+  loss: [number, number];
+  /** The part of that force that is lost on average, 0 to 1. */
+  share: number;
+  /** Based on an estimate, so the truth can lie outside it. */
+  rough: boolean;
+}
+
+const RUNS = 48;
+const lostShips = (f: Force) => SHIP_IDS.reduce((a, k) => a + (f[k] ?? 0), 0);
+
+function sum(results: { won: boolean; lost: number }[], sent: number, rough: boolean): Forecast {
+  const lost = results.map((r) => r.lost).sort((a, b) => a - b), at = (q: number) => lost[Math.round(q * (lost.length - 1))];
+  return { win: results.filter((r) => r.won).length / results.length, loss: [at(0.1), at(0.9)], share: sent ? lost.reduce((a, b) => a + b, 0) / lost.length / sent : 0, rough };
+}
+const times = <T,>(f: (seed: number, i: number) => T) => Array.from({ length: RUNS }, (_, i) => f(7001 + i * 389, i));
+
+/** A landing, or freeing one of your own planets. Null when you know nothing about who waits there. */
+export function forecastLanding(s: FSave, coord: string, send: Partial<Ships>, partner?: FactionId): Forecast | null {
+  const p = planets(s).find((x) => x.coord === coord)!, sent = lostShips(send);
+  if (!sent) return null;
+  const free = p.colony?.occupier;
+  if (p.colony && !free) return null;
+  if (!free && !p.defence) return p.known === "wild" ? { win: 1, loss: [0, 0], share: 0, rough: false } : null;
+  const along = partner ? partnerShips(s, partner, send) : {};
+  const all: Force = Object.fromEntries(SHIP_IDS.map((k) => [k, (send[k] ?? 0) + ((along as Partial<Ships>)[k] ?? 0)]));
+  const range = ([lo, hi]: [number, number], r: number) => Math.round(lo + (hi - lo) * r);
+  const mine_ = sent / Math.max(1, lostShips(all));
+  const results = times((seed) => {
+    const them: Force = free ?? { drone: range(p.defence!.drones, rand(seed + 1)), turret: range(p.defence!.turrets, rand(seed + 2)) };
+    if (!total(them)) return { won: true, lost: 0 };
+    const res = battle(all, them, seed, landingMods(s), groundMods(s, free ? 0 : s.planets[coord]?.adapted ?? 0));
+    const lost = lostShips(res.attacker.lost) * mine_;
+    return { won: res.won && lostShips(res.attacker.end) > 0, lost: Math.round(mine(s, "lifeboats") ? (lost * 2) / 3 : lost) };
+  });
+  return sum(results, sent, !free && !p.defence!.exact);
+}
+
+/** The raid that is coming, against what stands there now. Losing means they get through, not that all is lost. */
+export function forecastRaid(s: FSave, r: Raid): Forecast {
+  const def = defenceAgainst(s, r), mods: Mods = guardMods(s, r.target ? mine(s, "shared_shield") : true);
+  const results = times((seed) => {
+    const res = battle(r.force, def, seed, raidMods(s), mods), left = res.attacker.end;
+    // The same tests as when it really lands (engine.ts).
+    const held = r.target ? !(total(left) > 0 && power(left) > power(res.defender.end)) : (left.raider ?? 0) === 0;
+    return { won: held, lost: lostShips(res.defender.lost) };
+  });
+  return sum(results, lostShips(def), false);
+}
+
+/** An attack on the ring of The Bastion that stands. */
+export function forecastSiege(s: FSave, send: Record<ShipId, number>, now: number): Forecast | null {
+  const ring = ringNow(s, now), sent = lostShips(send);
+  if (!ring || !sent) return null;
+  const b = bonusOf(s), m = landingMods(s), mods = { ...m, attack: m.attack * (1 + b), hull: m.hull * (1 + b / 2), shield: projectOn(s, "sector_shield") ? 0.2 : 0 };
+  return sum(times((seed) => {
+    const res = battle({ ...send }, { drone: ring.drones, turret: ring.turrets }, seed, mods), lost = lostShips(res.attacker.lost);
+    return { won: res.won, lost: Math.round(mine(s, "lifeboats") ? (lost * 2) / 3 : lost) };
+  }), sent, false);
+}

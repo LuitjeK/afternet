@@ -9,9 +9,10 @@ import { ECON_BUILDINGS, FRONTIER_BUILDINGS, MAX_HEAT, MAX_SHIP_BATCH, SCANS, CO
 import { HOME_COORD, planetAt, systemName } from "@/game/frontier/sector";
 import { exportCode, importFrontierCode, badCodeMessage, readClipboard } from "@/game/storage";
 import { PlanetArt } from "../art";
-import { CostLine, Countdown, PageHead, Panel, Progress, RewardLine, duration, fmt, when } from "../ui";
+import { Countdown, PageHead, Panel, Progress, RewardLine, duration, fmt, when } from "../ui";
 import { useFrontier } from "./state";
 import { ExchangePanel, OfferCard } from "./lab";
+import { forecastRaid } from "@/game/frontier/forecast";
 import { allShips, partnerName } from "@/game/frontier/joint";
 import { Promises, TradePost } from "./factions";
 import { CallToArms, PathCard } from "./path";
@@ -24,7 +25,7 @@ import { HallOfHonour, NewSeason, SeasonOver } from "./ending";
 import { SiegePanel } from "./war";
 import { SyncPanel } from "./sync";
 import { EventCard, NewMessage, PlanCard } from "./world";
-import { ForceLine, ShipPicker, orderText } from "./parts";
+import { ForceLine, ForecastLine, ShipPicker, orderText, Price } from "./parts";
 import { RolePicker } from "./realm";
 import { BaseScene } from "./base";
 import { WatchButton } from "./replay";
@@ -70,6 +71,7 @@ function Incoming() {
         <dt>Your power there</dt><dd className={F.power(home) >= F.power(r.force) ? "teal" : "gold"}>{F.power(home)}{!r.target && g.levels.shield_generator ? ` + shield ${g.levels.shield_generator * 10}%` : ""}</dd>
         <dt>Arrives</dt><dd>{when(r.arrivesAt, g.now)}</dd>
       </dl>
+      <div style={{ marginTop: 12 }}><ForecastLine f={forecastRaid({ ...g.save, levels: g.levels }, r)} goal={r.target ? "to keep the planet" : "to lose no stock"} /></div>
       <p className="muted" style={{ fontSize: 13, margin: "10px 0 0" }}>
         {r.target ? "If they break through, they occupy the planet until you free it. Send ships to stand guard, or raise its Bulwark in time." : <>Surviving raiders take up to {Math.round(F.raidShare(g.save) * 100)}% of each stockpile. Buildings are never harmed. {away.length > 0 ? `${away.length} fleet${away.length === 1 ? " is" : "s are"} away: recall them on the Fleet screen to help defend.` : "Build escorts, Gun Platforms or a Shield Generator before they arrive."}</>}
       </p>
@@ -122,7 +124,7 @@ function LandingCard({ f }: { f: F.Fleet }) {
       <div className="rows" style={{ marginTop: 6 }}>
         {opts.map((o) => (
           <div key={o.id} className="row" style={{ alignItems: "flex-start" }}>
-            <span className="grow" style={{ fontSize: 13 }}><b style={{ fontWeight: 600, opacity: o.ok ? 1 : 0.5 }}>{o.label}</b><div className={o.ok ? "muted" : "muted dim"}>{o.ok ? o.text : o.why}</div>{o.id === "claim" && <CostLine cost={price} have={g.stock} />}</span>
+            <span className="grow" style={{ fontSize: 13 }}><b style={{ fontWeight: 600, opacity: o.ok ? 1 : 0.5 }}>{o.label}</b><div className={o.ok ? "muted" : "muted dim"}>{o.ok ? o.text : o.why}</div>{o.id === "claim" && <Price cost={price} />}</span>
             <button className={`btn sm ${o.id === "claim" && o.ok ? "primary" : ""}`} disabled={!o.ok} onClick={() => o.id === "claim" ? setClaiming(!claiming) : g.run((s, t) => F.chooseLanding(s, f.id, o.id, t))}>{o.ok ? "Choose" : "Locked"}</button>
           </div>
         ))}
@@ -330,7 +332,7 @@ function Shipyard() {
               <input className="field mono" inputMode="numeric" value={count} onChange={(e) => setCount(Math.max(1, Math.min(MAX_SHIP_BATCH, Number(e.target.value.replace(/\D/g, "")) || 1)))} aria-label="How many" />
               <button type="button" className="btn sm" aria-label="More" onClick={() => setCount(Math.min(MAX_SHIP_BATCH, count + 1))}><I.IconPlus /></button>
             </span>
-            <CostLine cost={cost} have={g.stock} />
+            <Price cost={cost} />
             <button className="btn primary" style={{ marginLeft: "auto" }} disabled={blocked || !g.canAfford(cost)} onClick={() => g.run((s, t) => F.buildShips(s, type, count, t), `Building ${count * each} ${UNITS[type].name.toLowerCase()}${count * each === 1 ? "" : "s"}.`)}>Build {count}{each > 1 ? `, get ${count * each}` : ""}</button>
           </div>
         </>
@@ -387,7 +389,7 @@ export function BaseScreen() {
               {waiting > 0 && <div className="teal" style={{ fontSize: 13, marginBottom: 6 }}>{waiting} level{waiting === 1 ? "" : "s"} queued</div>}
               {maxed ? <div className="muted mono" style={{ fontSize: 12 }}>maximum level</div> : (
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <CostLine cost={cost} have={g.stock} />
+                  <Price cost={cost} />
                   <span className="muted mono" style={{ fontSize: 12 }}>{duration(baseSeconds(def, target) * 1000)}</span>
                   <button className="btn sm primary" style={{ marginLeft: "auto" }} disabled={blocked || queue.length >= F.queueLength(s) || !g.canAfford(cost)} onClick={() => g.run((sv, t) => F.upgrade(sv, def.id, t), `${def.name} ordered.`)}>{queue.length >= F.queueLength(s) ? "Queue full" : `To ${target}`}</button>
                   <Needs needs={needs} />
@@ -441,17 +443,22 @@ export function FleetScreen() {
 export function ReportsScreen() {
   const g = useFrontier();
   const [open, setOpen] = useState<string | null>(null);
+  const [tab, setTab] = useState<"fights" | "scans">("fights");
   // New reports stay bold for this visit; the badge clears as soon as you look.
   const [unread] = useState(() => new Set(g.save.unread));
+  const lists = { fights: g.save.reports.filter((r) => r.kind !== "scan"), scans: g.save.reports.filter((r) => r.kind === "scan") };
   const hasUnread = g.save.unread.length > 0;
   useEffect(() => { if (hasUnread) g.run((s) => F.markRead(s)); }, [hasUnread]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <PageHead path="reports" title="Reports" sub="Battles, raids, landings and scans. New ones are in bold." />
+      <div className="seg report-tabs" role="group" aria-label="Which reports">
+        {(["fights", "scans"] as const).map((k) => { const n = lists[k].filter((r) => unread.has(r.id)).length; return <button key={k} aria-pressed={tab === k} onClick={() => { setTab(k); setOpen(null); }}>{k === "fights" ? "Fights and landings" : "Scans"}{n > 0 ? ` (${n} new)` : ""}</button>; })}
+      </div>
       <Panel>
-        {g.save.reports.length === 0 && <div className="empty">No reports yet.</div>}
+        {lists[tab].length === 0 && <div className="empty">{tab === "scans" ? "No scans yet. Pick a planet on the Map screen." : "No fights yet."}</div>}
         <div className="rows">
-          {g.save.reports.map((r) => (
+          {lists[tab].map((r) => (
             <div key={r.id} className="row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
               <button className="report-h" onClick={() => setOpen(open === r.id ? null : r.id)}>
                 <span className={`dot ${r.won === false ? "gold" : "teal"}`} />

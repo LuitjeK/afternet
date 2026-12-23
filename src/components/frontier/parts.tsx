@@ -1,9 +1,11 @@
 "use client";
 
+import type { Cost, Stock } from "@/game/config";
 import type { Force } from "@/game/frontier/combat";
 import { COMMON_SHIPS, SHIP_IDS, UNITS, roleDef, scanDef, type ShipId, type UnitId } from "@/game/frontier/config";
 import type { LandingOption, LandingOrder, ScanJob } from "@/game/frontier/engine";
-import { Countdown, Progress } from "../ui";
+import { CostLine, Countdown, Progress, duration } from "../ui";
+import type { Forecast } from "@/game/frontier/forecast";
 import { ShipArt } from "./ships";
 import { useFrontier } from "./state";
 import * as I from "../icons";
@@ -43,5 +45,32 @@ export function ScanBar({ job, named }: { job: ScanJob; named?: boolean }) {
       <span>{named ? scanDef(job.kind).name : "Scanning"}<Countdown endsAt={job.finishesAt} now={now} /></span>
       <Progress startedAt={job.startedAt} endsAt={job.finishesAt} now={now} tone="blue" />
     </span>
+  );
+}
+
+/** A price. When you can't pay it yet, it says how long until you can. */
+export function Price({ cost }: { cost: Cost }) {
+  const g = useFrontier();
+  const short = (Object.keys(cost) as Stock[]).filter((k) => (cost[k] ?? 0) > g.stock[k]);
+  const hours = Math.max(0, ...short.map((k) => ((cost[k] ?? 0) - g.stock[k]) / Math.max(1, g.rates[k])));
+  const room = short.every((k) => (cost[k] ?? 0) <= g.cap);
+  return (
+    <span className="price">
+      <CostLine cost={cost} have={g.stock} />
+      {short.length > 0 && <span className="gold wait">{room ? `in ${duration(Math.ceil(hours * 60) * 60_000)}` : "needs more storage"}</span>}
+    </span>
+  );
+}
+
+const pct = (x: number) => (x >= 0.98 ? "over 95%" : x <= 0.02 ? "under 5%" : `about ${Math.round(x * 20) * 5}%`);
+/** What will probably happen, in words you can act on. `goal` says what winning means here. */
+export function ForecastLine({ f, goal = "to win" }: { f: Forecast; goal?: string }) {
+  const tone = f.win >= 0.8 ? "teal" : f.win >= 0.4 ? "gold" : "danger-text";
+  return (
+    <div className="forecast">
+      <div className="forecast-bar" aria-hidden><i className={tone} style={{ width: `${Math.max(3, f.win * 100)}%` }} /></div>
+      <div><b className={tone}>{pct(f.win)}</b> {goal}{f.loss[1] > 0 ? <>, losing {f.loss[0] === f.loss[1] ? f.loss[0] : `${f.loss[0]} to ${f.loss[1]}`} ship{f.loss[1] === 1 ? "" : "s"}</> : ", without losses"}</div>
+      {f.rough && <div className="muted">From a rough estimate. A defence scan makes this exact.</div>}
+    </div>
   );
 }

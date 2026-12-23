@@ -40,7 +40,7 @@ export const phaseCost = (done: number): Cost => [{ metals: 7000, minerals: 3000
 export const CHEST_MAX = 10;
 export const CHEST_BONUS = 0.03;
 export const CHEST_DAY = 5;
-export const chestCost = (stage: number): Cost => ({ metals: Math.round(400 * 1.3 ** stage) * 10, data: Math.round(120 * 1.3 ** stage) * 10 });
+export const chestCost = (stage: number): Cost => ({ metals: Math.round(400 * 1.3 ** stage) * 10, minerals: Math.round(120 * 1.3 ** stage) * 10, data: Math.round(120 * 1.3 ** stage) * 10 });
 
 export const newWar = (): War => ({ chest: 0, projects: [], siege: { ring: 0, drones: 0, turrets: 0, at: 0 } });
 export const warOf = (s: FSave): War => s.war ?? newWar();

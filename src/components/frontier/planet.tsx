@@ -7,13 +7,14 @@ import * as F from "@/game/frontier/engine";
 import { MAX_ALERT, ROLES, SCANS, roleDef, type RoleId, type ShipId } from "@/game/frontier/config";
 import { turretsAt } from "@/game/frontier/colonies";
 import { FACTIONS, factionDef, isFriendly, type FactionId } from "@/game/frontier/factions";
+import { forecastLanding } from "@/game/frontier/forecast";
 import { JOINT_EVERY_H, JOINT_TRAIT, cutOf, jointBlocked, partnerShips } from "@/game/frontier/joint";
 import { PlanetArt } from "../art";
 import { IconClose } from "../icons";
 import { RewardLine, ago, duration, range, usePhone } from "../ui";
 import { flightNeeds, missing, roleNeeds } from "@/game/frontier/needs";
 import { Needs, useLive } from "./needs";
-import { ForceLine, ORDER_LABEL, ScanBar, ShipPicker } from "./parts";
+import { ForceLine, ForecastLine, ORDER_LABEL, ScanBar, ShipPicker } from "./parts";
 import { TurnWorld } from "./path";
 import { PEOPLE_COLOR } from "./ships";
 import { useFrontier } from "./state";
@@ -80,8 +81,9 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
   const [send, setSend] = useState<Record<ShipId, number>>(F.fleetSet({}));
   const [order, setOrder] = useState("");
   const owner = p.known;
-  const mins = F.fleetMinutes(s, coord, send);
-  const fuel = F.fleetFuel(s, coord, send);
+  const [burn, setBurn] = useState(false);
+  const mins = F.flightMinutes(s, coord, send, burn);
+  const fuel = F.flightFuel(s, coord, send, burn);
   const c = p.colony;
   const flight = flightNeeds(s, coord), far = !!missing({ ...s, levels: g.levels }, flight);
   const busy = p.fleet && p.fleet.phase !== "back";
@@ -91,6 +93,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
   const partner = wish && !c && !jointBlocked(s, wish, g.now) ? wish : "";
   const along = partner ? partnerShips(s, partner, send) : null;
   const mine = F.power(send) + (along ? F.power(along) : 0);
+  const odds = forecastLanding(s, coord, send, partner || undefined);
   if (p.faction) {
     const f = factionDef(p.faction);
     return (
@@ -148,12 +151,14 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
         <>
           <ShipPicker value={send} onChange={setSend} max={s.ships} />
           <dl className="kv" style={{ margin: "10px 0" }}>
-            <dt>Travel</dt><dd>{duration(mins * 60_000)} each way</dd>
+            <dt>Travel</dt><dd>{duration(mins * 60_000)}{burn ? " out" : " each way"}</dd>
             <dt>Fuel</dt><dd>{fuel.minerals} Minerals</dd>
             <dt>{along ? "Power together" : "Your power"}</dt><dd className="teal">{mine}</dd>
             {(!c || c.occupier) && <><dt>Their power</dt><dd>{theirLo === null ? (owner === "wild" ? "0" : "unknown") : theirLo === theirHi ? theirLo : `${theirLo}–${theirHi}`}{p.defence && !p.defence.exact ? " (estimate)" : ""}</dd></>}
             {!c && <><dt>Cargo</dt><dd>{F.cargoRoom(s, send)}</dd></>}
           </dl>
+          <label className="check burn"><input type="checkbox" checked={burn} onChange={(e) => setBurn(e.target.checked)} /><span>Full burn<span className="muted"> There 40% sooner, for four times the fuel. Home at normal speed.</span></span></label>
+          {odds ? <ForecastLine f={odds} /> : (!c || c.occupier) && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 13, margin: "0 0 10px" }}>No forecast: you don&apos;t know who waits there. A surface scan gives a rough one, a defence scan an exact one.</p>}
           {!c && send.lander === 0 && F.shipCount(send) > 0 && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.cargoRoom(s, send) > 0 ? "No landers: you can win and plunder, but not claim the planet." : "No landers: you can win the fight, but not claim or plunder the planet."}</p>}
           {!c && s.factions && (
             <label className="order-pick">Attack together
@@ -165,7 +170,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
           )}
           {partner && along && <p className="muted" style={{ fontSize: 12, margin: "0 0 8px" }}>{F.shipCount(along) ? <>They bring <ForceLine force={along} /> and take {Math.round(cutOf(partner, send, along) * 100)}% of the loot.</> : "Pick your ships: the more you send, the more they bring."} {JOINT_TRAIT[partner]} Once every {JOINT_EVERY_H} h.</p>}
           {!c && <OrderPicker value={order} onChange={setOrder} />}
-          <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : parseOrder(order), partner || undefined), `Fleet launched to ${coord}.`)) onDone(); }}>Launch to {coord}</button>
+          <button className="btn primary" style={{ width: "100%" }} disabled={F.shipCount(send) === 0 || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : parseOrder(order), partner || undefined, burn), `Fleet launched to ${coord}.`)) onDone(); }}>Launch to {coord}</button>
         </>
       )}
     </Sheet>

@@ -47,6 +47,11 @@ At level 5 the Shipyard, Research Lab, Scanner Array, Gun Platform and Metal Ext
 
 Planets regrow loot over 48 h and rebuild losses over 24 h; each win makes that planet 10% stronger (max +50%).
 
+## Forecast and full burn (Plan 6)
+
+- Every fight shows a forecast first (`forecast.ts`): the real battle rules, played 48 times against what you *know*. A rough scan gives a rough forecast, no scan gives none. The single power number stays as a hint only: in simulation escorts alone at three times the power lost every time against turrets.
+- **Full burn** at launch: there in 60% of the time for four times the fuel, home at normal speed. It gives Minerals a use for the whole season, growing with fleet size and distance. The war stockpile asks for Minerals too.
+
 ## Your realm (Plan 4, step 1)
 
 - **Claim** (landing order): needs a lander, a free slot (8 colonies) and 350 Metals / 250 Minerals, ×1.5 per colony. Your fleet holds the planet for 1 h (unclaimed) or 8 h (Remnant). A Remnant planet may strike back at 60% of that time; without a surviving lander the claim is lost. One lander stays behind.

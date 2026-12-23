@@ -15,11 +15,11 @@ import { planText } from "@/game/frontier/plans";
 import { planetAt, sector } from "@/game/frontier/sector";
 import type { Stock } from "@/game/config";
 import { PlanetArt } from "../art";
-import { CostLine, Countdown, PageHead, Panel, Progress, duration, fmt, when } from "../ui";
+import { Countdown, PageHead, Panel, Progress, duration, fmt, when } from "../ui";
 import { missing, roleNeeds } from "@/game/frontier/needs";
 import { specsOpen } from "@/game/frontier/specs";
 import { Needs, useLive } from "./needs";
-import { ForceLine } from "./parts";
+import { ForceLine, Price } from "./parts";
 import { PEOPLE_COLOR } from "./ships";
 import { useFrontier, type FView } from "./state";
 
@@ -107,7 +107,7 @@ function WorkRow({ c, work }: { c: C.Colony; work: ColonyWork }) {
         <div className="muted" style={{ fontSize: 12 }}>
           {work === "role" ? (done ? roleLine(g.save, c.coord, c.role, now) : `Level ${target}: ${roleLine(g.save, c.coord, c.role, target)}`) : "+2 turrets per level"}
         </div>
-        {!done && <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}><CostLine cost={cost} have={g.stock} /><span className="muted mono" style={{ fontSize: 12 }}>{duration(workSeconds(work, target) * 1000)}</span></div>}
+        {!done && <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}><Price cost={cost} /><span className="muted mono" style={{ fontSize: 12 }}>{duration(workSeconds(work, target) * 1000)}</span></div>}
       </div>
       {done ? <span className="muted mono" style={{ fontSize: 12 }}>{now >= max ? "max" : "queued"}</span> : (
         <button className="btn sm" disabled={c.queue.length >= F.queueLength(g.save) || !g.canAfford(cost)} aria-label={`${work === "role" ? roleDef(c.role).name : "Bulwark"} to level ${target}`} onClick={() => g.run((s, t) => F.developColony(s, c.coord, work, t))}>{c.queue.length >= F.queueLength(g.save) ? "Full" : `To ${target}`}</button>

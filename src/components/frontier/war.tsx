@@ -7,12 +7,13 @@ import { useState } from "react";
 import * as F from "@/game/frontier/engine";
 import type { ShipId } from "@/game/frontier/config";
 import { BASTION, RINGS, RING_PAUSE_H, assault, bonusOf, openTalks, peaceCost, peaceNeeds, readiness, ringNow, siegeBlocked, siegeOpen } from "@/game/frontier/finale";
+import { forecastSiege } from "@/game/frontier/forecast";
 import { actStart, seasonEnd } from "@/game/frontier/season";
 import { planetAt } from "@/game/frontier/sector";
 import { CHEST_BONUS, CHEST_MAX, PHASES, PHASE_H, PROJECTS, buildProject, chestCost, chestOpen, fillChest, phaseCost, projectBlocked, projectSilent, sites, warOf, type ProjectDef } from "@/game/frontier/war";
-import { CostLine, Countdown, PageHead, Panel, Progress, duration } from "../ui";
+import { Countdown, PageHead, Panel, Progress, duration } from "../ui";
 import { Needs, useLive } from "./needs";
-import { ShipPicker } from "./parts";
+import { ForecastLine, Price, ShipPicker } from "./parts";
 import { PEOPLE_COLOR } from "./ships";
 import { useFrontier } from "./state";
 
@@ -27,7 +28,7 @@ function Stockpile() {
       <div className="stages" aria-hidden>{Array.from({ length: CHEST_MAX }, (_, i) => <i key={i} className={i < chest ? "on" : ""} />)}</div>
       {chest >= CHEST_MAX ? <p className="teal" style={{ margin: "12px 0 0", fontSize: 13 }}>Full. +{pct(chest * CHEST_BONUS)} strength.</p> : (
         <div className="act-row">
-          <CostLine cost={cost} have={g.stock} />
+          <Price cost={cost} />
           <button className="btn primary" disabled={!open || !!s.ending || !g.canAfford(cost)} onClick={() => g.run((sv, t) => fillChest(sv, t), `Stage ${chest + 1} is filled.`)}>{open ? `Fill stage ${chest + 1}` : "Opens on day 6"}</button>
         </div>
       )}
@@ -69,7 +70,7 @@ function ProjectCard({ d }: { d: ProjectDef }) {
         {!p && spots.length === 0 && (!why || why.startsWith("Needs")) && <p className="gold" style={{ fontSize: 12, margin: "0 0 8px" }}>Needs a {d.role === "yard" ? "shipyard world" : d.role === "fortress" ? "fortress" : "listening post"} of level 3 to stand on.</p>}
         {!p && spots.length > 1 && <label className="order-pick">Where<select className="field" value={site} onChange={(e) => setPick(e.target.value)}>{spots.map((c) => <option key={c.coord} value={c.coord}>{planetAt(s.seed, c.coord)!.name}</option>)}</select></label>}
         <div className="act-row">
-          <span><CostLine cost={cost} have={g.stock} /> <span className="muted mono" style={{ fontSize: 12 }}>{PHASE_H} h</span></span>
+          <span><Price cost={cost} /> <span className="muted mono" style={{ fontSize: 12 }}>{PHASE_H} h</span></span>
           <button className="btn primary" disabled={!!why || !!s.ending || !g.canAfford(cost)} onClick={() => g.run((sv, t) => buildProject(sv, d.id, site, t), `Phase ${done + 1} has begun.`)}>{p ? `Phase ${done + 1}` : "Begin"}</button>
         </div>
       </>}
@@ -96,6 +97,7 @@ export function SiegePanel() {
   if (!siegeOpen(s, g.now)) return null;
   const ring = ringNow(s, g.now), why = siegeBlocked(withLevels(s, g.levels), g.now), fuel = F.fleetFuel(s, BASTION, send), out = s.fleets.find((f) => f.siege && f.phase === "out");
   if (!ring) return null;
+  const odds = forecastSiege(s, send, g.now);
   const them = F.power({ drone: ring.drones, turret: ring.turrets }), b = bonusOf(s), you = Math.round(F.power(send) * (1 + 0.75 * b));
   return (
     <Panel className="span2 danger-panel" title={<span className="danger-text">The siege of The Bastion</span>} meta={`${days(seasonEnd(s) - g.now)} left`}>
@@ -110,7 +112,8 @@ export function SiegePanel() {
         <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>What you shoot down stays down, but they repair a fifth of a ring a day. Several attacks in a row work too. After a broken ring you need {RING_PAUSE_H} hours to clear a way to the next.</p>
         {out ? <p className="teal" style={{ margin: 0, fontSize: 13 }}>Your fleet gets there in <Countdown endsAt={out.arrivesAt} now={g.now} />.</p> : why ? <p className="gold" style={{ margin: 0, fontSize: 13 }}>{why}</p> : F.shipCount(s.ships) === 0 ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>No ships at home.</p> : <>
           <ShipPicker value={send} onChange={setSend} max={s.ships} />
-          <div className="act-row"><CostLine cost={fuel} have={g.stock} /><button className="btn primary" disabled={!F.shipCount(send) || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => assault(sv, send, t), "The fleet is on its way to The Bastion.")) setSend(F.fleetSet({})); }}>Attack {RINGS[w.siege.ring].name.replace(/^The/, "the")}</button></div>
+          {odds && <div style={{ marginTop: 10 }}><ForecastLine f={odds} goal="to break this ring in one attack" /></div>}
+          <div className="act-row"><Price cost={fuel} /><button className="btn primary" disabled={!F.shipCount(send) || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => assault(sv, send, t), "The fleet is on its way to The Bastion.")) setSend(F.fleetSet({})); }}>Attack {RINGS[w.siege.ring].name.replace(/^The/, "the")}</button></div>
         </>}
       </>}
     </Panel>
@@ -133,7 +136,7 @@ function Endings() {
           <h3>A rare peace</h3>
           <p>{gone ? "They have seen what you take. This season they won't talk to you." : "The Remnant only talks to somebody who looks, and hardly touches anything."}</p>
           <ul className="checks">{needs.map((n) => <li key={n.text} className={n.ok ? "teal" : n.lost ? "danger-text" : "muted"}>{n.ok ? "✓" : n.lost ? "✕" : "○"} {n.text}</li>)}</ul>
-          {!gone && !w.talks && <div className="act-row"><CostLine cost={peaceCost} have={g.stock} /><button className="btn" disabled={!open || !ready || !g.canAfford(peaceCost)} onClick={() => g.run((sv, t) => openTalks(sv, t), "The channel is open.")}>Open a channel</button></div>}
+          {!gone && !w.talks && <div className="act-row"><Price cost={peaceCost} /><button className="btn" disabled={!open || !ready || !g.canAfford(peaceCost)} onClick={() => g.run((sv, t) => openTalks(sv, t), "The channel is open.")}>Open a channel</button></div>}
         </div>
         <div>
           <h3>Hold out</h3>
