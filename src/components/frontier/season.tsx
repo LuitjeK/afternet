@@ -46,7 +46,7 @@ export function RacePicker({ value, onChange }: { value: RaceId | null; onChange
     <div className="races" role="radiogroup" aria-label="Your people">
       {RACES.map((r) => (
         <button key={r.id} type="button" role="radio" aria-checked={value === r.id} className={`role-opt ${value === r.id ? "on" : ""}`} style={{ ["--race" as string]: r.color }} onClick={() => onChange(r.id)}>
-          <b className="race-h" style={{ color: r.color }}><Emblem people={r.id} size={30} /><span>{r.name}</span><ShipArt unit="escort" people={r.id} size={34} /><ShipArt unit="striker" people={r.id} size={40} /></b>
+          <b className="race-h" style={{ color: r.color }}><Emblem people={r.id} size={30} /><span>{r.name}</span><ShipArt unit="escort" people={r.id} size={48} /><ShipArt unit="striker" people={r.id} size={56} /></b>
           <span className="muted">{r.who}</span>
           <span><span className="teal">Gift: </span>{r.gift}</span>
           <span><span className="gold">Price: </span>{r.price}</span>

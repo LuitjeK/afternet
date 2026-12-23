@@ -32,14 +32,14 @@ function direct(r: Report, w: number, h: number, phone: boolean): Film {
   const drawn = most / per, size = (drawn <= 8 ? 2.1 : drawn <= 18 ? 1.6 : drawn <= 40 ? 1.15 : drawn <= 75 ? 0.85 : 0.64) * (phone ? 0.78 : 1), seed = Math.round(r.at / 1000) % 100_000;
   const turnAt = plan[turn + 1].from + (plan[turn + 1].to - plan[turn + 1].from) * 0.62;
   const line = (start: Force, losses: Force[], flip: boolean): Ship[] => {
-    const out: Ship[] = [], count = kinds(start).reduce((a, k) => a + Math.ceil(start[k]! / per), 0), rows = Math.max(1, Math.min(Math.floor((h - 60) / (26 * size)), Math.ceil(Math.sqrt(count * 2.4)))), deep = Math.ceil(count / rows);
+    const out: Ship[] = [], count = kinds(start).reduce((a, k) => a + Math.ceil(start[k]! / per), 0), rows = Math.max(1, Math.min(Math.floor((h - 60) / (30 * size)), Math.ceil(Math.sqrt(count * 2.4)))), deep = Math.ceil(count / rows);
     const gap = Math.min(46 * size, (w * 0.36) / Math.max(1, deep - 1 || 1));
     let i = 0;
     for (const unit of kinds(start)) {
       let left = start[unit]!, alive = Math.ceil(left / per);
       const mine: Ship[] = Array.from({ length: alive }, () => {
         const col = Math.floor(i / rows), inCol = Math.min(rows, count - col * rows), row = (i % rows) - (inCol - 1) / 2, n = i++;
-        const x = w * 0.39 - col * gap - Math.abs(row) * 7 * size + rand(seed + n * 5) * 5, y = h / 2 + row * 26 * size + (col % 2) * 9 * size + (rand(seed + n * 7) - 0.5) * 6;
+        const x = w * 0.39 - col * gap - Math.abs(row) * 7 * size + rand(seed + n * 5) * 5, y = h / 2 + row * 30 * size + (col % 2) * 9 * size + (rand(seed + n * 7) - 0.5) * 6;
         return { unit, x: flip ? w - x : x, y, dies: Infinity, phase: rand(seed + n * 11) * 6.28 };
       });
       losses.forEach((l, round) => {
@@ -96,7 +96,7 @@ export function Replay({ report: r, onClose }: { report: Report; onClose: () => 
     el.width = w * dpr; el.height = h * dpr;
     // Every ship as a picture, once.
     const pics = new Map<string, HTMLCanvasElement>();
-    art.current!.querySelectorAll("svg").forEach((x) => { const i = new Image(); i.onload = () => { const p = document.createElement("canvas"); p.width = 132; p.height = 82; p.getContext("2d")!.drawImage(i, 0, 0, 132, 82); pics.set(x.dataset.key!, p); paint(clock.current); }; i.src = `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(x))}`; });
+    art.current!.querySelectorAll("svg").forEach((x) => { const i = new Image(); i.onload = () => { const p = document.createElement("canvas"); p.width = 264; p.height = 163; p.getContext("2d")!.drawImage(i, 0, 0, 264, 163); pics.set(x.dataset.key!, p); paint(clock.current); }; i.src = `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(x))}`; });
     // What never moves, once.
     const back = document.createElement("canvas");
     back.width = el.width; back.height = el.height;
@@ -198,7 +198,7 @@ export function Replay({ report: r, onClose }: { report: Report; onClose: () => 
           {turned && !over && <div className={`film-turn ${won ? "" : "bad"}`} role="status"><b>The turning point</b><span>{turnText(r)}</span></div>}
           {over && <div className={`film-end ${won ? "" : "bad"}`}>{won ? "You held the field" : "They held the field"}</div>}
         </div>
-        <div ref={art} hidden>{units.split(",").map((k) => { const [u, p] = k.split(":") as [UnitId, People]; return <svg key={k} data-key={k} xmlns="http://www.w3.org/2000/svg" width="132" height="82" viewBox="-22 -13.6 44 27.2"><ShipShape unit={u} people={p} /></svg>; })}</div>
+        <div ref={art} hidden>{units.split(",").map((k) => { const [u, p] = k.split(":") as [UnitId, People]; return <svg key={k} data-key={k} xmlns="http://www.w3.org/2000/svg" width="264" height="163" viewBox="-22 -13.6 44 27.2"><ShipShape unit={u} people={p} /></svg>; })}</div>
         <input className="film-bar" type="range" min="0" max={FILM_S} step="0.1" value={t} aria-label="Place in the battle" onChange={(e) => { setPlaying(false); go(Number(e.target.value)); }} />
         <div className="replay-count"><span><b>You</b> {count(now.mine)}</span><span><b>{peopleName(foe)}</b> {count(now.theirs)}</span></div>
         {film.per > 1 && <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>One ship on screen stands for {film.per}.</p>}

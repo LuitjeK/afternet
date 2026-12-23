@@ -66,7 +66,7 @@ function Mover({ points, t, back, color, label, clock, onClick, onHint, children
       <g transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`} role="button" tabIndex={0} aria-label={label} onClick={onClick} onKeyDown={(e) => { if (e.key === "Enter") onClick(); }} {...pointing((on) => onHint(on ? [p.x, p.y] : null))}>
         <circle r="22" fill="transparent" />
         <g transform={`rotate(${(p.angle + (back ? 180 : 0)).toFixed(0)})`}><path d="M-14 0H-46" stroke={color} strokeWidth="5" strokeOpacity=".28" strokeLinecap="round" />{children}</g>
-        {clock && <g transform="translate(0 -28)"><rect x="-34" y="-11" width="68" height="21" rx="10.5" fill="#0b0c22" fillOpacity=".9" stroke={color} /><text y="4" className="clock" style={{ fill: color }}>{clock}</text></g>}
+        {clock && <g transform="translate(0 -38)"><rect x="-34" y="-11" width="68" height="21" rx="10.5" fill="#0b0c22" fillOpacity=".9" stroke={color} /><text y="4" className="clock" style={{ fill: color }}>{clock}</text></g>}
       </g>
     </g>
   );
@@ -207,8 +207,8 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
           return (
             <Mover key={f.id} points={path(n, sight(n) === "open" && !f.hunt && !f.find ? f.coord : undefined)} t={p.at} back={p.homeward} color={PEOPLE_COLOR[you]} label={label} clock={end > now ? until(end - now) : undefined} onClick={() => onPick(n)} onHint={(at) => setHint(at && { at, fleet: f.id })}>
               <ShipShape unit="escort" people={you} />
-              {F.shipCount(f.ships) > 3 && <g transform="translate(-16 10) scale(.7)"><ShipShape unit="striker" people={you} /></g>}
-              {f.partner && f.phase === "out" && <g transform="translate(-14 -11) scale(.7)"><ShipShape unit="escort" people={f.partner.id} /></g>}
+              {F.shipCount(f.ships) > 3 && <g transform="translate(-17 16) scale(.62)"><ShipShape unit="striker" people={you} /></g>}
+              {f.partner && f.phase === "out" && <g transform="translate(-16 -16) scale(.62)"><ShipShape unit="escort" people={f.partner.id} /></g>}
             </Mover>
           );
         })}
@@ -226,8 +226,8 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
         {raid && (
           <Mover points={outOfFog(raidRoute(raid))} t={raidAt(raid, now)} color="#ff6a52" label={`Remnant raid, ${duration(raid.arrivesAt - now)}`} clock={until(raid.arrivesAt - now)} onClick={() => onPick(hit)} onHint={(at) => setHint(at && { at, raid: true })}>
             <ShipShape unit="raider" people="remnant" />
-            <g transform="translate(-14 -11) scale(.7)"><ShipShape unit="drone" people="remnant" /></g>
-            <g transform="translate(-14 11) scale(.7)"><ShipShape unit="drone" people="remnant" /></g>
+            <g transform="translate(-16 -16) scale(.62)"><ShipShape unit="drone" people="remnant" /></g>
+            <g transform="translate(-16 16) scale(.62)"><ShipShape unit="drone" people="remnant" /></g>
           </Mover>
         )}
       </svg>

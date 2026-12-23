@@ -220,6 +220,12 @@ After more than half an hour away you go card by card through it (`recap.ts`, `r
 - **Battle film** (`film.ts`, `replay.tsx`): twenty seconds on a canvas, computed from the report. Everybody who fell in the report falls in the film. The round in which the balance moved most towards the winner is the turning point: it gets the most time and a line of text.
 - **Morning paper** (`news.ts`, `paper.tsx`): three reporters, each writing for their own people, take turns. Stories come from reports, finds, the front, and log lines that carry a `news` mark. One issue at a time, about the day before; only the last day you read is saved.
 
+## How ships and buildings are drawn
+
+- **Ships** (`hulls.tsx`): parts (hull, wings, engines, guns, crates) seen from above, nose to the right, about 40 by 26 around 0,0. The type decides which parts a ship has, the people the shape of hull and wings, so a new people needs one colour and one style. Paint in the colour of the owner on grey metal keeps sides apart when small.
+- **Buildings** (`buildings.tsx`): each stands on y = 0, about 68 wide and at most 76 high, and gains parts with its level. The same drawing serves the base, the building list and the card. A building you don't have yet shows as a faint outline.
+- Every drawing carries its own gradients with unique ids, because the battle film turns single ships into pictures.
+
 ## Next
 
 Later (Plan 5): the Ossari (4.4) and leader portraits (6.5).
