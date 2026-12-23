@@ -52,6 +52,16 @@ export function Progress({ startedAt, endsAt, now, tone }: { startedAt: number; 
   return <div className={`bar ${tone ?? ""}`}><i style={{ width: `${doneShare(startedAt, endsAt, now) * 100}%` }} /></div>;
 }
 
+/**
+ * Panels in columns that each fill up on their own, so a long one leaves no hole beside it. The number says in which column
+ * a panel stands: 0 is the wide one. On a phone they simply follow each other, in the order given.
+ */
+export function Columns({ items }: { items: ([number, ReactNode] | false | null | undefined)[] }) {
+  const phone = usePhone(), list = items.filter((x) => !!x);
+  if (phone) return <div className="grid g3">{list.map(([, x]) => x)}</div>;
+  return <div className="cols">{[0, 1, 2].map((c) => <div key={c} className="col">{list.filter(([at]) => at === c).map(([, x]) => x)}</div>)}</div>;
+}
+
 interface PanelProps { title?: ReactNode; meta?: ReactNode; children: ReactNode; className?: string }
 
 /**

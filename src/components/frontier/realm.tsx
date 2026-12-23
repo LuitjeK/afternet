@@ -11,7 +11,7 @@ import { LANES, MAX_COLONIES, ROLES, SYSTEM_BONUS, SYSTEM_COUNT, roleDef, workCo
 import { planetAt, sector } from "@/game/frontier/sector";
 import type { Stock } from "@/game/config";
 import { PlanetArt } from "../art";
-import { Countdown, PageHead, Panel, Progress, duration, fmt } from "../ui";
+import { Columns, Countdown, PageHead, Panel, Progress, duration, fmt, usePhone } from "../ui";
 import { missing, roleNeeds } from "@/game/frontier/needs";
 import { Needs, useLive } from "./needs";
 import { ForceLine, Price } from "./parts";
@@ -204,31 +204,37 @@ function SystemRow({ n }: { n: number }) {
 }
 
 export function RealmScreen() {
-  const g = useFrontier();
+  const g = useFrontier(), phone = usePhone();
   const s = g.save;
   const list = Object.values(s.colonies).sort((a, b) => a.coord.localeCompare(b.coord));
   const extra = C.economyExtra(s);
-  return (
-    <>
-      <PageHead path="realm" title="Your realm" sub="Give every planet one job. Colonies only help you while a chain of your systems connects them to home." />
-      <div className="grid g3">
-        <Panel title="Supply lines" meta={`${list.length}/${MAX_COLONIES} colonies`} className="span2">
+  const supply = (
+        <Panel key="supply" title="Supply lines" meta={`${list.length}/${MAX_COLONIES} colonies`} className="span2">
           <SupplyMap />
           <div className="map-key"><span><i className="k-mine" />supplied</span><span><i className="k-cut" />cut off</span><span><i className="k-lost" />occupied</span>{friendlySystems(s).length > 0 && <span><i className="k-friend" />friends</span>}</div>
         </Panel>
-        <Panel title="Colonies send home">
+  ), sends = (
+        <Panel key="sends" title="Colonies send home">
           {extra.flat.metals + extra.flat.minerals + extra.flat.data > 0 ? <p className="mono teal" style={{ margin: 0, fontSize: 13 }}>{income(extra.flat)}</p> : (
             <p className="muted" style={{ margin: 0, fontSize: 13 }}>Nothing yet. Pick a planet on the Map screen, land with at least one lander and choose <b>Claim this planet</b>. The unclaimed planets near home are the easy start.</p>
           )}
           {list.length === 0 && <button className="btn primary" style={{ width: "100%", marginTop: 12 }} onClick={() => g.setView("sector")}>Find a planet</button>}
         </Panel>
-        {list.map((c) => <ColonyCard key={c.coord} c={c} />)}
-        <Panel fold="systems" title="Whole systems" className="span2">
+  ), systems = (
+        <Panel key="systems" fold="systems" title="Whole systems" className="span2">
           <p className="muted" style={{ fontSize: 13, margin: "0 0 6px" }}>Own every planet in a system and you earn its bonus and may name it. Planets of friendly factions count, as long as one is yours.</p>
-          <div className="rows">{sightOf(s).map((x, i) => x === "open" && <SystemRow key={i} n={i + 1} />)}</div>
+          <div className="rows system-rows">{sightOf(s).map((x, i) => x === "open" && <SystemRow key={i} n={i + 1} />)}</div>
           {sightOf(s).some((x) => x !== "open") && <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>There is more behind the fog.</p>}
         </Panel>
-      </div>
+  ), cards = list.map((c) => <ColonyCard key={c.coord} c={c} />);
+  return (
+    <>
+      <PageHead path="realm" title="Your realm" sub="Give every planet one job. Colonies only help you while a chain of your systems connects them to home." />
+      {phone ? <div className="grid g3">{supply}{sends}{cards}{systems}</div> : <>
+        <Columns items={[[0, supply], [1, sends]]} />
+        <div className="colony-grid">{cards}</div>
+        {systems}
+      </>}
     </>
   );
 }

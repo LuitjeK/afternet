@@ -816,3 +816,33 @@ details.fold[open] > summary::after { content: "▴"; }
 /* A planet panel is wider than the side column: what lies on the map makes room. */
 .sheet-open .system-card, .sheet-open .map-right { right: 154px; }
 @media (min-width: 1400px) { .sheet-open .system-card, .sheet-open .map-right { right: 130px; } }
+/* Screens that use the width of a desktop. */
+@media (min-width: 900px) {
+  .content { max-width: 1760px; padding: 22px 28px 48px; }
+  .content.on-map { padding: 0; }
+  .cols { display: grid; gap: 16px; align-items: start; grid-template: "a b" auto "a c" 1fr / minmax(0, 1.25fr) minmax(0, 1fr); }
+  .col { display: grid; gap: 16px; align-content: start; }
+  .col:empty { display: none; }
+  .col > * { grid-column: auto; margin-bottom: 0; }
+  .col:nth-child(1) { grid-area: a; }
+  .col:nth-child(2) { grid-area: b; }
+  .col:nth-child(3) { grid-area: c; }
+  .system-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); column-gap: 24px; }
+  .colony-grid { margin: 16px 0; display: grid; gap: 16px; align-items: start; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+}
+@media (min-width: 1240px) and (max-width: 1599px) { .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1700px) { .cols { grid-template: "a b c" auto / minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); } }
+.build-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.panel-h + .build-row { border-top: 0; }
+.build-name { grid-row: span 1; padding: 0; border: 0; background: none; text-align: left; line-height: 1.35; }
+.build-name b { font-weight: 600; }
+.build-name .mono { font-size: 12px; }
+.build-effect { display: block; font-size: 13px; }
+.build-name:hover b { color: var(--race); }
+.build-row.on .build-name b { color: var(--race); }
+.build-row > .btn { min-width: 74px; grid-column: 2; grid-row: 1 / span 2; }
+.build-price { grid-column: 1; display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 12px; }
+.build-needs, .build-more { grid-column: 1 / -1; font-size: 13px; }
+.build-needs:empty { display: none; }
+.build-more { color: var(--muted); }
+.cols .offer-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }

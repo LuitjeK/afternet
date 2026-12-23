@@ -12,7 +12,7 @@ import { sightAt } from "@/game/frontier/fog";
 import { HOME_COORD, coordOf, planetAt, systemName } from "@/game/frontier/sector";
 import { exportCode, importFrontierCode, badCodeMessage, readClipboard } from "@/game/storage";
 import { PlanetArt } from "../art";
-import { Countdown, PageHead, Panel, Progress, RewardLine, duration, fmt, when } from "../ui";
+import { Columns, Countdown, PageHead, Panel, Progress, RewardLine, duration, fmt, usePhone, when } from "../ui";
 import { useFrontier } from "./state";
 import { ExchangePanel, OfferCard } from "./lab";
 import { forecastMeet, forecastRaid } from "@/game/frontier/forecast";
@@ -297,22 +297,22 @@ export function CommandScreen() {
     <>
       <PageHead path={`overview/${HOME_COORD}`} title={<>Commander <span className="teal">{s.alias}</span></>}
         sub={away > 15 * 60_000 ? `You were away for ${duration(away)}. ${s.homeName} kept working.` : `${s.homeName} · ${raceDef(s.race).name} · Sector 7`} />
-      <div className="grid g3">
-        <SeasonOver />
-        <SeasonPanel />
-        <SiegePanel />
-        <Incoming />
-        <Decisions />
-        <PlanCard />
-        <NewMessage />
-        {!s.path && <PathCard />}
-        <Panel title="Fleets" meta={`${F.shipCount(s.ships)} ships at home`} className="span2"><FleetRows /></Panel>
-        <HeatMeter />
-        <Promises />
-        {s.path && <PathCard />}
-        <Panel title="Running" className="span2"><Running /></Panel>
-        <Objectives />
-        <Panel fold="log" title="Log" className="span2">
+      <Columns items={[
+        [0, <SeasonOver key="over" />],
+        [0, <SeasonPanel key="season" />],
+        [0, <SiegePanel key="siege" />],
+        [0, <Incoming key="raid" />],
+        [0, <Decisions key="decisions" />],
+        [0, <PlanCard key="plans" />],
+        [1, <NewMessage key="message" />],
+        !s.path && [0, <PathCard key="path" />],
+        [1, <Panel key="fleets" title="Fleets" meta={`${F.shipCount(s.ships)} ships at home`} className="span2"><FleetRows /></Panel>],
+        [1, <HeatMeter key="heat" />],
+        [2, <Promises key="promises" />],
+        s.path && [1, <PathCard key="path" />],
+        [2, <Panel key="running" title="Running" className="span2"><Running /></Panel>],
+        [1, <Objectives key="goals" />],
+        [2, <Panel key="log" fold="log" title="Log" className="span2">
           <div className="rows">
             {s.log.slice(0, 8).map((l) => (
               <div key={l.id} className="row" style={{ alignItems: "flex-start", fontSize: 13 }}>
@@ -322,8 +322,8 @@ export function CommandScreen() {
               </div>
             ))}
           </div>
-        </Panel>
-      </div>
+        </Panel>],
+      ]} />
     </>
   );
 }
@@ -385,11 +385,40 @@ function Shipyard() {
   );
 }
 
+/** What the next level brings, in a few words. */
+function effectOf(s: F.FSave, { def, target }: ReturnType<typeof orderFor>, lvl: number) {
+  const guns = F.gunsPerLevel(s);
+  return def.produces ? `${productionAt(def as never, lvl)} → ${productionAt(def as never, target)} ${def.produces.resource}/h` : def.id === "gun_platform" ? `+${guns} home turret${guns === 1 ? "" : "s"}` : def.effect;
+}
+function OrderButton({ id, o, small }: { id: string; o: ReturnType<typeof orderFor>; small?: boolean }) {
+  const g = useFrontier(), live = useLive(), full = g.queue("building").length >= F.queueLength(g.save), first = o.target === 1;
+  return <button className={`btn ${small ? "sm" : ""} primary`} aria-label={small ? `${first ? "Build" : "Upgrade"} ${o.def.name}${first ? "" : ` to level ${o.target}`}` : undefined} disabled={!!missing(live, o.needs) || full || !g.canAfford(o.cost)} onClick={() => g.run((sv, t) => F.upgrade(sv, id, t), `${o.def.name} ordered.`)}>{full ? "Queue full" : first ? (small ? "Build" : "Build it") : small ? `To ${o.target}` : `Upgrade to ${o.target}`}</button>;
+}
+
+/** On a desktop: every building under each other, to compare and order without opening one by one. */
+function BuildingList({ picked, onPick }: { picked: string; onPick: (id: string) => void }) {
+  const g = useFrontier(), live = useLive();
+  return (
+    <Panel title="Buildings" className="building-list">
+      {BUILDINGS.map((b) => {
+        const o = orderFor(live, g.levels, b.id), lvl = g.levels[b.id] ?? 0, special = specOf(g.save, b.id), maxed = o.target > maxLevel(b as never), open = picked === b.id;
+        return (
+          <div key={b.id} className={`build-row ${open ? "on" : ""}`}>
+            <button className="build-name" aria-expanded={open} onClick={() => onPick(b.id)}><b>{b.name}</b> <span className="muted mono">{lvl || "not built"}{o.target - lvl > 1 && <span className="teal"> +{o.target - lvl - 1}</span>}</span><span className="muted build-effect">{maxed ? "This is as large as it gets." : effectOf(g.save, o, lvl)}</span></button>
+            {!maxed && <><span className="build-price"><Price cost={o.cost} /><span className="muted mono">{duration(baseSeconds(b, o.target) * 1000)}</span></span><OrderButton id={b.id} o={o} small /></>}
+            {!maxed && <div className="build-needs"><Needs needs={o.needs} /></div>}
+            {open && <div className="build-more">{b.blurb}{special && <div><b className="teal">{special.name}</b> {special.good} <span className="gold">{special.price}</span></div>}</div>}
+          </div>
+        );
+      })}
+    </Panel>
+  );
+}
+
 /** What you can do with one building: everything the long list used to say. */
 function BuildingCard({ id }: { id: string }) {
   const g = useFrontier(), live = useLive(), o = orderFor(live, g.levels, id), { def, target } = o, lvl = g.levels[id] ?? 0, special = specOf(g.save, id);
-  const waiting = target - lvl - 1, maxed = target > maxLevel(def as never), full = g.queue("building").length >= F.queueLength(g.save);
-  const effect = def.produces ? `${productionAt(def as never, lvl)} → ${productionAt(def as never, target)} ${def.produces.resource}/h` : id === "gun_platform" ? `+${F.gunsPerLevel(g.save)} home turret${F.gunsPerLevel(g.save) === 1 ? "" : "s"}` : def.effect;
+  const waiting = target - lvl - 1, maxed = target > maxLevel(def as never), effect = effectOf(g.save, o, lvl);
   return (
     <Panel title={def.name} meta={lvl ? `level ${lvl}` : "not built yet"} className="span2 building-card">
       <p className="muted" style={{ margin: "0 0 10px", fontSize: 13.5 }}>{def.blurb}</p>
@@ -400,7 +429,7 @@ function BuildingCard({ id }: { id: string }) {
         <Needs needs={o.needs} />
         <div className="act-row">
           <span><Price cost={o.cost} /> <span className="muted mono" style={{ fontSize: 12 }}>{duration(baseSeconds(def, target) * 1000)}</span></span>
-          <button className="btn primary" disabled={!!missing(live, o.needs) || full || !g.canAfford(o.cost)} onClick={() => g.run((sv, t) => F.upgrade(sv, id, t), `${def.name} ordered.`)}>{full ? "Queue full" : lvl + waiting ? `Upgrade to ${target}` : "Build it"}</button>
+          <OrderButton id={id} o={o} />
         </div>
       </>}
     </Panel>
@@ -417,25 +446,26 @@ export function BaseScreen() {
   const s = g.save;
   const queue = g.queue("building");
   const home = F.homeForce(s);
-  const live = useLive();
+  const live = useLive(), phone = usePhone();
   const ready = new Set(queue.length >= F.queueLength(s) ? [] : BUILDINGS.filter((b) => { const o = orderFor(live, g.levels, b.id); return o.target <= maxLevel(b as never) && !missing(live, o.needs) && g.canAfford(o.cost); }).map((b) => b.id));
   // Opens on something you can do, the lowest building first.
   const [picked, setPicked] = useState<string>(() => [...ready].sort((a, b) => (g.levels[a] ?? 0) - (g.levels[b] ?? 0))[0] ?? "metal_extractor");
   return (
     <>
-      <PageHead path={`base/${HOME_COORD}`} title={s.homeName} sub="Tap a building to work on it. An arrow means you can upgrade it now." />
+      <PageHead path={`base/${HOME_COORD}`} title={s.homeName} sub={!phone ? "Everything you can build, with what it costs and what it does." : "Tap a building to work on it. An arrow means you can upgrade it now."} />
       <BaseScene picked={picked} onPick={setPicked} ready={ready} />
-      <div className="grid g3" style={{ marginBottom: 16 }}>
-        <BuildingCard key={picked} id={picked} />
-        <Panel title="Construction" meta={`${queue.length}/${F.queueLength(s)} orders`}>
+      <Columns items={[
+        [0, phone ? <BuildingCard key={picked} id={picked} /> : <BuildingList key="list" picked={picked} onPick={setPicked} />],
+        [1, <Panel key="queue" title="Construction" meta={`${queue.length}/${F.queueLength(s)} orders`}>
           {queue.length === 0 ? <div className="empty">Nothing is being built. Line up {F.queueLength(s)} orders. {buildLanes(s) > 1 ? "Two are built at the same time." : "They run one after the other."}</div> : <>
             <QueueLines lanes={buildLanes(s)} jobs={queue.map((q) => ({ id: q.id, label: `${nameOfBuilding(q.target)} to ${q.targetLevel}`, start: q.startedAt, end: q.finishesAt }))} />
             <button className="linkish muted" onClick={() => g.run((sv, t) => F.cancelBuilding(sv, t), "Last order cancelled and refunded.")}>Cancel last order</button>
           </>}
-        </Panel>
-        <SpecChoices />
-        <Shipyard />
-        <Panel fold="defence" title="Home defence" meta={`power ${F.power(home)}`}>
+        </Panel>],
+        phone && [0, <SpecChoices key="spec" />],
+        [1, <Shipyard key="yard" />],
+        !phone && [1, <SpecChoices key="spec" />],
+        [2, <Panel key="defence" fold="defence" title="Home defence" meta={`power ${F.power(home)}`}>
           <dl className="kv">
             <dt>Ships at home</dt><dd><ForceLine force={s.ships} /></dd>
             <dt>Turrets</dt><dd>{home.turret ?? 0}</dd>
@@ -443,10 +473,11 @@ export function BaseScreen() {
             <dt>Power</dt><dd className="teal">{F.power(home)}</dd>
             <dt>Storage cap</dt><dd>{fmt(g.cap)}</dd>
           </dl>
-        </Panel>
-      </div>
-      <TradePost />
-      <ExchangePanel />
+        </Panel>],
+        !phone && [2, <TradePost key="trade" />],
+        !phone && [2, <ExchangePanel key="exchange" />],
+      ]} />
+      {phone && <div style={{ marginTop: 16 }}><TradePost /><ExchangePanel /></div>}
     </>
   );
 }
@@ -459,19 +490,19 @@ export function FleetScreen() {
   return (
     <>
       <PageHead path="fleet" title="Fleet" sub="Escorts beat drones, strikers beat turrets, landers carry plunder and found colonies. A fleet flies at the speed of its slowest ship." />
-      <div className="grid g3">
-        <Decisions />
-        <Panel title="Out in the sector" className="span2"><FleetRows /></Panel>
-        <Panel fold="athome" title="At home" meta={`${F.shipCount(s.ships)} ships`}>
+      <Columns items={[
+        [0, <Decisions key="decisions" />],
+        [0, <Panel key="out" title="Out in the sector" className="span2"><FleetRows /></Panel>],
+        [1, <Panel key="home" fold="athome" title="At home" meta={`${F.shipCount(s.ships)} ships`}>
           <dl className="kv">
             {SHIP_IDS.filter((k) => COMMON_SHIPS.includes(k) || s.ships[k] > 0).map((k) => <Fragment key={k}><dt>{UNITS[k].name}s</dt><dd>{s.ships[k]}</dd></Fragment>)}
             <dt>Lost so far</dt><dd>{s.stats.shipsLost}</dd>
           </dl>
           <button className="btn" style={{ width: "100%", marginTop: 12 }} onClick={() => g.setView("base")}>Build ships</button>
-        </Panel>
-        <CaptainsPanel />
-        <StandingOrders />
-        <Panel fold="units" title="Who beats whom" className="span2">
+        </Panel>],
+        [1, <CaptainsPanel key="captains" />],
+        [2, <StandingOrders key="orders" />],
+        [2, <Panel key="units" fold="units" title="Who beats whom" className="span2">
           <div className="rows">
             {([...F.yardShips(s), "drone", "turret", "raider"] as UnitId[]).map((k) => (
               <div key={k} className="row" style={{ alignItems: "flex-start", fontSize: 13 }}>
@@ -481,8 +512,8 @@ export function FleetScreen() {
               </div>
             ))}
           </div>
-        </Panel>
-      </div>
+        </Panel>],
+      ]} />
     </>
   );
 }

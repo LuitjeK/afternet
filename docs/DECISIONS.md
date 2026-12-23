@@ -78,3 +78,4 @@
 | 2026-12-23 | **The base drawing replaces the list of buildings** (Plan 6, 5.2) | Two ways to do the same thing on one page made the page long and the drawing a decoration |
 | 2026-12-23 | Moments, film and paper are computed from what the save already holds | Nothing can disagree with what happened, and saves from step 2 keep working |
 | 2026-12-23 | A desktop gets its own frame: a wide menu with status lines and a fixed column on the right. The phone keeps its four places (Kevin, menu B) | The four thumb buttons made the game feel like a phone app on a computer. One set of screens, two frames, so nothing is built twice |
+| 2026-12-23 | On a desktop the list of buildings is back, under the drawing (Kevin, row 3). The phone keeps only the drawing | There is room to compare every price at once. Picking a building in the drawing marks it in the list, so the two work together |
