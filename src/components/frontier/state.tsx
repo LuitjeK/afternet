@@ -8,6 +8,7 @@ import { hourlyRates, storageCap, type Cost, type Stock } from "@/game/config";
 import { settle, type Amounts, type Job } from "@/game/economy";
 import * as F from "@/game/frontier/engine";
 import { economyExtra } from "@/game/frontier/colonies";
+import type { Need } from "@/game/frontier/needs";
 import { useDeviceSync } from "./sync";
 import { fclockFor, gameTime, persistFrontier, setSpeed as clockSpeed, type Clock, type FTransfer } from "@/game/storage";
 
@@ -29,6 +30,8 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
   const [target, setTarget] = useState<string | null>(null);
   /** The system picked on the map. Kept here, so the mission can point at one from any screen. */
   const [system, setSystem] = useState<number | null>(null);
+  /** The requirement you tapped, so the screen it leads to can point at it. Gone as soon as you go elsewhere. */
+  const [seek, setSeek] = useState<Need | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: "error" | "ok" } | null>(null);
   const [briefing, setBriefing] = useState(() => briefingFor(initialSave, initialSave.visit, gameTime(initialClock)));
   const [calm, setCalmState] = useState(() => { try { return localStorage.getItem("afternet.calm") === "1"; } catch { return false; } });
@@ -86,8 +89,15 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
     setViewState(v);
     setTarget(null);
     setSystem(null);
+    setSeek(null);
     window.scrollTo({ top: 0 });
   }, []);
+  /** To the place where you can get what something needs. */
+  const goGet = useCallback((n: Need) => {
+    if ("never" in n) return;
+    setView("area" in n ? "research" : "base");
+    setSeek({ ...n });
+  }, [setView]);
 
   useEffect(() => {
     if (!toast) return;
@@ -146,7 +156,7 @@ function useFrontierState(initialSave: F.FSave, initialClock: Clock) {
   const canAfford = (c: Cost) => (Object.keys(c) as Stock[]).every((k) => live.stock[k] >= (c[k] ?? 0));
   const queue = (kind: F.FQueue["kind"]) => save.queues.filter((q) => q.kind === kind && q.finishesAt > now);
 
-  return { save, now, view, setView, target, setTarget, system, setSystem, toast, setToast, stock: live.stock, levels, rates, cap, canAfford, queue, briefing, setBriefing, run, speed: clock.speed, setSpeed, replaceSave, sync, calm, setCalm };
+  return { save, now, view, setView, target, setTarget, system, setSystem, seek, goGet, toast, setToast, stock: live.stock, levels, rates, cap, canAfford, queue, briefing, setBriefing, run, speed: clock.speed, setSpeed, replaceSave, sync, calm, setCalm };
 }
 
 type Frontier = ReturnType<typeof useFrontierState>;

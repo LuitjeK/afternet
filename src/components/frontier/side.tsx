@@ -10,14 +10,14 @@ import { MissionCard, StorySoFar } from "./mission";
 import { Threat, Timeline, useItems, useWaiting } from "./mapscreen";
 import { useFrontier, type FView } from "./state";
 
-type Open = { key: string; view: FView } | null;
+type Open = { key: string; view: FView; seek: unknown } | null;
 
 function useCards() {
   const g = useFrontier(), items = useItems();
   const [open, setOpen] = useState<Open>(null);
-  // A panel belongs to the screen it was opened on.
-  const key = open?.view === g.view ? open.key : null, item = items.find((i) => i.key === key);
-  const show = (k: string) => { g.setTarget(null); setOpen({ key: k, view: g.view }); };
+  // A panel belongs to the screen it was opened on, and makes way when a "Needs" label in it leads somewhere.
+  const key = open?.view === g.view && open.seek === g.seek ? open.key : null, item = items.find((i) => i.key === key);
+  const show = (k: string) => { g.setTarget(null); setOpen({ key: k, view: g.view, seek: g.seek }); };
   const close = () => setOpen(null);
   const sheet = item?.card ? <Sheet title={item.text} onClose={close}><div className="sheet-cards">{item.card}</div></Sheet>
     : key === "story" ? <Sheet title="The story so far" onClose={close}><StorySoFar /></Sheet> : null;
