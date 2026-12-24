@@ -2,6 +2,8 @@
 // joins a fight, some hide a rare find, and now and then a planet changes for a few days. Every kind has something
 // good and something bad, and everything comes back to normal: a change costs days, never a planet.
 
+import { itShuts } from "./leviathan";
+import { nowOn } from "./secrets";
 import { rand } from "../rand";
 import type { Mods } from "./combat";
 import { SHIP_IDS, SYSTEM_COUNT, UNITS, roleDef, type RoleId, type UnitId } from "./config";
@@ -129,8 +131,8 @@ export function shiftOutput(s: FSave, coord: string, role: RoleId) {
 }
 export const shiftForce = (s: FSave, coord: string) => { const x = shiftAt(s, coord); return x?.on ? SHIFTS[x.id] : { drones: 1, turrets: 1 }; };
 /** Nobody can land there at that moment. */
-export const closedUntil = (s: FSave, coord: string, at: number) => { const x = shiftAt(s, coord); return x?.id === "eruption" && at >= x.from && at < x.until ? x.until : null; };
-export const noCalls = (s: FSave, coord: string) => { const x = shiftAt(s, coord); return !!x?.on && x.id === "clear"; };
+export const closedUntil = (s: FSave, coord: string, at: number) => { const it = itShuts(s, coord, at); if (it) return it; const x = shiftAt(s, coord); return x?.id === "eruption" && at >= x.from && at < x.until ? x.until : null; };
+export const noCalls = (s: FSave, coord: string) => { if (nowOn(s, "silence")) return true; const x = shiftAt(s, coord); return !!x?.on && x.id === "clear"; };
 
 export const nextShiftAt = (s: FSave) => Math.max(s.stockAt, s.world!.nextShiftAt ?? s.createdAt + FIRST_SHIFT_H * H);
 /** Something begins to move on one planet: often one of yours, else one you can see. */
@@ -146,7 +148,7 @@ export function stir(s: FSave, at: number) {
   addLog(s, "event", `${planetAt(s.seed, coord)!.name} is changing: ${SHIFTS[id].name.toLowerCase()} in ${SHIFT_WARNING_H} h. ${SHIFTS[id].soon}`, at);
 }
 /** What you knew about their defences moves along: you can see the change, so you can do the sum. */
-function recount(s: FSave, coord: string, d: number, t: number) {
+export function recount(s: FSave, coord: string, d: number, t: number) {
   const i = s.intel[coord], pair = ([a, b]: [number, number], f: number): [number, number] => [Math.round(a * f), Math.round(b * f)];
   if (i?.defence) i.defence = { ...i.defence, drones: Math.round(i.defence.drones * d), turrets: Math.round(i.defence.turrets * t) };
   if (i?.surface) i.surface = { ...i.surface, drones: pair(i.surface.drones, d), turrets: pair(i.surface.turrets, t) };

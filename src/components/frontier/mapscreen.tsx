@@ -18,7 +18,7 @@ import { specsOpen } from "@/game/frontier/specs";
 import { coming, type Coming } from "@/game/frontier/timeline";
 import { IconChevron, IconClose } from "../icons";
 import { Explore, FindCard } from "./command";
-import { FIND_TITLE, HINT, findIn, signals } from "@/game/frontier/finds";
+import { FIND_TITLE, HINT, findHere, findOf, signals } from "@/game/frontier/finds";
 import { duration, usePhone, useSide } from "../ui";
 import { OfferCard } from "./lab";
 import { Key, PlanetRows, SectorMap, layoutFor } from "./map";
@@ -32,6 +32,9 @@ import { Incoming, LandingCard, PleaCard, ReinforceCard, pleading } from "./scre
 import { useFrontier } from "./state";
 import { SiegePanel } from "./war";
 import { EventCard, NewMessage, PlanCard } from "./world";
+import { LeviathanCard, OmenCard } from "./sky";
+import { leviathanOf } from "@/game/frontier/leviathan";
+import { SECRETS, secretsOf } from "@/game/frontier/secrets";
 
 export interface Item { key: string; text: string; tone: "danger" | "gold" | "calm"; /** opens over the map */ card?: ReactNode; go?: () => void }
 
@@ -44,7 +47,7 @@ export function useItems(): Item[] {
     if (pleading(f)) out.push({ key: `${f.id}p`, text: `${f.coord} asks for time`, tone: "gold", card: <PleaCard f={f} /> });
     if (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer) out.push({ key: f.id, text: `Reinforcements at ${f.coord}`, tone: "danger", card: <ReinforceCard f={f} /> });
     if (f.phase === "landed") out.push({ key: f.id, text: `Fleet on ${planetAt(s.seed, f.coord)?.name} ${f.waitClaim ? (F.claimWaitsFor(s) === "slot" ? "waits for a free colony slot" : "waits until you can pay for the claim") : "waits for orders"}`, tone: "gold", card: <LandingCard f={f} /> });
-    if (f.phase === "exploring") out.push({ key: f.id, text: FIND_TITLE[findIn(s.seed, f.find!)], tone: "gold", card: <FindCard f={f} /> });
+    if (f.phase === "exploring") out.push({ key: f.id, text: FIND_TITLE[findOf(s, f)], tone: "gold", card: <FindCard f={f} /> });
   }
   if (!siegeBlocked({ ...s, levels: g.levels }, now)) out.push({ key: "siege", text: "The Bastion can be attacked", tone: "gold", card: <SiegePanel /> });
   if (s.world?.event) out.push({ key: "event", text: eventDef(s.world.event.key).title, tone: "gold", card: <EventCard /> });
@@ -54,6 +57,9 @@ export function useItems(): Item[] {
   const plans = s.world?.plans ?? [], block = s.world?.blockade;
   if (plans.length || block) out.push({ key: "plan", text: [block && `${nameOfSystem(s, block.system)} is cut off`, plans.length > 0 && `${plans.length} ${plans.length === 1 ? "threat" : "threats"}, the first in ${duration(Math.min(...plans.map((p) => p.until)) - now)}`].filter(Boolean).join(". "), tone: "danger", card: <PlanCard /> });
   if (s.world?.unread) out.push({ key: "message", text: s.world.unread === 1 ? "A message for you" : `${s.world.unread} messages for you`, tone: "calm", card: s.world.unread === 1 ? <NewMessage /> : undefined, go: s.world.unread > 1 ? () => g.setView("factions") : undefined });
+  const omen = secretsOf(s).filter((x) => x.stage > 0 && x.stage < 4).at(-1), beast = leviathanOf(s);
+  if (omen) out.push({ key: "omen", text: omen.stage === 1 ? "An omen" : SECRETS[omen.id].name, tone: "calm", card: <OmenCard /> });
+  if (beast && !s.ending) out.push({ key: "leviathan", text: beast.here ? "The Leviathan is resting" : "The Leviathan is moving", tone: "calm", card: <LeviathanCard /> });
   if (s.world?.channel?.unread && s.world.channel.topic) out.push({ key: "channel", text: `${voiceName(s, s.world.channel.topic.who)} on the open channel`, tone: "calm", go: () => g.setView("factions") });
   const open = s.reports.filter((r) => openOffer(r, now));
   if (open.length) out.push({ key: "lesson", text: open.length === 1 ? `Something to take along: ${open[0].title}` : `${open.length} fights with something to take along`, tone: "calm", go: () => g.setView("reports") });
@@ -94,7 +100,7 @@ function SystemCard({ v, onClose, onSignal }: { v: SystemView; onClose: () => vo
     <section className="hud system-card" aria-label={systemTitle(s, v)}>
       <header><h2>{systemTitle(s, v)} <span className="muted mono">7:{v.n}</span></h2><button className="icon-btn" aria-label="Close" onClick={onClose}><IconClose /></button></header>
       <div className="system-body">
-        {signal && <div className="signal"><b>A strange signal</b><span>{HINT[findIn(s.seed, v.n)]}</span>{going ? <span className="teal">Your fleet is on its way.</span> : <button className="btn sm" onClick={onSignal}>Send somebody to look</button>}</div>}
+        {signal && <div className="signal"><b>{findHere(s, v.n) === "rogue" ? "A dark world" : "A strange signal"}</b><span>{HINT[findHere(s, v.n)]}</span>{going ? <span className="teal">Your fleet is on its way.</span> : <button className="btn sm" onClick={onSignal}>Send somebody to look</button>}</div>}
         <PlanetRows v={v} />
         <p className={owned ? "teal" : "muted"} style={{ fontSize: 12, margin: "10px 0 0" }}>{v.sight !== "open" ? "Scan one of these signals and you see the whole system. A fleet can also just go and look." : <>{owned ? "Yours: " : "Hold every planet here: "}{SYSTEM_BONUS[v.n].replace(/^\w/, (c) => c.toLowerCase())}.</>}</p>
       </div>
@@ -135,7 +141,7 @@ export function SectorScreen() {
   return (
     <div ref={box} className={`mapfull ${phone ? "small" : ""} ${side && g.target ? "sheet-open" : ""}`}>
       <h1 className="sr-only">Map of {armName(s.seed)}</h1>
-      {w > 0 && <div className="map-slide" style={{ transform: `translateX(${slide}px)` }}><SectorMap m={m} systems={systems} picked={v ? picked : null} onPick={pick} onScout={event} /></div>}
+      {w > 0 && <div className="map-slide" style={{ transform: `translateX(${slide}px)` }}><SectorMap m={m} systems={systems} picked={v ? picked : null} onPick={pick} onScout={event} onBeast={() => { setPicked(null); g.setTarget(null); setOpen("leviathan"); }} /></div>}
       {!side && <div className="map-left">
         {phone ? (
           <div className="hud mission-pill">

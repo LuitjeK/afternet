@@ -270,6 +270,13 @@ After more than half an hour away you go card by card through it (`recap.ts`, `r
 - **Friends come by themselves** (4.2): when a raid leaves, a friendly people may fly out (35% plus trust / 250) and shoot down 10 to 38% of it on the way. When you lose a colony a friend sends a convoy with Metals. You see both on the map. Afterwards they ask something back, and leaving that unanswered costs 10 trust. An ordinary question still costs nothing to ignore.
 - **The open channel** (4.4): every 7 to 13 hours somebody says something on the People screen. Lines come from what is really going on (a general seen, a plan, a full storage, a war). Tips are true 7 out of 10 times. Some talk has fixed answers with a price or an effect written on them. A story is not told twice within 45 talks. No service behind it: the same save always hears the same talk.
 
+## The world does things too (Plan 7, step 5, `secrets.ts`, `leviathan.ts`, `sky.tsx`)
+
+- **Season secrets** (5.1): two of eight great events per season, one from day 8 and one from day 16, never in the last four days. A vague omen comes 78 hours ahead, a plain one 36 hours ahead. Every event gives and takes, and all of them pass after four to six days: a star dies, the Remnant splits, a dark world drifts in (land there once), the rust, the great silence, an old gate, the long summer, the exodus. Numbers are in `SECRETS`.
+- **The Leviathan** (6.1): announced on day 7, arrives two days later at the far side. It rests 30 hours, swims 14 hours, and always goes to a neighbouring system: the one with the strongest smell of wrecks. Every fight leaves smell (one per lost ship or gun), and smell fades 30% per move.
+- Where it rests it eats 60% of the drones and 40% of the guns, foundries and trenches included, breaks up what the Remnant gathers there, and chases generals away. They rebuild as after a fight. The people living there lose 10 strength. Your colonies there make nothing until it leaves. Nobody can land there, and a raid on that system turns around.
+- **Leading it**: lay wrecks in a neighbouring system for Metals (400, growing 12% a day), once per 20 hours. It goes to The Bastion only if it smells something there, and eats 30% of the ring that stands. Laying wrecks where a people lives costs 6 trust.
+
 ## Next
 
 Later (Plan 5): the Ossari (4.4).

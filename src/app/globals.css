@@ -818,6 +818,12 @@ details.fold[open] > summary::after { content: "▴"; }
 .crt .crt-dim { opacity: 0.78; font-size: 19px; }
 .crt canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--from) 45%, transparent)); }
 .crt .btn { position: relative; margin-top: 12px; border-color: currentColor; border-radius: 4px; background: none; color: inherit; font: inherit; }
+/* The Leviathan. */
+.beast-art { display: block; width: 100%; max-height: 190px; border-radius: 10px; }
+.leviathan { cursor: pointer; }
+.beast { transform-box: fill-box; transform-origin: center; animation: beast 7s ease-in-out infinite; }
+@keyframes beast { 0%, 100% { transform: translateY(-2px) rotate(-1.5deg); } 50% { transform: translateY(2px) rotate(1.5deg); } }
+@media (prefers-reduced-motion: reduce) { .beast { animation: none; } }
 /* The open channel. */
 .irc { --from: #7be08a; }
 .irc-lines { max-height: 330px; overflow-y: auto; display: grid; gap: 5px; }

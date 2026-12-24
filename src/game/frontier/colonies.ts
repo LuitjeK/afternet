@@ -1,6 +1,8 @@
 // Your realm: what colonies produce, how supply reaches them, and which systems you own completely.
 // Read-only rules over the save; the actions live in engine.ts.
 
+import { underIt } from "./leviathan";
+import { novaOutput, secretMod } from "./secrets";
 import type { Extra } from "../economy";
 import {
   LANES, LISTEN_CAP_H, ROLES, YARD_COST, YARD_COST_CAP, YARD_TIME, YARD_TIME_CAP, type ColonyWork, type RoleId,
@@ -62,7 +64,7 @@ export const nameOfSystem = (s: FSave, system: number) => s.systemNames[system] 
 /** What an ordinary world yields, now that the right one yields more. */
 const PLAIN_WORLD = 0.85;
 /** How well a planet does this job, today. */
-export const worth = (s: FSave, coord: string, role: RoleId) => aptitude(s, coord, role) * shiftOutput(s, coord, role);
+export const worth = (s: FSave, coord: string, role: RoleId) => aptitude(s, coord, role) * shiftOutput(s, coord, role) * (underIt(s, coord) ? 0 : 1) * novaOutput(s, coord) * secretMod(s, "output");
 /** You hold a planet with this rare find on it, and it is connected. */
 export function holds(s: FSave, id: FeatureId) {
   const list = activeColonies(s).filter((c) => featureAt(s, c.coord) === id);
@@ -93,8 +95,8 @@ export function economyExtra(s: FSave): Extra {
   const home = ownsSystem(s, 1) ? 1.15 : 1;
   const mult = {
     metals: home * (spec(s, "deep_core") ? 1.35 : spec(s, "foundry") ? 0.9 : 1),
-    minerals: home * (spec(s, "deep_core") ? 0.85 : 1),
-    data: home,
+    minerals: home * (spec(s, "deep_core") ? 0.85 : 1) * secretMod(s, "minerals"),
+    data: home * secretMod(s, "data"),
   };
   return { flat, mult, cap: (ownsSystem(s, 7) ? 1.5 : 1) * (holds(s, "caverns") ? 1.25 : 1) };
 }
