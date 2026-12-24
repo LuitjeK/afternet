@@ -10,6 +10,8 @@ import type { Quarrel, WorldEvent } from "./events";
 import type { Shift } from "./kinds";
 import type { Lords } from "./lords";
 import type { Channel } from "./channel";
+import type { Secret } from "./secrets";
+import type { Leviathan } from "./leviathan";
 import { toldNow, type Message } from "./leaders";
 
 const DAY = 86_400_000;
@@ -43,6 +45,12 @@ export interface World {
   lords?: Lords;
   /** The open channel (channel.ts). */
   channel?: Channel;
+  /** The great events of this season (secrets.ts). */
+  secrets?: Secret[];
+  /** The Leviathan, what it can smell per system, and when you can lay bait again (leviathan.ts). */
+  leviathan?: Leviathan;
+  wrecks?: Record<number, number>;
+  baitAt?: number;
 }
 
 export const FIRST_EVENT_DAY = 1.5;

@@ -96,3 +96,6 @@
 | 2026-12-24 | Peoples fight wars, get tired, and can't always help you (Plan 7, 4.1) | An ally that is always there is a bonus, not a neighbour |
 | 2026-12-24 | Friends help without being asked, and ask something back (4.2). Only that question costs trust when ignored | Help means more when it isn't a button, and a favour should weigh something |
 | 2026-12-24 | The open channel uses written lines tied to the state of the save, no AI service (4.4) | Free, works offline, and a line about your own full storage beats a clever random one |
+| 2026-12-24 | Two of eight great events per season, always with two omens (Plan 7, 5.1) | No two seasons alike, and never a surprise you could not plan for |
+| 2026-12-24 | The Leviathan follows the smell of wrecks, and the card shows where it leans (6.1) | A monster you can lead is a tool and a risk. A random one is only weather |
+| 2026-12-24 | It silences colonies and never destroys them | Loss must be recoverable |

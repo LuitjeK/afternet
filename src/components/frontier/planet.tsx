@@ -7,6 +7,7 @@ import * as F from "@/game/frontier/engine";
 import { LANDING_WAIT_H, MAX_ALERT, MAX_ROLE_LEVEL, ROLES, SCANS, roleDef, type RoleId, type ShipId } from "@/game/frontier/config";
 import { turretsAt } from "@/game/frontier/colonies";
 import { FACTIONS, factionDef, isFriendly, type FactionId } from "@/game/frontier/factions";
+import { itShuts } from "@/game/frontier/leviathan";
 import { FEATURES, SHIFTS, TERRAIN, aptitude, aptLine, closedUntil, featureHinted, featureKnown, kindOf, madeFor, shiftAt, terrainOf } from "@/game/frontier/kinds";
 import { mine } from "@/game/frontier/breakthroughs";
 import { compareLandings, forecastLanding, type Forecast, type LandingOption } from "@/game/frontier/forecast";
@@ -250,7 +251,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
           {!c && goal === "take" && <TakePlan coord={coord} landers={send.lander} odds={odds} how={how} role={role} onRole={setRole} />}
           {!c && goal === "raid" && <RaidPicker value={loot} onChange={setLoot} />}
           {!c && goal === "wait" && F.shipCount(send) > 0 && <p className="muted" style={{ fontSize: 12, margin: "0 0 12px" }}>{send.lander > 0 ? "Your landers do nothing until you choose. " : ""}The fleet waits {LANDING_WAIT_H} h for your orders, then takes what it can carry and flies home.</p>}
-          {shut && <p className="gold" style={{ fontSize: 13, margin: "0 0 10px" }}>The crust is open when you would arrive. Nobody can land for another {duration(shut - g.now)}.</p>}
+          {shut && <p className="gold" style={{ fontSize: 13, margin: "0 0 10px" }}>{itShuts(s, coord, shut - 1) ? "The Leviathan lies over this place when you would arrive." : "The crust is open when you would arrive."} Nobody can land for another {duration(shut - g.now)}.</p>}
           <button className="btn primary" style={{ width: "100%" }} disabled={!!shut || F.shipCount(send) === 0 || (fight && !lead.approach) || (!c && goal === "take" && send.lander === 0) || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : order, partner || undefined, burn, flown), `Fleet launched to ${coord}.`)) onDone(); }}>{fight && !lead.approach && some ? "Pick how you attack first" : !c && goal === "take" ? `Launch and take ${open ? p.name : coord}` : `Launch to ${coord}`}</button>
         </>
       )}

@@ -15,7 +15,10 @@ import { fleetAt, gatherings, raidAt, raidTarget, route, viewLanes, type Holder,
 import { RINGS } from "@/game/frontier/finale";
 import { GENERALS } from "@/game/frontier/generals";
 import { FEATURES, SHIFTS, featureKnown, madeFor, shiftAt } from "@/game/frontier/kinds";
+import { leviathanOf } from "@/game/frontier/leviathan";
+import { deadStar, rogueAt } from "@/game/frontier/secrets";
 import { planetAt } from "@/game/frontier/sector";
+import { BeastShape } from "./sky";
 import { actAt } from "@/game/frontier/season";
 import { warOf } from "@/game/frontier/war";
 import { PlanetArt, lookFor } from "../art";
@@ -111,7 +114,7 @@ function traits(s: F.FSave, p: F.PlanetView) {
 
 const until = (ms: number) => duration(ms).replace(/ \d\ds$/, "");
 
-export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; systems: SystemView[]; picked: number | null; onPick: (n: number) => void; onScout: () => void }) {
+export function SectorMap({ m, systems, picked, onPick, onScout, onBeast }: { onBeast: () => void; m: Layout; systems: SystemView[]; picked: number | null; onPick: (n: number) => void; onScout: () => void }) {
   const g = useFrontier();
   const { save: s, now } = g;
   const [hint, setHint] = useState<Hint | null>(null);
@@ -212,6 +215,7 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
         })}
         <Lords m={m} sight={sight} onPick={onPick} />
         {(s.world?.quarrel || s.factions?.war) && <Quarrel m={m} seen={(n) => sight(n) === "open"} />}
+        <Sky m={m} sight={sight} onPick={onPick} onBeast={onBeast} />
         <Friends m={m} onPick={onPick} />
         <Scans m={m} open={(n) => sight(n) === "open"} />
         {s.fleets.filter((f) => f.phase !== "home").map((f) => {
@@ -303,6 +307,33 @@ function Lords({ m, sight, onPick }: { m: Layout; sight: (n: number) => string; 
       </g>
     );
   });
+}
+
+/** What is larger than all of you: a star that went out, a dark world passing by, and the Leviathan. */
+function Sky({ m, sight, onPick, onBeast }: { m: Layout; sight: (n: number) => string; onPick: (n: number) => void; onBeast: () => void }) {
+  const { save: s, now } = useFrontier();
+  const dead = deadStar(s), rogue = rogueAt(s), l = s.ending ? null : leviathanOf(s), press = (f: () => void) => ({ role: "button", tabIndex: 0, onClick: f, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter") f(); } });
+  const at = (n: number): Point => m.at[n], out: Point = l ? [at(l.system)[0] * 1.5 - m.w * 0.25, at(l.system)[1] * 1.5 - m.h * 0.25] : [0, 0];
+  const way: Point[] = l ? [l.from ? at(l.from) : out, at(l.system)] : [], p = l ? (l.here ? { x: way[1][0], y: way[1][1], angle: 0 } : along(way, doneShare(l.leftAt, l.arrivesAt, now))) : null, left = !!l && way[1][0] < way[0][0], k = Math.max(0.62, m.k * 0.9);
+  return (
+    <>
+      {dead && sight(dead) === "open" && (() => { const [x, y] = at(dead), r = SIZE[dead] * m.k; return <g pointerEvents="none"><circle cx={x} cy={y} r={r * 1.5} fill="#05030f" opacity=".82" /><circle cx={x} cy={y} r={r * 1.5} fill="none" stroke="#9fc3ff" strokeOpacity=".6" strokeDasharray="1 5" /><circle cx={x} cy={y} r={r * 0.3} fill="#eaf2ff" className="twinkle" /></g>; })()}
+      {rogue && sight(rogue) !== "dark" && (() => { const [x, y] = at(rogue); return (
+        <g className="scout" transform={`translate(${x - 58 * m.k} ${y + 40 * m.k})`} aria-label="The dark world" {...press(() => onPick(rogue))}>
+          <title>The dark world</title><circle r="24" fill="transparent" /><circle r="17" fill="none" stroke="#8fa6d8" strokeWidth="1.5" className="pulse" /><circle r="11" fill="#0a0d18" stroke="#8fa6d8" strokeWidth="1.4" /><path d="M-8,-7 A11,11 0 0 1 9,-6" fill="none" stroke="#dbe6ff" strokeWidth="1.6" /><circle cx="3" cy="3" r="1" fill="#ffd9a0" className="twinkle" />
+        </g>
+      ); })()}
+      {l && p && (
+        <g aria-label={l.here ? "The Leviathan, resting" : `The Leviathan, ${duration(l.arrivesAt - now)}`} {...press(onBeast)} className="leviathan">
+          <title>The Leviathan</title>
+          {!l.here && <path d={line(way)} fill="none" stroke="#6fe0d2" strokeWidth="1.6" strokeDasharray="1 9" strokeLinecap="round" opacity=".7" />}
+          <g transform={`translate(${p.x.toFixed(1)} ${(p.y - (l.here ? 6 : 0)).toFixed(1)})`}>
+            <g transform={`${l.here ? "" : `rotate(${(left ? p.angle + 180 : p.angle).toFixed(0)})`} scale(${left ? -k : k} ${k})`}><ellipse rx="78" ry="34" fill="#041018" opacity=".5" /><BeastShape /></g>
+          </g>
+        </g>
+      )}
+    </>
+  );
 }
 
 /** Friends who come to help: a raid to meet, or goods to bring. */

@@ -11,13 +11,14 @@ import { activeColonies, nameOfSystem } from "./colonies";
 import { GameError, addLog, addReport, advance, battleSides, coolTo, fleetFuel, fleetMinutes, fleetSet, fullIntel, goHome, landingMods, raidMods, shipCount, surviveBattle, takeId, type FSave, type Fleet, type Ships } from "./engine";
 import { factionAt, shiftTrust, type FactionId } from "./factions";
 import { sightAt, sightOf } from "./fog";
+import { rogueAt, secretsOf } from "./secrets";
 import { worlds } from "./front";
 import { flightNeeds, missing } from "./needs";
 import { actAt, dayOf } from "./season";
 import { coordOf, planetAt } from "./sector";
 
 const H = 3_600_000;
-export type FindKind = "wreck" | "ambush" | "station" | "people";
+export type FindKind = "wreck" | "ambush" | "station" | "people" | "rogue";
 export interface Found { kind: FindKind; at: number; choice: string }
 const KINDS: FindKind[] = ["wreck", "ambush", "station", "people"];
 
@@ -31,21 +32,26 @@ export function findIn(seed: number, system: number): FindKind {
   }
   return list[system - 2];
 }
+/** What a fleet finds there now: the dark world comes before anything else (secrets.ts). */
+export const findHere = (s: FSave, system: number): FindKind => (rogueAt(s) === system ? "rogue" : findIn(s.seed, system));
+export const findOf = (s: FSave, f: Fleet): FindKind => (f.rogue ? "rogue" : findIn(s.seed, f.find!));
 /** What your sensors make of it. Read well: a trap sounds almost right. */
 export const HINT: Record<FindKind, string> = {
   wreck: "Something large, turning slowly. It gives off no heat at all.",
   ambush: "A call for help. It repeats itself, word for word, every eleven minutes.",
   station: "A beacon on a frequency nobody has used for ninety years.",
   people: "A call for help, and faint lights. Every message is a little different.",
+  rogue: "A whole world without a sun. It is only passing through.",
 };
-export const FIND_TITLE: Record<FindKind, string> = { wreck: "A wreck the size of a town", ambush: "The call for help was bait", station: "An abandoned station", people: "They thought they were the last" };
+export const FIND_TITLE: Record<FindKind, string> = { wreck: "A wreck the size of a town", ambush: "The call for help was bait", station: "An abandoned station", people: "They thought they were the last", rogue: "The dark world" };
 export const FIND_TEXT: Record<FindKind, string> = {
   wreck: "It carried ten thousand people once. The log ends in the middle of a word. The hull is worth a fortune, and one hangar still has air.",
   ambush: "There is a transmitter, bolted to a rock. Behind the rock are drones, and they have just switched on their engines.",
   station: "The lights come on when you dock. Somebody kept this place running for a very long time, and then stopped. The reactor hums, unevenly.",
   people: "Four hundred people in a hollow moon, three generations in the dark. They hid from the Remnant so well that everybody else forgot them too.",
+  rogue: "Black ice, and under it streets. Your lamps are the first light here in a very long time. The core is still warm, and there is a wall as long as a coast, covered in writing.",
 };
-export const signals = (s: FSave) => sightOf(s).flatMap((x, i) => (i > 0 && x === "open" && !s.finds?.[i + 1] ? [i + 1] : []));
+export const signals = (s: FSave) => sightOf(s).flatMap((x, i) => (i > 0 && x !== "dark" && rogueAt(s) === i + 1 ? [i + 1] : i > 0 && x === "open" && !s.finds?.[i + 1] ? [i + 1] : []));
 
 const grown = (s: FSave, n: number, at: number) => Math.round((n * (1 + 0.12 * dayOf(s, at))) / 10) * 10;
 const trust = (s: FSave, id: FactionId, n: number) => { if (s.factions) shiftTrust(s, id, n); };
@@ -65,7 +71,7 @@ const load = (f: Fleet, c: Cost) => { for (const k of ["metals", "minerals", "da
 
 /** What you can do there. The last one is always safe, and happens if you don't answer. */
 export function findOptions(s: FSave, f: Fleet, at: number): FindOption[] {
-  const n = f.find!, kind = findIn(s.seed, n);
+  const n = f.find!, kind = findOf(s, f);
   if (kind === "wreck") {
     const m = grown(s, 300 + 160 * n, at), ships = 2 + Math.ceil(n / 2);
     return [
@@ -97,6 +103,14 @@ export function findOptions(s: FSave, f: Fleet, at: number): FindOption[] {
       { label: "Copy what still works", text: `+${small} Data. No risk.`, run: (_, g) => { load(g, { data: small }); return `You copied what still worked: +${small} Data.`; } },
     ];
   }
+  if (kind === "rogue") {
+    const m = grown(s, 1300, at), d = grown(s, 420, at);
+    return [
+      { label: "Drill to the warm core", text: `+${m} Metals and +${Math.round(m / 2)} Minerals. The Drift ask you not to: −8 trust.`, run: (x, g) => { load(g, { metals: m, minerals: Math.round(m / 2) }); trust(x, "drift", -8); return `The core of the dark world gave you ${m} Metals and ${Math.round(m / 2)} Minerals.`; } },
+      { label: "Copy the wall", text: `+${d} Data.`, run: (_, g) => { load(g, { data: d }); return `It took a whole day to copy the wall: +${d} Data. Most of it seems to be names.`; } },
+      { label: "Leave a lamp burning", text: "It costs nothing and it shines for years. All three peoples hear of it: +7 trust.", run: (x) => { for (const id of ["combine", "clans", "drift"] as const) trust(x, id, 7); return "You left a lamp in the longest street. It is still burning, out there."; } },
+    ];
+  }
   const home = activeColonies(s).filter((c) => c.level < MAX_ROLE_LEVEL && !c.queue.some((j) => j.work === "role")).sort((a, b) => a.level - b.level)[0], c = grown(s, 200 + 40 * n, at);
   const room = (s.captains?.length ?? 0) < MAX_CAPTAINS;
   return [
@@ -113,8 +127,9 @@ function lookAround(s: FSave, n: number, at: number, from: string, wide = false)
 }
 
 export function exploreBlocked(s: FSave, system: number): string | null {
-  if (system < 2 || system > SYSTEM_COUNT || sightAt(s, coordOf(system, 1)) !== "open") return "You know no signal there.";
-  if (s.finds?.[system]) return "You already know what that was.";
+  if (system < 2 || system > SYSTEM_COUNT || (sightAt(s, coordOf(system, 1)) !== "open" && !(rogueAt(s) === system && sightAt(s, coordOf(system, 1)) !== "dark"))) return "You know no signal there.";
+  const rogue = rogueAt(s) === system;
+  if (!rogue && s.finds?.[system]) return "You already know what that was.";
   if (s.fleets.some((f) => f.find === system && (f.phase === "out" || f.phase === "exploring"))) return "A fleet is already on its way there.";
   return missing(s, flightNeeds(s, coordOf(system, 1)));
 }
@@ -131,19 +146,20 @@ export function explore(save: FSave, system: number, ships: Partial<Ships>, now:
   if (!canPay(s.stock, fuel)) throw new GameError("Not enough Minerals for fuel.");
   s.stock = pay(s.stock, fuel);
   for (const k of SHIP_IDS) s.ships[k] -= send[k];
-  s.fleets.push({ id: takeId(s, "f"), coord, ships: send, seed, launchedAt: now, arrivesAt: now + Math.round(fleetMinutes(s, coord, send) * captainSpeed(captainOf(s, captain))) * 60_000, phase: "out", cargo: { metals: 0, minerals: 0, data: 0 }, find: system, captain });
+  s.fleets.push({ id: takeId(s, "f"), coord, ...(rogueAt(s) === system ? { rogue: true } : {}), ships: send, seed, launchedAt: now, arrivesAt: now + Math.round(fleetMinutes(s, coord, send) * captainSpeed(captainOf(s, captain))) * 60_000, phase: "out", cargo: { metals: 0, minerals: 0, data: 0 }, find: system, captain });
   return s;
 }
 export function arriveFind(s: FSave, f: Fleet) {
   f.phase = "exploring";
   f.landedAt = f.arrivesAt;
-  addLog(s, "event", `${FIND_TITLE[findIn(s.seed, f.find!)]}. Your fleet near ${nameOfSystem(s, f.find!)} asks what to do.`, f.arrivesAt);
+  addLog(s, "event", `${FIND_TITLE[findOf(s, f)]}. Your fleet near ${nameOfSystem(s, f.find!)} asks what to do.`, f.arrivesAt);
 }
 export const findUntil = (f: Fleet) => (f.landedAt ?? f.arrivesAt) + LANDING_WAIT_H * H;
 export function settleFind(s: FSave, f: Fleet, o: FindOption, at: number) {
   coolTo(s, at);
   addLog(s, "event", o.run(s, f, at), at);
-  (s.finds ??= {})[f.find!] = { kind: findIn(s.seed, f.find!), at, choice: o.label };
+  if (f.rogue) { const x = secretsOf(s).find((y) => y.id === "rogue"); if (x) x.visited = true; }
+  else (s.finds ??= {})[f.find!] = { kind: findIn(s.seed, f.find!), at, choice: o.label };
   if (total(f.ships) > 0) goHome(s, f, at); else f.phase = "home";
 }
 export function answerFind(save: FSave, id: string, pick: number, now: number): FSave {

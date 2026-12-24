@@ -23,6 +23,8 @@ import { FEATURES, TERRAIN, closedUntil, featureAt, featureHinted, kindOf, madeF
 import { PATHS, RANSACK_HEAT, TURN_DATA, TURN_H, TURN_SCAN_H, onPath, pathDef, type PathId, type PathState } from "./paths";
 import { ALLY_HELP, DRIFT_WARNING_H, factionAt, factionDef, factionTick, isAlly, meetFactions, react, shiftTrust, type FactionId, type FactionsState } from "./factions";
 import { chatter, nextTalkAt } from "./channel";
+import { itShuts, leviathanEvent, scatter, underIt } from "./leviathan";
+import { novaForce, secretEvents, secretMod } from "./secrets";
 import { busyWith, flightEvents, friendsFly, friendsSend, lifeTick } from "./neighbours";
 import { askTick, endAsk, fulfilledBy, keepPromise } from "./promises";
 import { JOINT_EVERY_H, JOINT_LEFT, JOINT_LOST, JOINT_WON, allShips, cutOf, jointBlocked, jointHush, partnerName, partnerShips, splitBattle, type Partner } from "./joint";
@@ -105,6 +107,8 @@ export interface Fleet {
   hunt?: { raid: string; mode: HuntMode };
   /** Going to look at the signal in this system (finds.ts). */
   find?: number;
+  /** On its way to the dark world that drifts past there (secrets.ts). */
+  rogue?: boolean;
   /** How it attacks, whether it turns around when it goes badly, and who leads. */
   approach?: ApproachId;
   retreat?: boolean;
@@ -214,6 +218,7 @@ export const addLog = log;
 export const payable = (s: FSave, c: Cost) => canPay(s.stock, c);
 export const takeId = uid;
 const report = (s: FSave, r: Omit<Report, "id">) => { const id = uid(s, "r"); s.reports.unshift({ id, ...r }); s.unread.push(id);
+  if (r.kind === "battle" || r.kind === "raid") scatter(s, r.coord ? systemOf(r.coord) : 1, total(r.killed ?? {}) + total(r.lost ?? {}));
   // Scans come in by the dozen, so they never push a battle out of the list.
   let scans = 0, others = 0;
   s.reports = s.reports.filter((x) => (x.kind === "scan" ? ++scans : ++others) <= (x.kind === "scan" ? 40 : 60));
@@ -282,12 +287,12 @@ export function garrisonNow(s: FSave, coord: string, at: number): { drones: numb
   const def = worldAt(s, coord);
   if (!def || def.owner !== "remnant" || s.colonies[coord]) return { drones: 0, turrets: 0 };
   const p = peek(s, coord);
-  const mult = (1 + ALERT_DEFENCE * alertNow(s, coord, at)) * (1 + 0.1 * p.adapted) * actAt(s, at).garrison * (s.world?.plans.some((x) => x.staging === coord) ? STAGING_FORCE : 1) * (1 + DUG_FORCE * (s.world?.front.dug[coord] ?? 0)) * (s.incoming?.home === coord ? EMPTY_HOME : 1), ground = shiftForce(s, coord), lord = lordOn(s, coord), temper = mood(s).garrison;
+  const mult = (1 + ALERT_DEFENCE * alertNow(s, coord, at)) * (1 + 0.1 * p.adapted) * actAt(s, at).garrison * (s.world?.plans.some((x) => x.staging === coord) ? STAGING_FORCE : 1) * (1 + DUG_FORCE * (s.world?.front.dug[coord] ?? 0)) * (s.incoming?.home === coord ? EMPTY_HOME : 1), ground = shiftForce(s, coord), lord = lordOn(s, coord), temper = mood(s).garrison * secretMod(s, "garrison") * novaForce(s, coord), rust = secretMod(s, "drones");
   const left = Math.max(0, 1 - (at - p.lostAt) / rebuildMs(s));
   // A general who lost to you before brings more, and a known weak spot helps.
   const plan = s.world?.plans.find((x) => x.staging === coord), lead = grudge(s, plan && planGeneral(plan.kind)), blind = plan && planGeneral(plan.kind) === "mason" && knowsWeakness(s, "mason") ? MASON_BLIND : 1;
   return {
-    drones: Math.max(0, Math.round(def.drones * mult * lead * ground.drones * temper) + (lord ? lordForce(s, lord, at) : 0) - Math.round(p.lostDrones * left)),
+    drones: Math.max(0, Math.round(def.drones * mult * lead * ground.drones * temper * rust) + (lord ? lordForce(s, lord, at) : 0) - Math.round(p.lostDrones * left)),
     turrets: Math.max(0, Math.round((def.turrets + (theirs(s, "deep_bunkers") ? 2 : 0)) * mult * lead * blind * ground.turrets * temper) - Math.round(p.lostTurrets * left)),
   };
 }
@@ -323,7 +328,7 @@ export const heatFloor = (s: FSave, at: number) => Math.min(actAt(s, at).floor, 
 /** Raids start slow and get faster with every breakthrough (Kevin: "lange ETA, die naarmate je vordert sneller kan"). */
 export const raidEtaHours = (s: Pick<FSave, "specs" | "lab">) => Math.max(RAID_ETA_MIN_H, RAID_ETA_START_H - RAID_ETA_PER_TECH_H * s.lab.mine.length) - (spec(s, "open_institute") ? 2 : 0);
 /** Hours between spotting a raid and its arrival, with everything that helps you see it sooner. */
-export const raidWarningHours = (s: FSave) => raidEtaHours(s) + listenHours(s) + (mine(s, "early_warning") ? 4 : 0) + (spec(s, "deep_ear") ? 3 : 0) + (isAlly(s, "drift") ? DRIFT_WARNING_H : 0);
+export const raidWarningHours = (s: FSave) => (raidEtaHours(s) + listenHours(s) + (mine(s, "early_warning") ? 4 : 0) + (spec(s, "deep_ear") ? 3 : 0) + (isAlly(s, "drift") ? DRIFT_WARNING_H : 0)) * secretMod(s, "warning");
 /** The heat at which the Remnant sends a raid. */
 export const heatLimit = (s: FSave) => HEAT_ATTACK_AT - (theirs(s, "early_warning") ? 1 : 0);
 export const queueLength = (s: FSave) => (mine(s, "second_crew") ? 5 : QUEUE_LENGTH);
@@ -340,7 +345,7 @@ export function travelMinutes(coord: string, ships: Partial<Ships>) {
 export const fuelCost = (coord: string, ships: Partial<Ships>): Cost => ({ minerals: FUEL_PER_SHIP_JUMP * shipCount(ships) * Math.max(1, jumpsTo(coord)) });
 
 /** Travel, fuel and ships as they are for this run, with system and shipyard bonuses. */
-export const fleetMinutes = (s: FSave, coord: string, ships: Partial<Ships>) => Math.round(travelMinutes(coord, ships) * (1 - YARD_SPEED * yardLevels(s)) * (ownsSystem(s, 8) ? 0.85 : 1) * (holds(s, "well") ? 0.92 : 1) * (projectOn(s, "jump_gate") ? 0.5 : 1));
+export const fleetMinutes = (s: FSave, coord: string, ships: Partial<Ships>) => Math.round(travelMinutes(coord, ships) * secretMod(s, "flight") * (1 - YARD_SPEED * yardLevels(s)) * (ownsSystem(s, 8) ? 0.85 : 1) * (holds(s, "well") ? 0.92 : 1) * (projectOn(s, "jump_gate") ? 0.5 : 1));
 export const fleetFuel = (s: FSave, coord: string, ships: Partial<Ships>): Cost => ({ minerals: mine(s, "long_tanks") ? 0 : Math.ceil((fuelCost(coord, ships).minerals ?? 0) * (ownsSystem(s, 3) ? 0.5 : 1)) });
 /** Full burn: there in 60% of the time, for four times the fuel. Long Tanks make the normal fuel free, not the extra. */
 export const BURN_TIME = 0.6;
@@ -353,8 +358,8 @@ export function shipsCost(s: FSave, id: ShipId, n: number): Cost {
   const c = shipDef(id).cost, f = yardFactor(s).cost * n;
   return { metals: Math.ceil((c.metals ?? 0) * f), minerals: Math.ceil((c.minerals ?? 0) * f), data: Math.ceil((c.data ?? 0) * f) };
 }
-export const shipsSeconds = (s: FSave, id: ShipId, n: number, levels = s.levels) => Math.round(shipSeconds(id, levels) * n * yardFactor(s).time);
-export const noticeChance = (s: FSave, kind: ScanKind, coord: string) => (mine(s, "ghost_signals") || quietScans(s, coord) ? 0 : scanDef(kind).alarm * mood(s).notice * (spec(s, "deep_ear") ? 0.5 : 1));
+export const shipsSeconds = (s: FSave, id: ShipId, n: number, levels = s.levels) => Math.round(shipSeconds(id, levels) * n * yardFactor(s).time * secretMod(s, "yard"));
+export const noticeChance = (s: FSave, kind: ScanKind, coord: string) => (mine(s, "ghost_signals") || quietScans(s, coord) ? 0 : scanDef(kind).alarm * mood(s).notice * secretMod(s, "notice") * (spec(s, "deep_ear") ? 0.5 : 1));
 
 const scanEffort = (s: FSave) => (onPath(s, "shade") ? 0.5 : 1);
 export const scanCost = (s: FSave, kind: ScanKind, coord: string): Cost => ({ data: Math.ceil((scanDef(kind).data + SCAN_DATA_PER_JUMP * jumpsTo(coord)) * scanEffort(s) * (kind === "surface" && spec(s, "wide_net") ? 2 : 1)) });
@@ -448,7 +453,7 @@ export function sendRaid(s: FSave, at: number, { heat, target: fixed, size: fact
   // Each general knows what they want. Now and then somebody just goes for your base, or for a rare find.
   const wish = general && !fixed && !home ? wants(s, general, rare.length && rand(s.seed + k * 43) < 0.2 ? rare : goals) : null;
   const target = home ? undefined : fixed ?? (wish?.coord && (general === "thief" || rand(s.seed + k * 41) < COLONY_RAID_SHARE + 0.15) ? wish.coord : undefined);
-  const size = factor * mood(s).raid * (general ? 1 : 0.7) * actAt(s, at).raid * RAID_WEIGHT * (1 + FORGE_SIZE * s.world!.forges.length) * (target ? COLONY_RAID_SIZE : 1) * (ownsSystem(s, 9) ? 0.75 : 1) * (projectOn(s, "sector_shield") ? 0.75 : 1);
+  const size = factor * mood(s).raid * secretMod(s, "raid") * (general ? 1 : 0.7) * actAt(s, at).raid * RAID_WEIGHT * (1 + FORGE_SIZE * s.world!.forges.length) * (target ? COLONY_RAID_SIZE : 1) * (ownsSystem(s, 9) ? 0.75 : 1) * (projectOn(s, "sector_shield") ? 0.75 : 1);
   const drones = Math.max(1, Math.round((2 + heat * 1.2 + s.stats.wins * 0.4 + realm * 0.5) * (0.85 + rand(s.seed + k * 17) * 0.3) * size)) + (theirs(s, "decoys") && rand(s.seed + k * 59) < 1 / 3 ? 4 : 0);
   const raiders = Math.max(1, Math.round((2 + heat * 0.6 + realm * 0.15) * (0.85 + rand(s.seed + k * 29) * 0.3) * size));
   if (general) meetGeneral(s, general, at);
@@ -569,6 +574,8 @@ function resolveColonyRaid(s: FSave, r: Raid, coord: string) {
 
 function resolveRaid(s: FSave, r: Raid) {
   s.incoming = null;
+  // Even they don't fly into that.
+  if (underIt(s, r.target ?? HOME_COORD)) { log(s, "raid", `The raid saw what lies over ${r.target ? worldAt(s, r.target)!.name : s.homeName}, and turned around.`, r.arrivesAt); return; }
   if (r.target) return resolveColonyRaid(s, r, r.target);
   const at = r.arrivesAt;
   const def = defenceAgainst(s, r);
@@ -1177,7 +1184,8 @@ function nextEvent(s: FSave): Ev | null {
   } }); }
   if (!s.ending) { const at = nextShiftAt(s); evs.push({ at, run: () => stir(s, at) }); }
   for (const x of w.shifts ?? []) { const at = x.on ? x.until : x.from; evs.push({ at, run: () => turnShift(s, x, at) }); }
-  evs.push(...flightEvents(s));
+  evs.push(...flightEvents(s), ...secretEvents(s));
+  if (!s.ending) evs.push(leviathanEvent(s));
   if (!s.ending) { const at = nextTalkAt(s); evs.push({ at, run: () => chatter(s, at) }); }
   if (!s.ending) for (const e of lordEvents(s)) evs.push({ at: e.at, run: () => lordMove(s, e.id, e.at) });
   if (w.quarrel) { const at = w.quarrel.until; evs.push({ at, run: () => { coolTo(s, at); endQuarrel(s, at); } }); }
@@ -1463,7 +1471,7 @@ export function launch(save: FSave, coord: string, ships: Partial<Ships>, now: n
   const plan = approachFor(s, f, coord);
   if (plan.wait) { f.wait = plan.wait * H; f.arrivesAt += f.wait; }
   const shut = closedUntil(s, coord, f.arrivesAt);
-  if (shut) throw new GameError(`The crust of ${def.name} is open when you would arrive. Nobody can land until ${Math.ceil((shut - now) / H)} h from now.`);
+  if (shut) throw new GameError(`${itShuts(s, coord, f.arrivesAt) ? `The Leviathan lies over ${def.name}` : `The crust of ${def.name} is open`} when you would arrive. Nobody can land until ${Math.ceil((shut - now) / H)} h from now.`);
   if (partner) {
     f.partner = { id: partner, ships: partnerShips(s, partner, send) };
     s.factions!.of[partner].jointAt = now + JOINT_EVERY_H * H;
@@ -1666,7 +1674,7 @@ export function developColony(save: FSave, coord: string, work: ColonyWork, now:
   if (!canPay(s.stock, cost)) throw new GameError("Not enough resources.");
   s.stock = pay(s.stock, cost);
   const start = freeAt(c.queue, now);
-  c.queue.push({ id: uid(s, "c"), work, targetLevel: target, startedAt: start, finishesAt: start + workSeconds(work, target) * 1000 });
+  c.queue.push({ id: uid(s, "c"), work, targetLevel: target, startedAt: start, finishesAt: start + Math.round(workSeconds(work, target) * secretMod(s, "work")) * 1000 });
   return s;
 }
 

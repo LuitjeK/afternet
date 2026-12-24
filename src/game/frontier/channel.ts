@@ -168,6 +168,13 @@ export function chatter(s: FSave, at: number) {
   c.unread += lines.length;
   if (talk.replies) c.topic = { key: talk.key, until: c.nextAt, about: made.about, who: lines[0][0], truth: made.truth, n };
 }
+/** Something everybody hears, outside the usual talk. */
+export function overhear(s: FSave, at: number, who: Voice, text: string) {
+  const c = s.world?.channel;
+  if (!c || !s.factions) return;
+  c.lines = [...c.lines, { at, who, text }].slice(-MAX_LINES);
+  c.unread++;
+}
 export const nextTalkAt = (s: FSave) => Math.max(s.stockAt, s.world!.channel?.nextAt ?? (s.factions ? s.factions.metAt : s.createdAt) + 2 * H);
 
 export function replyBlocked(s: FSave, r: Reply): string | null {

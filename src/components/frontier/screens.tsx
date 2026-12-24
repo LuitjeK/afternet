@@ -28,6 +28,7 @@ import { HallOfHonour, NewSeason, SeasonOver } from "./ending";
 import { SiegePanel } from "./war";
 import { SyncPanel } from "./sync";
 import { EventCard, NewMessage, PlanCard } from "./world";
+import { LeviathanCard, OmenCard } from "./sky";
 import { APPROACHES, FORMATIONS, RAID_SALVAGE } from "@/game/frontier/tactics";
 import { CaptainsPanel, FindCard, GeneralLine, LeadLine, LeadPicker, lossCell, oddsCell } from "./command";
 import { readRaid } from "@/game/frontier/generals";
@@ -326,6 +327,8 @@ export function CommandScreen() {
         [0, <Incoming key="raid" />],
         [0, <Decisions key="decisions" />],
         [0, <PlanCard key="plans" />],
+        [0, <OmenCard key="omens" />],
+        [0, <LeviathanCard key="leviathan" />],
         [1, <NewMessage key="message" />],
         !s.path && [0, <PathCard key="path" />],
         [1, <Panel key="fleets" title="Fleets" meta={`${F.shipCount(s.ships)} ships at home`} className="span2"><FleetRows /></Panel>],

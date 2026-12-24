@@ -5,7 +5,8 @@ import { LANDING_WAIT_H } from "./config";
 import { theName, type FSave } from "./engine";
 import { nameOfSystem } from "./colonies";
 import { ACTS, actStart, seasonEnd } from "./season";
-import { planetAt } from "./sector";
+import { coordOf, planetAt } from "./sector";
+import { SECRETS, secretsOf } from "./secrets";
 import { sightAt } from "./fog";
 import { findUntil } from "./finds";
 import { PLAN_TITLE } from "./plans";
@@ -27,6 +28,8 @@ export function coming(s: FSave, now: number): Coming[] {
   if (w?.event) out.push({ id: "event", at: w.event.until, kind: "season", text: "Answer needed", view: "command" });
   for (const d of GENERALS) { const l = w?.lords?.[d.id]; if (l && !l.goneUntil && !l.raid && sightAt(s, l.coord) === "open") out.push({ id: `lord${d.id}`, at: l.here ? l.leavesAt : l.arrivesAt, kind: "threat", text: `${d.name.split(" ").at(-1)} ${l.here ? "leaves" : "reaches"} ${name(l.coord)}`, coord: l.coord }); }
   for (const x of w?.shifts ?? []) out.push({ id: `shift${x.coord}`, at: x.on ? x.until : x.from, kind: "season", text: x.on ? `${name(x.coord)} is calm again` : `${SHIFTS[x.id].name} on ${name(x.coord)}`, coord: x.coord });
+  for (const x of secretsOf(s)) if (x.stage === 2 || x.stage === 3) out.push({ id: `sky${x.id}`, at: x.stage === 2 ? x.at : x.until, kind: "season", text: x.stage === 2 ? SECRETS[x.id].name : `${SECRETS[x.id].name}: over`, view: "command" });
+  if (w?.leviathan && !s.ending) { const l = w.leviathan, where = sightAt(s, coordOf(l.system, 1)) === "dark" ? "the fog" : nameOfSystem(s, l.system); out.push({ id: "leviathan", at: l.here ? l.leavesAt : l.arrivesAt, kind: "season", text: l.here ? `The Leviathan leaves ${where}` : `The Leviathan reaches ${where}`, view: "command" }); }
   for (const f of s.fleets) {
     const c = f.coord;
     if (f.phase === "out") out.push({ id: f.id, at: f.arrivesAt, kind: "fleet", text: f.hunt ? "Your ambush meets the raid" : f.find ? "Fleet reaches the signal" : f.siege ? `Fleet at ${RINGS[s.war?.siege.ring ?? 0]?.name ?? "The Bastion"}` : `Fleet lands on ${name(c)}`, view: "fleet" });

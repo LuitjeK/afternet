@@ -9,7 +9,7 @@ import { activeColonies, nameOfSystem } from "@/game/frontier/colonies";
 import { SHIP_IDS, type ShipId } from "@/game/frontier/config";
 import * as F from "@/game/frontier/engine";
 import { BASTION } from "@/game/frontier/finale";
-import { FIND_TEXT, FIND_TITLE, HINT, answerFind, explore, exploreBlocked, findIn, findOptions, findUntil } from "@/game/frontier/finds";
+import { FIND_TEXT, FIND_TITLE, HINT, answerFind, explore, exploreBlocked, findHere, findOf, findOptions, findUntil } from "@/game/frontier/finds";
 import { lordForce, lordOn, lordTo, wants, whereabouts } from "@/game/frontier/lords";
 import { GENERALS, GRUDGE, KNOWN_AT, MAX_GRUDGE, generalDef, generalState, knowsWeakness, type GeneralId } from "@/game/frontier/generals";
 import type { Lead } from "@/game/frontier/raids";
@@ -163,7 +163,7 @@ export function Explore({ system, onDone }: { system: number; onDone: () => void
   const why = exploreBlocked(s, system), coord = coordOf(system, 1), fuel = F.fleetFuel(s, coord, send), n = F.shipCount(send);
   return (
     <>
-      <p style={{ margin: "0 0 10px", fontSize: 15 }}>{HINT[findIn(s.seed, system)]}</p>
+      <p style={{ margin: "0 0 10px", fontSize: 15 }}>{HINT[findHere(s, system)]}</p>
       <p className="muted" style={{ fontSize: 13, margin: "0 0 14px" }}>Nobody knows what it is until somebody goes there. It can be a gift or a trap, so send ships that can take a hit. A lander can come in handy.</p>
       {why ? <p className="gold" style={{ fontSize: 13 }}>{why}</p> : SHIP_IDS.every((k) => !s.ships[k]) ? <p className="muted" style={{ fontSize: 13 }}>No ships at home. Build some at the Shipyard.</p> : <>
         <ShipPicker value={send} onChange={setSend} max={s.ships} />
@@ -176,7 +176,7 @@ export function Explore({ system, onDone }: { system: number; onDone: () => void
 }
 
 /** What each find looks like from the bridge. */
-function FindArt({ kind }: { kind: ReturnType<typeof findIn> }) {
+function FindArt({ kind }: { kind: ReturnType<typeof findOf> }) {
   return (
     <svg className="find-art" viewBox="0 0 360 130" aria-hidden>
       <defs><linearGradient id="fa" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#2b2152" /><stop offset="1" stopColor="#0c0920" /></linearGradient><radialGradient id="fg"><stop offset="0" stopColor="#ffdf9e" stopOpacity=".8" /><stop offset="1" stopColor="#ffdf9e" stopOpacity="0" /></radialGradient></defs>
@@ -191,7 +191,7 @@ function FindArt({ kind }: { kind: ReturnType<typeof findIn> }) {
 }
 
 export function FindCard({ f }: { f: F.Fleet }) {
-  const g = useFrontier(), s = { ...g.save, stock: g.stock }, kind = findIn(s.seed, f.find!), options = findOptions(s, f, g.now);
+  const g = useFrontier(), s = { ...g.save, stock: g.stock }, kind = findOf(s, f), options = findOptions(s, f, g.now);
   return (
     <Panel title={FIND_TITLE[kind]} meta={nameOfSystem(s, f.find!)} className="span2 event-card">
       <FindArt kind={kind} />
