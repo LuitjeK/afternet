@@ -7,6 +7,7 @@ import type { FactionId } from "./factions";
 import { newFront, type Front } from "./front";
 import type { Blockade, Plan } from "./plans";
 import type { Quarrel, WorldEvent } from "./events";
+import type { Shift } from "./kinds";
 import { toldNow, type Message } from "./leaders";
 
 const DAY = 86_400_000;
@@ -32,6 +33,10 @@ export interface World {
   unread: number;
   /** What the leaders already spoke about. */
   told: Record<string, number>;
+  /** Planets that are changing (kinds.ts), and when the next one does. Absent in saves from before Plan 7. */
+  shifts?: Shift[];
+  nextShiftAt?: number;
+  shiftCount?: number;
 }
 
 export const FIRST_EVENT_DAY = 1.5;

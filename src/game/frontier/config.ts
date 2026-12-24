@@ -62,9 +62,9 @@ export const FUEL_PER_SHIP_JUMP = 6;
 export type ScanKind = "surface" | "defence" | "activity";
 export interface ScanDef { id: ScanKind; name: string; blurb: string; data: number; minutes: number; alarm: number }
 export const SCANS: ScanDef[] = [
-  { id: "surface", name: "Surface scan", blurb: "Who owns it and what can be taken. Shows defences as a rough range.", data: 15, minutes: 8, alarm: 0.1 },
-  { id: "defence", name: "Defence scan", blurb: "Exact drones and turrets at the moment of the scan.", data: 35, minutes: 15, alarm: 0.3 },
-  { id: "activity", name: "Activity scan", blurb: "How alert they are and how likely they call for help.", data: 25, minutes: 12, alarm: 0.2 },
+  { id: "surface", name: "Surface scan", blurb: "Who owns it, what it is made for and what can be taken. Defences as a rough range.", data: 15, minutes: 8, alarm: 0.1 },
+  { id: "defence", name: "Defence scan", blurb: "Exact drones and turrets, and how the ground joins a fight.", data: 35, minutes: 15, alarm: 0.3 },
+  { id: "activity", name: "Activity scan", blurb: "What lives and moves there, rare finds, and how likely they call for help.", data: 25, minutes: 12, alarm: 0.2 },
 ];
 export const scanDef = (id: ScanKind) => SCANS.find((s) => s.id === id)!;
 /** Extra Data and minutes per jump away from home. */

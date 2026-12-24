@@ -940,3 +940,11 @@ details.fold[open] > summary::after { content: "▴"; }
 .res-room > i { width: 38px; height: 3px; border-radius: 2px; background: #ffffff1c; overflow: hidden; }
 .res-room > i > i { display: block; height: 100%; background: currentColor; }
 @media (min-width: 900px) { .topbar { align-items: flex-start; } .res { cursor: default; border-radius: 4px; } }
+
+/* What a planet is like (Plan 7). */
+.character { display: grid; gap: 7px; margin: 14px 0 4px; padding: 12px 14px; border-left: 3px solid var(--teal, #55c7b0); background: #55c7b00d; border-radius: 0 8px 8px 0; font-size: 13px; }
+.character p { margin: 0; }
+.character .verdict { font-size: 16px; }
+.character .traits { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.character .rare { padding-top: 7px; border-top: 1px solid var(--line); }
+.character .shift { padding-top: 7px; border-top: 1px solid var(--line); color: #ffcf8a; }

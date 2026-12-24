@@ -9,6 +9,7 @@ import { planetAt } from "./sector";
 import { sightAt } from "./fog";
 import { findUntil } from "./finds";
 import { PLAN_TITLE } from "./plans";
+import { SHIFTS } from "./kinds";
 import { RINGS } from "./finale";
 
 const H = 3_600_000;
@@ -22,6 +23,7 @@ export function coming(s: FSave, now: number): Coming[] {
   else if (w?.front.next) out.push({ id: "front", at: w.front.next.at, kind: "threat", text: "The front moves", view: "command" });
   if (w?.blockade) out.push({ id: "blockade", at: w.blockade.until, kind: "threat", text: `Blockade of ${nameOfSystem(s, w.blockade.system)} ends`, view: "command" });
   if (w?.event) out.push({ id: "event", at: w.event.until, kind: "season", text: "Answer needed", view: "command" });
+  for (const x of w?.shifts ?? []) out.push({ id: `shift${x.coord}`, at: x.on ? x.until : x.from, kind: "season", text: x.on ? `${name(x.coord)} is calm again` : `${SHIFTS[x.id].name} on ${name(x.coord)}`, coord: x.coord });
   for (const f of s.fleets) {
     const c = f.coord;
     if (f.phase === "out") out.push({ id: f.id, at: f.arrivesAt, kind: "fleet", text: f.hunt ? "Your ambush meets the raid" : f.find ? "Fleet reaches the signal" : f.siege ? `Fleet at ${RINGS[s.war?.siege.ring ?? 0]?.name ?? "The Bastion"}` : `Fleet lands on ${name(c)}`, view: "fleet" });

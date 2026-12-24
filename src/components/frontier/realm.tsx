@@ -5,6 +5,7 @@
 import { useState } from "react";
 import * as C from "@/game/frontier/colonies";
 import * as F from "@/game/frontier/engine";
+import { FEATURES, SHIFTS, aptitude, featureAt, shiftAt } from "@/game/frontier/kinds";
 import { friendHolds, friendlySystems } from "@/game/frontier/factions";
 import { sightOf } from "@/game/frontier/fog";
 import { LANES, MAX_COLONIES, ROLES, SYSTEM_BONUS, SYSTEM_COUNT, roleDef, workCost, workSeconds, type ColonyWork, type RoleId } from "@/game/frontier/config";
@@ -24,9 +25,10 @@ const income = (i: { metals: number; minerals: number; data: number }) =>
 /** What this role would do on this planet at a level, in one line. */
 function roleLine(s: F.FSave, coord: string, role: RoleId, level: number) {
   if (role === "mine" || role === "archive") return income(C.roleIncome(s, coord, role, level));
-  if (role === "yard") return `Ships ${8 * level}% faster, ${4 * level}% cheaper`;
-  if (role === "fortress") return `+${3 * level} turrets here, +${level} on colonies it covers`;
-  return `Raids seen ${level} h earlier, quiet scans nearby`;
+  const k = C.worth(s, coord, role), n = (x: number) => Math.round(x * 10) / 10;
+  if (role === "yard") return `Ships ${n(8 * level * k)}% faster, ${n(4 * level * k)}% cheaper`;
+  if (role === "fortress") return `+${Math.round(3 * level * k)} turrets here, +${n(level * k)} on colonies it covers`;
+  return `Raids seen ${n(level * k)} h earlier, quiet scans nearby`;
 }
 
 export function RolePicker({ coord, value, onChange }: { coord: string; value: RoleId | null; onChange: (r: RoleId) => void }) {
@@ -36,7 +38,7 @@ export function RolePicker({ coord, value, onChange }: { coord: string; value: R
     <div className="role-grid" role="radiogroup" aria-label="Role">
       {ROLES.map((r) => (
         <button key={r.id} type="button" role="radio" aria-checked={value === r.id} disabled={!!missing(live, roleNeeds(r.id))} className={`role-opt ${value === r.id ? "on" : ""}`} onClick={() => onChange(r.id)}>
-          <b>{r.name}</b>
+          <b>{r.name}{aptitude(g.save, coord, r.id) > 1 ? <span className="teal"> · strong here</span> : aptitude(g.save, coord, r.id) < 1 ? <span className="gold"> · weak here</span> : null}</b>
           <span className="muted">{r.blurb}</span>
           <span className="mono teal">{roleLine(g.save, coord, r.id, 1)}</span>
           <Needs needs={roleNeeds(r.id)} />
@@ -120,6 +122,7 @@ function ColonyCard({ c }: { c: C.Colony }) {
   const supplied = C.isSupplied(s, c.coord);
   const raid = s.incoming?.target === c.coord;
   const guards = F.shipCount(c.guard);
+  const apt = aptitude(s, c.coord, c.role), rare = featureAt(s, c.coord), shift = shiftAt(s, c.coord);
   const status = c.occupier ? "occupied" : raid ? "under attack" : supplied ? "supplied" : "cut off";
   return (
     <Panel title={<>{p.name} <span className="muted mono" style={{ fontSize: 12 }}>{c.coord}</span></>} meta={<span className={c.occupier || raid ? "danger-text" : supplied ? "teal" : "gold"}>{status}</span>} className={c.occupier || raid ? "danger-panel" : ""}
@@ -127,8 +130,10 @@ function ColonyCard({ c }: { c: C.Colony }) {
       <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 10 }}>
         <PlanetArt kind={p.kind} id={p.coord} size={72} role={c.role} level={c.level} lost={!!c.occupier} tone={PEOPLE_COLOR[s.race]} />
         <div style={{ fontSize: 13 }}>
-          <b style={{ fontWeight: 600 }}>{roleDef(c.role).name}</b>
+          <b style={{ fontWeight: 600 }}>{roleDef(c.role).name}</b>{apt !== 1 && <span className={apt > 1 ? "teal" : "gold"}> · {apt > 1 ? "strong here" : "weak here"}</span>}
           <div className="mono" style={{ fontSize: 12 }}>{roleLine(s, c.coord, c.role, c.level)}</div>
+          {rare && <div className="teal" style={{ fontSize: 12 }}>{FEATURES[rare].name}: {FEATURES[rare].gives}</div>}
+          {shift && <div className="gold" style={{ fontSize: 12 }}>{SHIFTS[shift.id].name} {shift.on ? "over in" : "in"} <Countdown endsAt={shift.on ? shift.until : shift.from} now={g.now} /></div>}
         </div>
       </div>
       {c.occupier ? (

@@ -9,6 +9,7 @@ import { mine } from "./breakthroughs";
 import type { Force } from "./combat";
 import type { FSave, Ships } from "./engine";
 import { friendHolds, friendlySystems, isCold } from "./factions";
+import { aptitude, featureAt, shiftOutput, type FeatureId } from "./kinds";
 import { WARDEN_TURRETS, onPath } from "./paths";
 import { spec } from "./specs";
 import { planetAt, sector, systemName } from "./sector";
@@ -58,11 +59,23 @@ export function ownsSystem(s: FSave, system: number) {
 }
 export const nameOfSystem = (s: FSave, system: number) => s.systemNames[system] ?? systemName(s.seed, system);
 
+/** What an ordinary world yields, now that the right one yields more. */
+const PLAIN_WORLD = 0.85;
+/** How well a planet does this job, today. */
+export const worth = (s: FSave, coord: string, role: RoleId) => aptitude(s, coord, role) * shiftOutput(s, coord, role);
+/** You hold a planet with this rare find on it, and it is connected. */
+export function holds(s: FSave, id: FeatureId) {
+  const list = activeColonies(s).filter((c) => featureAt(s, c.coord) === id);
+  if (!list.length) return false;
+  const supplied = suppliedSystems(s);
+  return list.some((c) => supplied.has(systemOf(c.coord)));
+}
+
 /** What a colony of this role and level sends home per hour. */
 export function roleIncome(s: FSave, coord: string, role: RoleId, level: number) {
-  const loot = planetAt(s.seed, coord)?.loot ?? { metals: 0, minerals: 0, data: 0 };
-  if (role === "mine") return { metals: Math.round(level * (30 + loot.metals / 25)), minerals: Math.round(level * (18 + loot.minerals / 25)), data: 0 };
-  if (role === "archive") return { metals: 0, minerals: 0, data: Math.round(level * (5 + loot.data / 30)) };
+  const loot = planetAt(s.seed, coord)?.loot ?? { metals: 0, minerals: 0, data: 0 }, k = PLAIN_WORLD * worth(s, coord, role);
+  if (role === "mine") return { metals: Math.round(k * level * (30 + loot.metals / 25)), minerals: Math.round(k * level * (18 + loot.minerals / 25)), data: 0 };
+  if (role === "archive") return { metals: 0, minerals: 0, data: Math.round(k * level * (5 + loot.data / 30)) };
   return { metals: 0, minerals: 0, data: 0 };
 }
 
@@ -75,27 +88,30 @@ export function economyExtra(s: FSave): Extra {
     const i = roleIncome(s, c.coord, c.role, c.level);
     flat.metals += i.metals; flat.minerals += i.minerals; flat.data += i.data + (mine(s, "open_archives") ? 3 * c.level : 0);
   }
+  if (holds(s, "vein")) flat.metals += 40;
+  if (holds(s, "crystals")) flat.data += 8;
   const home = ownsSystem(s, 1) ? 1.15 : 1;
   const mult = {
     metals: home * (spec(s, "deep_core") ? 1.35 : spec(s, "foundry") ? 0.9 : 1),
     minerals: home * (spec(s, "deep_core") ? 0.85 : 1),
     data: home,
   };
-  return { flat, mult, cap: ownsSystem(s, 7) ? 1.5 : 1 };
+  return { flat, mult, cap: (ownsSystem(s, 7) ? 1.5 : 1) * (holds(s, "caverns") ? 1.25 : 1) };
 }
 
 const working = (s: FSave, role: RoleId) => {
   const supplied = suppliedSystems(s);
   return activeColonies(s).filter((c) => c.role === role && supplied.has(systemOf(c.coord)));
 };
-const levels = (cs: Colony[]) => cs.reduce((a, c) => a + c.level, 0);
+/** Levels that count: a planet that is made for its role weighs more. */
+const levels = (s: FSave, cs: Colony[]) => cs.reduce((a, c) => a + c.level * worth(s, c.coord, c.role), 0);
 
 export function yardFactor(s: FSave) {
-  const n = levels(working(s, "yard"));
+  const n = levels(s, working(s, "yard"));
   const own = spec(s, "mass_yard") ? { time: 0.6, cost: 0.75 } : spec(s, "elite_yard") ? { time: 1.3, cost: 1.2 } : { time: 1, cost: 1 };
-  return { time: (1 - Math.min(YARD_TIME_CAP, YARD_TIME * n)) * (ownsSystem(s, 2) ? 0.75 : 1) * own.time, cost: (1 - Math.min(YARD_COST_CAP, YARD_COST * n)) * own.cost };
+  return { time: (1 - Math.min(YARD_TIME_CAP, YARD_TIME * n)) * (ownsSystem(s, 2) ? 0.75 : 1) * own.time, cost: (1 - Math.min(YARD_COST_CAP, YARD_COST * n)) * own.cost * (holds(s, "oldyard") ? 0.9 : 1) };
 }
-export const listenHours = (s: FSave) => Math.min(LISTEN_CAP_H, levels(working(s, "listening")));
+export const listenHours = (s: FSave) => Math.min(LISTEN_CAP_H, levels(s, working(s, "listening")));
 export const quietScans = (s: FSave, coord: string) => ownsSystem(s, 4) || (s.factions?.camp === systemOf(coord) && !isCold(s, "drift")) || working(s, "listening").some((c) => near(systemOf(c.coord), systemOf(coord)));
 
 /** Turrets that defend a colony: its own, its Bulwark, and fortresses that cover it. A fortress works without supply. */
@@ -103,7 +119,7 @@ export function turretsAt(s: FSave, coord: string) {
   const c = s.colonies[coord];
   if (!c) return 0;
   const cover = activeColonies(s).filter((f) => f.role === "fortress" && f.coord !== coord && near(systemOf(f.coord), systemOf(coord)));
-  return (spec(s, "planet_net") ? 4 : spec(s, "flak_ring") ? 0 : 1) + 2 * c.bulwark + (c.role === "fortress" ? 3 * c.level : 0) + levels(cover) + (ownsSystem(s, 6) ? 2 : 0) + (onPath(s, "warden") ? WARDEN_TURRETS : 0);
+  return (spec(s, "planet_net") ? 4 : spec(s, "flak_ring") ? 0 : 1) + 2 * c.bulwark + (featureAt(s, coord) === "people" ? 4 : 0) + Math.round((c.role === "fortress" ? 3 * c.level * worth(s, coord, "fortress") : 0) + levels(s, cover)) + (ownsSystem(s, 6) ? 2 : 0) + (onPath(s, "warden") ? WARDEN_TURRETS : 0);
 }
 
 export const isRole = (x: unknown): x is RoleId => ROLES.some((r) => r.id === x);

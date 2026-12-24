@@ -3,7 +3,7 @@
 // beat the gathering, prepare for what follows, or let it happen.
 
 import { rand } from "../rand";
-import { activeColonies, nameOfSystem, near, suppliedSystems, systemOf } from "./colonies";
+import { activeColonies, holds, nameOfSystem, near, suppliedSystems, systemOf } from "./colonies";
 import { coolTo, addLog, sendRaid, theName, type FSave } from "./engine";
 import { FACTIONS, factionAt, isAlly, shiftTrust, type FactionId } from "./factions";
 import { sightAt } from "./fog";
@@ -113,6 +113,7 @@ export function makePlans(s: FSave, at: number) {
   addLog(s, "season", `The Remnant is working on ${all === 1 ? "something" : `${all} things at once`}. ${w.plans.map((p) => `${planText(s, p)}.`).join(" ")}`, at);
   for (const p of w.plans) meetGeneral(s, planGeneral(p.kind), at);
   if (n === 1) learnPlan(s, at, "They were careless");
+  if (holds(s, "relay")) learnPlan(s, at, "The sunken relay passed on an order");
   if (projectOn(s, "deep_array")) learnPlan(s, at, "The Deep Listening Array heard everything", w.plans);
   else if (isAlly(s, "drift")) learnPlan(s, at, "Your allies in the Drift saw it", w.plans);
   else learnPlan(s, at, "Your listening post picked it up", w.plans.filter((p) => activeColonies(s).some((c) => c.role === "listening" && near(systemOf(c.coord), systemOf(p.staging)))));

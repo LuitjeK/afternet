@@ -4,7 +4,7 @@
 import { rand } from "../rand";
 import { battle, total, type Force, type Mods } from "./combat";
 import { SHIP_IDS, type ShipId } from "./config";
-import { aftermath, approachFor, breakOff, cargoRoom, defenceAgainst, fleetSet, groundMods, guardMods, helpGuess, holdHours, ledMods, myMods, nextClaimCost, planets, power, raidMods, strikeDrones, strikeGuess, unseen, type FSave, type Raid, type Ships } from "./engine";
+import { aftermath, approachFor, breakOff, cargoRoom, defenceAgainst, fleetSet, groundMods, guardMods, helpGuess, holdHours, landingMods, ledMods, myMods, nextClaimCost, planets, power, raidMods, strikeDrones, strikeGuess, unseen, type FSave, type Raid, type Ships } from "./engine";
 import type { FactionId } from "./factions";
 import { bonusOf, ringNow } from "./finale";
 import { cutOf, jointHush, partnerShips, splitBattle } from "./joint";
@@ -66,7 +66,7 @@ export function forecastLanding(s: FSave, coord: string, send: Partial<Ships>, p
       return (battle({ drone: strikeDrones(them.drone ?? 0, rand(seed + 4), after.strikeSize) }, { ...left }, seed + 13, raidMods(s), myMods(s)).defender.end.lander ?? 0) > 0;
     };
     if (!fought) { load(send); if (landers && holds(send)) claimed++; return { won: true, lost: 0 }; }
-    const res = battle(all, them, seed, ledMods(s, lead, how), stands(groundMods(s, free ? 0 : s.planets[coord]?.adapted ?? 0), lead.approach, how), breakOff(lead));
+    const res = battle(all, them, seed, ledMods(s, lead, how, landingMods(s), false, coord), stands(groundMods(s, free ? 0 : s.planets[coord]?.adapted ?? 0, coord), lead.approach, how), breakOff(lead));
     if (res.won) {
       const own = splitBattle({ ships: fleetSet(send), partner: partner && { id: partner, ships: fleetSet(along) } }, res).attacker;
       const back = (k: ShipId) => (mine(s, "lifeboats") ? Math.round((own.lost[k] ?? 0) / 3) : 0);
@@ -86,7 +86,7 @@ export function compareLandings(s: FSave, coord: string, send: Partial<Ships>, p
   const p = planets(s).find((x) => x.coord === coord)!, form = knownFormation(s, coord, now), price = nextClaimCost(s), held = p.colony?.occupier, d = p.defence;
   const grit = held ? [gritOf(held), gritOf(held)] : d ? [0, 1].map((i) => gritOf({ drone: d.drones[i], turret: d.turrets[i] })) : [0, 1];
   return APPROACHES.map(({ id }) => {
-    const at = (g: number) => { const l = { ...lead, approach: id, grit: g }; return { a: approachFor(s, l), after: aftermath(s, { ...l, form: form ?? "wall", fought: true }) }; };
+    const at = (g: number) => { const l = { ...lead, approach: id, grit: g }; return { a: approachFor(s, l, coord), after: aftermath(s, { ...l, form: form ?? "wall", fought: true }) }; };
     const lo = at(grit[0]), hi = at(grit[1]), { a, after } = at((grit[0] + grit[1]) / 2), hidden = !partner && !a.wait && unseen(send);
     return {
       id, odds: forecastLanding(s, coord, send, partner, { ...lead, approach: id }, now), help: hidden ? 0 : helpGuess(s, coord, a.help) * jointHush(partner && { id: partner, ships: fleetSet({}) }), wait: [lo.a.wait, hi.a.wait], hold: holdHours(s, coord, after.hold),
