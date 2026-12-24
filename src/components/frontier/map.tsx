@@ -13,6 +13,7 @@ import { FACTIONS, factionDef } from "@/game/frontier/factions";
 import { meetPoints, raidRoute } from "@/game/frontier/raids";
 import { fleetAt, gatherings, raidAt, raidTarget, route, viewLanes, type Holder, type SystemView } from "@/game/frontier/map";
 import { RINGS } from "@/game/frontier/finale";
+import { GENERALS } from "@/game/frontier/generals";
 import { FEATURES, SHIFTS, featureKnown, madeFor, shiftAt } from "@/game/frontier/kinds";
 import { planetAt } from "@/game/frontier/sector";
 import { actAt } from "@/game/frontier/season";
@@ -20,6 +21,7 @@ import { warOf } from "@/game/frontier/war";
 import { PlanetArt, lookFor } from "../art";
 import { doneShare, duration, range } from "../ui";
 import { Backdrop, type Clear, type Glow } from "./backdrop";
+import { FACES } from "./faces";
 import { Emblem, PEOPLE_COLOR, ShipShape, type People } from "./ships";
 import { ForceLine, ScanBar } from "./parts";
 import { useFrontier } from "./state";
@@ -208,6 +210,7 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
             </g>
           );
         })}
+        <Lords m={m} sight={sight} onPick={onPick} />
         {s.world?.quarrel && <Quarrel m={m} seen={(n) => sight(n) === "open"} />}
         <Scans m={m} open={(n) => sight(n) === "open"} />
         {s.fleets.filter((f) => f.phase !== "home").map((f) => {
@@ -266,6 +269,36 @@ function Scans({ m, open }: { m: Layout; open: (n: number) => boolean }) {
         <circle cx={x} cy={y} r="10" />
         <rect x={bx - 2} y={by - 2} width={w + 4} height="9" rx="4.5" className="track" />
         <rect x={bx} y={by} width={w * doneShare(j.startedAt, j.finishesAt, now)} height="5" rx="2.5" className="fill" />
+      </g>
+    );
+  });
+}
+
+/** The generals and their fleets: in sight where you can see them, a rumour where you can't. */
+function Lords({ m, sight, onPick }: { m: Layout; sight: (n: number) => string; onPick: (n: number) => void }) {
+  const { save: s, now } = useFrontier();
+  return GENERALS.map((d) => {
+    const l = s.world?.lords?.[d.id];
+    if (!l || l.goneUntil || (l.raid && s.incoming?.id === l.raid)) return null;
+    const n = systemOf(l.coord), from = systemOf(l.from), spot = (c: string): Point => (sight(systemOf(c)) === "open" ? dotAt(m, systemOf(c), slotOf(c)) : m.at[systemOf(c)]);
+    if (sight(n) !== "open") {
+      if (sight(n) !== "near") return null;
+      const [x, y] = m.at[n];
+      return <g key={d.id} className="lord" transform={`translate(${x + 24 * m.k} ${y - 30 * m.k})`} opacity=".75"><title>{`Rumour: ${d.name} was heard here`}</title><circle r="11" fill="#2a0f16" stroke={PEOPLE_COLOR.remnant} strokeDasharray="3 3" /><text y="4.5">?</text></g>;
+    }
+    const goal = spot(l.coord), way: Point[] = l.here || l.from === l.coord ? [goal] : sight(from) === "open" ? [spot(l.from), ...route(from, n).slice(1, -1).map((k) => m.at[k]), goal] : [[(m.at[from][0] + goal[0]) / 2, (m.at[from][1] + goal[1]) / 2], goal];
+    const p = way.length > 1 ? along(way, doneShare(l.leftAt, l.arrivesAt, now)) : { x: goal[0], y: goal[1], angle: 0 }, label = `${d.name}, ${l.here ? `on ${planetAt(s.seed, l.coord)!.name}` : `on the way to ${planetAt(s.seed, l.coord)!.name}`}`;
+    return (
+      <g key={d.id} className="lord" role="button" tabIndex={0} aria-label={label} onClick={() => onPick(n)} onKeyDown={(e) => { if (e.key === "Enter") onPick(n); }}>
+        <title>{label}</title>
+        {way.length > 1 && <path d={line(way)} className="threat" opacity=".55" />}
+        {l.here && <circle cx={goal[0]} cy={goal[1]} r="14" fill="none" stroke={PEOPLE_COLOR.remnant} strokeWidth="2" strokeDasharray="5 4" />}
+        <g transform={`translate(${(p.x + (l.here ? 20 : 0)).toFixed(1)} ${(p.y - (l.here ? 20 : 0)).toFixed(1)})`}>
+          <circle r="22" fill="transparent" />
+          <clipPath id={`lord-${d.id}`}><circle r="13" /></clipPath>
+          <circle r="14.5" fill="#2a0f16" stroke={PEOPLE_COLOR.remnant} strokeWidth="2.2" />
+          <image href={FACES[d.name].src} x="-13" y="-13" width="26" height="26" preserveAspectRatio="xMidYMid slice" clipPath={`url(#lord-${d.id})`} />
+        </g>
       </g>
     );
   });

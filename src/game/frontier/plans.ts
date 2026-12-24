@@ -9,6 +9,7 @@ import { FACTIONS, factionAt, isAlly, shiftTrust, type FactionId } from "./facti
 import { sightAt } from "./fog";
 import { generalMet, meetGeneral, planGeneral } from "./generals";
 import { freeWorlds, settle, worlds } from "./front";
+import { hangsOn, mood, wants } from "./lords";
 import { actAt } from "./season";
 import { planetAt } from "./sector";
 import { projectOn } from "./war";
@@ -89,9 +90,10 @@ export function planOf(s: FSave, kind: PlanKind, at: number, until: number, r: (
     const staging = stagingFor(s, system, r(3));
     return staging ? { id: `p${w.wave}-${w.plans.length}`, kind, since: at, until, staging, known: false, ...more } : null;
   };
-  if (kind === "retake") { const c = pick(activeColonies(s).filter((x) => systemOf(x.coord) > 1), 2); return c ? make(systemOf(c.coord), { coord: c.coord }) : null; }
+  // Vann takes the weakest world, Keel cuts the lane that most of the others hang on.
+  if (kind === "retake") { const open = activeColonies(s).filter((x) => systemOf(x.coord) > 1), c = open.find((x) => x.coord === wants(s, "hammer", open).coord); return c ? make(systemOf(c.coord), { coord: c.coord }) : null; }
   if (kind === "encircle") {
-    const supplied = suppliedSystems(s), system = w.blockade ? undefined : pick([...new Set(activeColonies(s).map((c) => systemOf(c.coord)))].filter((x) => x > 1 && supplied.has(x)), 2);
+    const supplied = suppliedSystems(s), open = activeColonies(s).filter((c) => systemOf(c.coord) > 1 && supplied.has(systemOf(c.coord))), key = wants(s, "mason", open).coord, system = w.blockade || !key ? undefined : hangsOn(s, key) ? systemOf(key) : systemOf(pick(open, 2)!.coord);
     return system ? make(system, { system }) : null;
   }
   if (kind === "strike") { const coord = pick(FACTIONS.flatMap((f) => s.factions?.of[f.id].planets.slice(1) ?? []), 2); return coord ? make(systemOf(coord), { coord }) : null; }
@@ -105,7 +107,7 @@ export function makePlans(s: FSave, at: number) {
   const kinds = (["retake", "encircle", "strike", "push", "forge"] as PlanKind[]).map((k, i) => ({ k, r: rand(s.seed + n * 733 + i * 97) })).sort((a, b) => a.r - b.r).map((x) => x.k);
   for (const k of kinds) {
     if (w.plans.length >= PLAN_COUNT[act]) break;
-    const i = w.plans.length, p = planOf(s, k, at, at + (PLAN_H[act] + i * PLAN_STEP_H) * H, (j) => rand(s.seed + n * 1033 + i * 211 + j * 61));
+    const i = w.plans.length, p = planOf(s, k, at, at + (PLAN_H[act] + i * PLAN_STEP_H) * mood(s).plan * H, (j) => rand(s.seed + n * 1033 + i * 211 + j * 61));
     if (p) w.plans.push(p);
   }
   if (!w.plans.length) { w.nextPlanAt = at + 24 * H; return; }

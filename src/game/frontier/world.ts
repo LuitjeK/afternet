@@ -8,6 +8,7 @@ import { newFront, type Front } from "./front";
 import type { Blockade, Plan } from "./plans";
 import type { Quarrel, WorldEvent } from "./events";
 import type { Shift } from "./kinds";
+import type { Lords } from "./lords";
 import { toldNow, type Message } from "./leaders";
 
 const DAY = 86_400_000;
@@ -37,6 +38,8 @@ export interface World {
   shifts?: Shift[];
   nextShiftAt?: number;
   shiftCount?: number;
+  /** Where the generals are (lords.ts). */
+  lords?: Lords;
 }
 
 export const FIRST_EVENT_DAY = 1.5;
