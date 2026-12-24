@@ -37,12 +37,11 @@ export function RolePicker({ coord, value, onChange }: { coord: string; value: R
   return (
     <div className="role-grid" role="radiogroup" aria-label="Role">
       {ROLES.map((r) => (
-        <button key={r.id} type="button" role="radio" aria-checked={value === r.id} disabled={!!missing(live, roleNeeds(r.id))} className={`role-opt ${value === r.id ? "on" : ""}`} onClick={() => onChange(r.id)}>
+        <div key={r.id} className="role-cell"><button type="button" role="radio" aria-checked={value === r.id} disabled={!!missing(live, roleNeeds(r.id))} className={`role-opt ${value === r.id ? "on" : ""}`} onClick={() => onChange(r.id)}>
           <b>{r.name}{aptitude(g.save, coord, r.id) > 1 ? <span className="teal"> · strong here</span> : aptitude(g.save, coord, r.id) < 1 ? <span className="gold"> · weak here</span> : null}</b>
           <span className="muted">{r.blurb}</span>
           <span className="mono teal">{roleLine(g.save, coord, r.id, 1)}</span>
-          <Needs needs={roleNeeds(r.id)} />
-        </button>
+        </button><Needs needs={roleNeeds(r.id)} /></div>
       ))}
     </div>
   );

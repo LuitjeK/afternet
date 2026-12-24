@@ -21,6 +21,7 @@ Goal: the tension of scanning a target, sending ships you might lose, and seeing
 ## Requirements (5.1, `needs.ts`)
 
 - At most two per thing: a building level, a breakthrough *area*, or both. Never one specific breakthrough, because offers are random.
+- On screen (`Needs`) whatever is missing is a button to where you get it (`goGet` in `state.tsx`): a building opens on Base, an area opens Research with a note on how to get one. Never put `Needs` inside another button.
 - An area you hold nothing of and didn't see last time goes first in the next offer, so it is on offer at least every second study.
 - Ships: escort Shipyard 1, lander 2, striker 3, path ships 4. Flying: systems 4–5 Shipyard 3; 6–8 Shipyard 5 and Fleet; The Bastion Shipyard 6 and Fleet. Scans reach everywhere, and your own planets are always in reach.
 - Roles: archive Lab 2, shipyard world Shipyard 3, fortress Gun Platform 3, listening post Scanner Array 3.

@@ -6,13 +6,28 @@ import { useState } from "react";
 import type { Stock } from "@/game/config";
 import * as F from "@/game/frontier/engine";
 import { AREAS, BREAKTHROUGHS, MAX_BREAKTHROUGHS, breakDef, mine, remnantTakes, studySeconds, type BreakId } from "@/game/frontier/breakthroughs";
-import { missing, studyNeeds } from "@/game/frontier/needs";
+import { holdsArea, missing, studyNeeds } from "@/game/frontier/needs";
 import { offerSize } from "@/game/frontier/races";
 import { spec } from "@/game/frontier/specs";
 import { Countdown, PageHead, Panel, Progress, duration, fmt } from "../ui";
 import { Needs, useLive } from "./needs";
 import { Price } from "./parts";
 import { useFrontier } from "./state";
+
+/** When a "Needs a breakthrough in …" label brought you here: what that is, and how to get one. */
+function SeekNote() {
+  const g = useFrontier(), { seek, save: s } = g;
+  if (g.view !== "research" || !seek || !("area" in seek) || holdsArea(s, seek.area)) return null;
+  const { offer, study } = s.lab, area = <b className="gold">{AREAS[seek.area]}</b>;
+  return (
+    <p className="seek-note">You need a breakthrough in {area}. {
+      offer?.some((id) => breakDef(id).area === seek.area) ? "There is one here: choose it and you have what you need."
+        : offer ? `None of these is in ${AREAS[seek.area]}. Choose one anyway: areas you miss come first in the next study.`
+          : study ? "Wait for this study, then choose one from that area if it is there. If not, the area comes first in the next study."
+            : "Start a study, then choose one from that area if it is there. If not, the area comes first in the next study."
+    }</p>
+  );
+}
 
 /** The choice itself: what you gain, and what the Remnant walks away with. */
 export function OfferCard() {
@@ -26,6 +41,7 @@ export function OfferCard() {
   const chosen = pick && offer.includes(pick) ? pick : null;
   return (
     <Panel title={<span className="teal">Choose a breakthrough</span>} meta={`${g.save.lab.mine.length + 1} of ${MAX_BREAKTHROUGHS}`} className="span2 event-card">
+      <SeekNote />
       <p style={{ margin: "0 0 12px", fontSize: 13 }}>{safe ? "You keep one. Your Black Lab lets nothing out this time." : offer.length === 2 ? "You keep one. The Remnant takes the other." : "You keep one. The Remnant takes the one it wants most of what you leave. The last one may come back later."}</p>
       <div className="offer-grid" role="radiogroup" aria-label="Breakthrough">
         {shown.map((id) => {
@@ -60,7 +76,8 @@ function StudyPanel() {
   const ahead = F.foresight(live), skip = F.skipCost(live);
   return (
     <Panel title={study ? `Study ${n + 1} is running` : `Study ${n + 1}`} meta={`${n}/${MAX_BREAKTHROUGHS} breakthroughs`} className="span2">
-      <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>A study brings {offerSize(live) === 2 ? "two" : "three"} breakthroughs within reach. You choose one, and the choice waits for you. You make {MAX_BREAKTHROUGHS} in a season, out of {BREAKTHROUGHS.length}.</p>
+      <SeekNote />
+      <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>A breakthrough is an advantage you keep all season, and some upgrades need one from a certain area. A study brings {offerSize(live) === 2 ? "two" : "three"} breakthroughs within reach. You choose one, and the choice waits for you. You make {MAX_BREAKTHROUGHS} in a season, out of {BREAKTHROUGHS.length}.</p>
       {study ? <>
         <div className="queue-line"><span className="teal">Studying</span><Countdown endsAt={study.finishesAt} now={g.now} /></div>
         <Progress startedAt={study.startedAt} endsAt={study.finishesAt} now={g.now} tone="blue" />

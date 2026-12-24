@@ -16,14 +16,20 @@ export function useLive(): F.FSave {
   return { ...g.save, stock: g.stock, levels: g.levels };
 }
 
-/** Everything it needs, with what you already have ticked off. Nothing at all once it is all there. */
+/** Everything it needs, with what you already have ticked off. Nothing at all once it is all there.
+ *  What is missing is a button to the place where you get it, so never put this inside another button. */
 export function Needs({ needs }: { needs: Need[] }) {
-  const s = useLive();
+  const g = useFrontier(), s = useLive();
   if (needs.every((n) => met(s, n))) return null;
   return (
     <span className="needs">
       {"never" in needs[0] ? null : <span className="muted">Needs</span>}
-      {needs.map((n) => { const ok = met(s, n); return <span key={needText(n)} className={`chip ${ok ? "teal" : "gold"}`}>{ok ? "✓ " : ""}{needText(n)}</span>; })}
+      {needs.map((n) => {
+        const text = needText(n);
+        if (met(s, n)) return <span key={text} className="chip teal">✓ {text}</span>;
+        if ("never" in n) return <span key={text} className="chip gold">{text}</span>;
+        return <button key={text} type="button" className="chip gold need-go" aria-label={`Needs ${text}. Open ${"area" in n ? "Research" : "the building"}.`} onClick={() => g.goGet(n)}>{text}<span aria-hidden>›</span></button>;
+      })}
     </span>
   );
 }

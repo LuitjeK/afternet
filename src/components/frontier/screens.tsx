@@ -478,6 +478,15 @@ export function BaseScreen() {
   const ready = new Set(queue.length >= F.queueLength(s) ? [] : BUILDINGS.filter((b) => { const o = orderFor(live, g.levels, b.id); return o.target <= maxLevel(b as never) && !missing(live, o.needs) && g.canAfford(o.cost); }).map((b) => b.id));
   // Opens on something you can do, the lowest building first.
   const [picked, setPicked] = useState<string>(() => [...ready].sort((a, b) => (g.levels[a] ?? 0) - (g.levels[b] ?? 0))[0] ?? "metal_extractor");
+  // Brought here by a "Needs" label: open that building, also when you were on this screen already.
+  const [sought, setSought] = useState<typeof g.seek>(null);
+  if (g.seek !== sought) {
+    setSought(g.seek);
+    if (g.seek && "building" in g.seek) setPicked(g.seek.building);
+  }
+  useEffect(() => {
+    if (sought) document.querySelector(".building-card, .build-row.on")?.scrollIntoView({ block: "center" });
+  }, [sought]);
   return (
     <>
       <PageHead path={`base/${HOME_COORD}`} title={s.homeName} sub={!phone ? "Everything you can build, with what it costs and what it does." : "Tap a building to work on it. An arrow means you can upgrade it now."} />

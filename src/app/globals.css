@@ -464,6 +464,12 @@ details.fold[open] > summary::after { content: "▴"; }
 .acts .now b { background: var(--gold); }
 .needs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; margin: 4px 0; }
 .chip { white-space: normal; }
+.need-go { font-family: inherit; background: #d6a75c14; cursor: pointer; text-align: left; }
+.need-go:hover { border-color: var(--gold); }
+@media (max-width: 899px) { .need-go { min-height: 38px; padding: 4px 12px; } }
+.role-cell { display: flex; flex-direction: column; }
+.role-cell .role-opt { flex: 1; }
+.seek-note { margin: 0 0 12px; padding: 9px 11px; font-size: 13px; border: 1px solid #d6a75c55; border-radius: 8px; background: #d6a75c0f; }
 .offer-grid .role-opt:disabled, .role-opt:disabled { opacity: .6; cursor: not-allowed; }
 .auth-card.wide { max-width: 900px; }
 .races { display: grid; gap: 10px; }
