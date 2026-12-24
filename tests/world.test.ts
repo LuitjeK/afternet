@@ -115,8 +115,9 @@ describe("The Remnant's plans", () => {
 });
 
 describe("Events", () => {
-  it("come every two to three days and pass safely without an answer", () => {
-    for (let seed = 1; seed < 25; seed++) {
+  // Three parts of eight whole seasons each: in one go it is too slow for a small machine.
+  it.each([1, 9, 17])("come every two to three days and pass safely without an answer (seasons from %i)", (first) => {
+    for (let seed = first; seed < first + 8; seed++) {
       const s = run(seed), seen = new Set<string>();
       let t = s;
       for (let h = 6; h <= 28 * 24; h += 6) {

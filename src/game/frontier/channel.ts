@@ -11,18 +11,19 @@ import { SHIFTS, featureAt, featureKnown } from "./kinds";
 import { FULL_STOCK, fullness, moodHint, moodWave } from "./lords";
 import { endWar, lifeOf, warOfFactions } from "./neighbours";
 import { learnPlan } from "./plans";
+import { alive, rankOf, rivalDef, rivalsOf, type RivalId } from "./rivals";
 import { planetAt, sector } from "./sector";
 import { sightAt } from "./fog";
 
 const H = 3_600_000;
-export type Voice = FactionId | GeneralId | "curator" | "you";
+export type Voice = FactionId | GeneralId | RivalId | "curator" | "you";
 export interface Line { at: number; who: Voice; text: string }
 /** Something you can answer. `truth` is only shown once you ask. */
 export interface Topic { key: string; until: number; about?: string; who: Voice; truth?: boolean; n: number }
 export interface Channel { lines: Line[]; topic: Topic | null; nextAt: number; count: number; unread: number; had: string[]; /** scripts already played, by their opening words */ past?: string[] }
 export const MAX_LINES = 60;
 export const TALK_H: [number, number] = [7, 13];
-const NAMES: Record<Exclude<Voice, "you">, string> = { combine: "Ilse Tessar", clans: "Dagna Korr", drift: "Old Sem", curator: "The Curator", hammer: "Marshal Oda Vann", thief: "Captain Sil Toller", mason: "Archivist Keel" };
+const NAMES: Record<Exclude<Voice, "you">, string> = { combine: "Ilse Tessar", clans: "Dagna Korr", drift: "Old Sem", curator: "The Curator", hammer: "Marshal Oda Vann", thief: "Captain Sil Toller", mason: "Archivist Keel", hale: "Corvin Hale", solenne: "Yara Solenne", rask: "Nox Rask" };
 export const voiceName = (s: FSave, v: Voice) => (v === "you" ? s.alias : NAMES[v]);
 export const newChannel = (at: number): Channel => ({ lines: [], topic: null, nextAt: at, count: 0, unread: 0, had: [], past: [] });
 
@@ -107,6 +108,25 @@ const TALKS: Talk[] = [
     replies: () => [
       { label: "Why do you keep it all?", text: "It answers, and the lab writes it down: +25 Data.", run: (x) => { x.stock.data += 25; return [say("you", "Why do you keep it all?"), say("curator", "Because the last time nobody did, there was nothing left to bury.")]; } },
       { label: "Go to sleep", text: "The Drift laugh: +2 trust.", run: (x) => { trust(x, "drift", 2); return [say("you", "Go to sleep, Curator."), say("curator", "I do not know how. It is on a list.")]; } },
+    ] },
+  { key: "boast", when: (s) => (alive(s).some((id) => rivalsOf(s)[id]!.last) ? 3 : 0),
+    make: (s, r) => { const list = alive(s).filter((id) => rivalsOf(s)[id]!.last), id = pick(list, r(1)), other = alive(s).find((x) => x !== id), last = rivalsOf(s)[id]!.last!.replace(rivalDef(id).name, "I").replace(/^I was/, "I was"); return { lines: [[id, `${last} In case anybody is keeping score.`], ...(other ? [[other, other === "hale" ? "I am always keeping score." : other === "solenne" ? "I sell the scorecards." : "Nice. Did you leave a window open there?"] as [Voice, string]] : [])], about: id }; },
+    replies: (_, t) => [
+      { label: "Well played", text: "+5 trust with them.", run: (x) => { const r = x.world!.rivals![t.about as RivalId]!; r.trust = Math.min(100, r.trust + 5); return [say("you", "Well played."), say(t.who, "I know. But thank you.")]; } },
+      { label: "Enjoy it while it lasts", text: "−6 trust with them. The Clans love it: +3.", run: (x) => { const r = x.world!.rivals![t.about as RivalId]!; r.trust = Math.max(-100, r.trust - 6); trust(x, "clans", 3); return [say("you", "Enjoy it while it lasts."), say(t.who, "Is that a promise?"), say("clans", "It had better be.")]; } },
+    ] },
+  { key: "rank", when: (s) => (alive(s).length > 1 ? 2 : 0),
+    make: (s, r) => { const n = rankOf(s), ids = alive(s), id = pick(ids, r(1)), next = pick(ids.filter((x) => x !== id), r(2)); return { lines: pick<[Voice, string][]>(n === 1 ? [
+      [[id, `${s.alias} is ahead. I would like it noted that I started later.`], [next, "You started earlier. I was there."]],
+      [["combine", `Betting is closed on ${s.alias}. Too many of you had the same idea.`], [id, "Then open one on second place."]],
+      [[id, `Somebody should slow ${s.alias} down a little.`], [next, "Somebody. Not me. But somebody."]],
+    ] : [
+      [[id, `Where is ${s.alias} these days? I keep looking behind me and there is so much room.`], ["clans", "It is the quiet ones, Commander."]],
+      [["combine", `${s.alias} stands ${["first", "second", "third", "fourth"][n - 1]} of ${ids.length + 1}. The odds are lovely, if anybody is brave.`], [next, "I am brave with other people's money."]],
+    ], r(3)) }; },
+    replies: (s) => [
+      { label: "Come and take it", text: "All rivals −4 trust. Heat −1: the Remnant enjoys the show.", run: (x, at) => { for (const id of alive(x)) x.world!.rivals![id]!.trust -= 4; heat(x, at, -1); return [say("you", "Come and take it."), say(alive(s)[0] ?? "clans", "Don't tempt me.")]; } },
+      { label: "There is room for all of us", text: "All rivals +3 trust.", run: (x) => { for (const id of alive(x)) x.world!.rivals![id]!.trust += 3; return [say("you", "There is room for all of us."), say(alive(s)[0] ?? "drift", "That is what the last one said. Nice person.")]; } },
     ] },
   { key: "small", when: () => 2,
     make: (s, r) => ({ lines: pick<[Voice, string][]>([

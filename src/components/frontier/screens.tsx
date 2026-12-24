@@ -29,6 +29,8 @@ import { SiegePanel } from "./war";
 import { SyncPanel } from "./sync";
 import { EventCard, NewMessage, PlanCard } from "./world";
 import { LeviathanCard, OmenCard } from "./sky";
+import { rivalDef } from "@/game/frontier/rivals";
+import { Face } from "./faces";
 import { APPROACHES, FORMATIONS, RAID_SALVAGE } from "@/game/frontier/tactics";
 import { CaptainsPanel, FindCard, GeneralLine, LeadLine, LeadPicker, lossCell, oddsCell } from "./command";
 import { readRaid } from "@/game/frontier/generals";
@@ -76,8 +78,9 @@ export function Incoming() {
     <Panel title={<span className="danger-text">Raid heading for {place}{r.target ? ` (${r.target})` : ""}</span>} meta={<Countdown endsAt={r.arrivesAt} now={g.now} />} className="span2 danger-panel">
       <Progress startedAt={r.launchedAt} endsAt={r.arrivesAt} now={g.now} tone="gold" />
       <GeneralLine id={r.general} />
+      {r.rival && <div className="general-line"><Face name={rivalDef(r.rival).name} size={48} /><p><b>{rivalDef(r.rival).name}, {rivalDef(r.rival).title}.</b> <span className="muted">{rivalDef(r.rival).style}</span></p></div>}
       <dl className="kv" style={{ marginTop: 12 }}>
-        <dt>Remnant force</dt><dd><ForceLine force={r.force} /></dd>
+        <dt>{r.rival ? "Their force" : "Remnant force"}</dt><dd><ForceLine human={!!r.rival} force={r.force} /></dd>
         <dt>Their power</dt><dd>{F.power(r.force)}</dd>
         <dt>Defending {place}</dt><dd><ForceLine force={home} /></dd>
         <dt>Your power there</dt><dd className={F.power(home) >= F.power(r.force) ? "teal" : "gold"}>{F.power(home)}{!r.target && g.levels.shield_generator ? ` + shield ${g.levels.shield_generator * 10}%` : ""}</dd>

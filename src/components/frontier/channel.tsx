@@ -6,11 +6,12 @@ import { useEffect, useRef } from "react";
 import { answerChannel, readChannel, repliesTo, replyBlocked, voiceName, type Voice } from "@/game/frontier/channel";
 import type { FSave } from "@/game/frontier/engine";
 import { FACTIONS, type FactionId } from "@/game/frontier/factions";
+import { RIVALS } from "@/game/frontier/rivals";
 import { Panel, duration, when } from "../ui";
 import { PEOPLE_COLOR } from "./ships";
 import { useFrontier } from "./state";
 
-const colorOf = (s: FSave, v: Voice) => (v === "you" ? PEOPLE_COLOR[s.race] : v === "curator" ? "#c9b8ff" : FACTIONS.some((f) => f.id === v) ? PEOPLE_COLOR[v as FactionId] : "#ff8e7a");
+const colorOf = (s: FSave, v: Voice) => (v === "you" ? PEOPLE_COLOR[s.race] : v === "curator" ? "#c9b8ff" : FACTIONS.some((f) => f.id === v) ? PEOPLE_COLOR[v as FactionId] : RIVALS.find((r) => r.id === v)?.color ?? "#ff8e7a");
 
 export function OpenChannel() {
   const g = useFrontier(), s = g.save, c = s.world?.channel, box = useRef<HTMLDivElement>(null);

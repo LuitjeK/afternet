@@ -2,12 +2,12 @@
 // as bait. Each flies around with a fleet: where they are the garrison is stronger, where they left it is weaker.
 // They react to your realm, never to the way you like to attack. And above them the Curator has a mood each season.
 
+import { othersAt } from "./rivals";
 import { rand } from "../rand";
 import { storageCap } from "../config";
 import { activeColonies, economyExtra, roleIncome, suppliedSystems, systemOf, turretsAt, type Colony } from "./colonies";
 import { SYSTEM_COUNT } from "./config";
 import { addLog, coolTo, garrisonNow, power, type FSave } from "./engine";
-import { factionAt } from "./factions";
 import { sightAt } from "./fog";
 import { freeWorlds, worlds } from "./front";
 import { GENERALS, generalDef, generalMet, grudge, meetGeneral, type GeneralId } from "./generals";
@@ -87,7 +87,7 @@ function tally(s: FSave, coord: string, n: number) {
 function goal(s: FSave, id: GeneralId, r: (k: number) => number): string | undefined {
   const lords = s.world!.lords!, mine = lords[id], w = s.world!, open = activeColonies(s);
   const taken = new Set([mine?.coord, ...Object.values(lords).filter((l) => l !== mine).map((l) => l!.coord), ...s.fleets.filter((f) => f.phase === "landed" || f.phase === "holding").map((f) => f.coord)]);
-  const pool = worlds(s).filter((p) => p.owner === "remnant" && p.system > 1 && p.system < SYSTEM_COUNT && !s.colonies[p.coord] && !factionAt(s, p.coord) && !taken.has(p.coord));
+  const pool = worlds(s).filter((p) => p.owner === "remnant" && p.system > 1 && p.system < SYSTEM_COUNT && !s.colonies[p.coord] && !othersAt(s, p.coord) && !taken.has(p.coord));
   const to = systemOf(wants(s, id, open).coord ?? "7:1:1"), sites = new Set([...w.forges, ...w.plans.map((p) => p.staging), ...Object.keys(w.front.dug)]), next = freeWorlds(s)[0]?.system;
   const score = (p: { coord: string; system: number }, i: number) => (id === "mason" ? (sites.has(p.coord) ? 0 : 2) + (next ? route(p.system, next).length * 0.4 : 0) : route(p.system, to).length) + r(20 + i) * 2.2;
   return pool.map((p, i) => ({ p, n: score(p, i) })).sort((a, b) => a.n - b.n)[0]?.p.coord;

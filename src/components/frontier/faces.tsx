@@ -9,6 +9,7 @@ import clans from "./portraits/clans.webp";
 import combine from "./portraits/combine.webp";
 import curator from "./portraits/curator.webp";
 import drift from "./portraits/drift.webp";
+import hale from "./portraits/hale.webp";
 import hammer from "./portraits/hammer.webp";
 import ibo from "./portraits/ibo.webp";
 import joss from "./portraits/joss.webp";
@@ -16,7 +17,9 @@ import linnea from "./portraits/linnea.webp";
 import mara from "./portraits/mara.webp";
 import mason from "./portraits/mason.webp";
 import osric from "./portraits/osric.webp";
+import rask from "./portraits/rask.webp";
 import rhea from "./portraits/rhea.webp";
+import solenne from "./portraits/solenne.webp";
 import teodora from "./portraits/teodora.webp";
 import thief from "./portraits/thief.webp";
 
@@ -24,6 +27,7 @@ export const FACES: Record<string, StaticImageData> = {
   "Mara Ilves": mara, "Joss Okafor-Lind": joss, "Teodora Brandt": teodora, "Ansel Quist": ansel,
   "Rhea Saldana-Voss": rhea, "Ibo Tamsen": ibo, "Linnea Marchetti": linnea, "Osric Fenn": osric,
   "Marshal Oda Vann": hammer, "Captain Sil Toller": thief, "Archivist Keel": mason,
+  "Commander Corvin Hale": hale, "Commander Yara Solenne": solenne, "Commander Nox Rask": rask,
   "Ilse Tessar": combine, "Dagna Korr": clans, "Old Sem": drift, "The Curator": curator,
 };
 

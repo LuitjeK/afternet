@@ -1,13 +1,14 @@
 // Events that ask something of you (Plan 5, 1.5), every two to three days, and quarrels between factions (1.3).
 // Not answering is always allowed: then the last option happens, and that one is safe.
 
+import { othersAt } from "./rivals";
 import type { Cost, Stock } from "../config";
 import { canPay, pay } from "../economy";
 import { rand } from "../rand";
 import { MAX_BULWARK } from "./config";
 import { activeColonies } from "./colonies";
 import { GameError, addHeat, addLog, advance, coolTo, fullIntel, theName, type FSave } from "./engine";
-import { FACTIONS, factionAt, isBetrayed, shiftTrust, trustOf, type FactionId } from "./factions";
+import { FACTIONS, isBetrayed, shiftTrust, trustOf, type FactionId } from "./factions";
 import { learnPlan } from "./plans";
 import { dayOf } from "./season";
 import { HUNT_H } from "./missions";
@@ -149,7 +150,7 @@ export function endQuarrel(s: FSave, at: number) {
 // ---------- the damaged scout (Plan 6, 2.2) ----------
 
 /** Where the scout flies home to: the closest Remnant world. */
-const scoutHome = (s: FSave) => worlds(s).find((p) => p.system > 1 && p.owner === "remnant" && !s.colonies[p.coord] && !factionAt(s, p.coord))?.coord;
+const scoutHome = (s: FSave) => worlds(s).find((p) => p.system > 1 && p.owner === "remnant" && !s.colonies[p.coord] && !othersAt(s, p.coord))?.coord;
 const SCOUT: EventDef = {
   key: "scout", title: "A damaged scout",
   text: (s) => `It came out of the fog with one engine burning, and it is drifting towards ${s.homeName}. No markings you know. Its eye keeps turning to your lights. In a day it will have repaired itself.`,

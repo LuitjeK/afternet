@@ -818,6 +818,17 @@ details.fold[open] > summary::after { content: "▴"; }
 .crt .crt-dim { opacity: 0.78; font-size: 19px; }
 .crt canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--from) 45%, transparent)); }
 .crt .btn { position: relative; margin-top: 12px; border-color: currentColor; border-radius: 4px; background: none; color: inherit; font: inherit; }
+/* The race between the commanders. */
+.standings { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
+.standings li { position: relative; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 2px 0 9px; font-size: 13px; }
+.standings li i { position: absolute; left: 0; bottom: 0; height: 4px; border-radius: 2px; background: var(--tone); }
+.standings li.you b { color: var(--tone); }
+.standings li.out { opacity: 0.5; }
+.rivals article { border-top: 3px solid var(--tone); }
+.rival .deal-h { display: grid; gap: 2px; font-size: 13px; }
+.rival .deal-b { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.rival .deal-b .btn { margin-left: auto; }
+.rival .deal-b .field { width: auto; flex: 1 1 110px; }
 /* The Leviathan. */
 .beast-art { display: block; width: 100%; max-height: 190px; border-radius: 10px; }
 .leviathan { cursor: pointer; }

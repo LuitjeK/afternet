@@ -2,6 +2,7 @@
 
 // The end of a season and the start of the next (Plan 5, 2.3 and 2.4): the report, the hall of honour, a new people.
 
+import { Standings } from "./rivals";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { LEADERS } from "@/game/frontier/leaders";
@@ -88,6 +89,7 @@ export function SeasonOver() {
   if (!s.ending) return null;
   return (
     <Panel className="season event-card" title={`Season ${s.season.n} is over: ${ENDINGS[s.ending.kind].name.toLowerCase()}`}>
+      <Standings />
       <p style={{ margin: "0 0 12px", fontSize: 14 }}>The Remnant leaves you alone now. Your worlds go on for as long as you like. A new season plays in another arm of the sector, and the hall of honour comes with you.</p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="btn" onClick={() => setOpen("report")}>See the report</button><button className="btn primary" onClick={() => setOpen("next")}>Begin season {s.season.n + 1}</button></div>
       {open === "report" && <SeasonReport onClose={() => setOpen("")} />}

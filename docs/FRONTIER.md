@@ -237,7 +237,7 @@ After more than half an hour away you go card by card through it (`recap.ts`, `r
 
 ## How people are drawn
 
-- `faces.tsx` shows the eight captains, three generals and four leaders; the pictures are 512 px webp files in `portraits/`. Everybody is looked up by name, so a new person needs a line in `FACES` (a test checks this).
+- `faces.tsx` shows the eight captains, three generals, four leaders and three rival commanders; the pictures are 512 px webp files in `portraits/`. Everybody is looked up by name, so a new person needs a line in `FACES` (a test checks this).
 - They are painted with FLUX.2 klein 4B (Apache 2.0, runs on a normal computer, free), not at play time. Shared style: painterly portrait, head and shoulders, three-quarter view, dark space behind. Your captains get warm light with a teal rim, the Remnant amber light with a red rim, each faction its own light.
 - A wounded captain has a gold edge and faded colours, a captured one is grey behind bars.
 
@@ -276,6 +276,16 @@ After more than half an hour away you go card by card through it (`recap.ts`, `r
 - **The Leviathan** (6.1): announced on day 7, arrives two days later at the far side. It rests 30 hours, swims 14 hours, and always goes to a neighbouring system: the one with the strongest smell of wrecks. Every fight leaves smell (one per lost ship or gun), and smell fades 30% per move.
 - Where it rests it eats 60% of the drones and 40% of the guns, foundries and trenches included, breaks up what the Remnant gathers there, and chases generals away. They rebuild as after a fight. The people living there lose 10 strength. Your colonies there make nothing until it leaves. Nobody can land there, and a raid on that system turns around.
 - **Leading it**: lay wrecks in a neighbouring system for Metals (400, growing 12% a day), once per 20 hours. It goes to The Bastion only if it smells something there, and eats 30% of the ring that stands. Laying wrecks where a people lives costs 6 trust.
+
+## Three other commanders (Plan 7, step 6, `rivals.ts`, `rivals.tsx`)
+
+- **Who**: Corvin Hale (conquers, attacks where defences are weak), Yara Solenne (settles unclaimed planets and trades, breaks a pact sooner when you lead) and Nox Rask (raids, comes for your stock, breaks a pact most often). They turn up from hour 60, 17 hours apart, on a planet from system 4 outwards that nobody uses. In a running season they turn up at once: every field is optional, so saves stay valid.
+- **Their turn** comes every 15 to 26 hours: settle, take a world from the Remnant, each other or a people, or come for you. A flight takes 6 h plus 3 h per system, is drawn on the map where you have sight, and never lands on your colony. At most 4 worlds each; ships grow with worlds and days, up to 35 + 6 per day. The Remnant sometimes throws them off a world.
+- **On you**: raids from day 6, at least 84 h apart for all three together, with 45% of their ships and the normal warning. Rask comes for the stock, the others for a colony older than two days. In return the raids of the Remnant are 12% smaller (`SHARED_ATTENTION`).
+- **You on them**: attack like any other planet, no Heat, −25 trust. Whoever loses the last world is out, and 8 escorts and 6 strikers come over to you.
+- **Deals**: a trade every 36 h (Hale strikers, Solenne Data, Rask Minerals at the cost of 3 trust with the Combine); a pact for 6 days; or pay one to go after another, with 30% odds that the other finds out. A pact is never broken without a sign one turn earlier. Ending one yourself costs 25 trust there and 5 with the others.
+- **The race**: worlds ×100 + ships ×4. Shown on the Factions screen and in the end report. Each pact in the finale gives 5% readiness.
+- They fight at the level of worlds and ships, not with a full base like yours: a second economy per rival would cost much and show little.
 
 ## Next
 

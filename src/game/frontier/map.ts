@@ -4,12 +4,13 @@
 import { LANES, SYSTEM_COUNT } from "./config";
 import { suppliedSystems, systemOf } from "./colonies";
 import { knownOwner, type Fleet, type FSave, type Raid } from "./engine";
-import { FACTIONS, factionAt, isFriendly, type FactionId } from "./factions";
+import { othersAt, type RivalId } from "./rivals";
+import { FACTIONS, isFriendly, type FactionId } from "./factions";
 import { sightOf, type Sight } from "./fog";
 import { planTarget } from "./plans";
 import { sector } from "./sector";
 
-export type Holder = "you" | "remnant" | "wild" | "unknown" | FactionId;
+export type Holder = "you" | "remnant" | "wild" | "unknown" | FactionId | RivalId;
 export interface Dot { coord: string; slot: number; holder: Holder; /** yours, but occupied */ lost?: boolean; home?: boolean }
 export interface SystemView { n: number; dots: Dot[]; /** who dominates here */ holder: Holder; /** someone else with a foothold */ second: Holder | null; camp: boolean; sight: Sight }
 
@@ -22,7 +23,7 @@ export function viewSystems(s: FSave): SystemView[] {
     const sight = see[n - 1];
     const dots = sector(s.seed).filter((p) => p.system === n).map((p): Dot => {
       const c = s.colonies[p.coord];
-      const holder: Holder = sight !== "open" ? "unknown" : p.owner === "home" || c ? "you" : factionAt(s, p.coord) ?? knownOwner(s, p.coord) as Holder | null ?? "unknown";
+      const holder: Holder = sight !== "open" ? "unknown" : p.owner === "home" || c ? "you" : othersAt(s, p.coord) ?? knownOwner(s, p.coord) as Holder | null ?? "unknown";
       return { coord: p.coord, slot: p.slot, holder, lost: !!c?.occupier, home: p.owner === "home" };
     });
     if (sight !== "open") return { n, dots, holder: "unknown", second: null, camp: false, sight };
