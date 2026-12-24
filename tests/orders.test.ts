@@ -81,6 +81,25 @@ describe("Standing orders", () => {
     expect(gone.fleets[0]).toMatchObject({ phase: "back", waitClaim: undefined });
   });
 
+  it("says it waits for a colony slot when all are taken, and claims once one is free", () => {
+    const c = planet(1, "wild"), s = F.launch(run(), c, { escort: 1, lander: 1 }, T0, 3), land = s.fleets[0].arrivesAt;
+    s.stock = { metals: 0, minerals: 0, data: 0 };
+    let t = F.advance(s, land);
+    t = F.chooseLanding(t, t.fleets[0].id, "claim", land, "mine");
+    expect(F.claimWaitsFor(t)).toBe("money");
+    const taken = sector(4242).filter((p) => p.owner === "remnant").slice(0, 8).map((p) => p.coord);
+    for (const x of taken) t.colonies[x] = { ...colony(x), since: land };
+    t.stock = { metals: 50_000, minerals: 50_000, data: 0 };
+    t = F.advance(t, land + 30 * 60_000);
+    expect(t.fleets[0]).toMatchObject({ phase: "landed", waitClaim: "mine" });
+    expect(F.claimWaitsFor(t)).toBe("slot");
+    expect(F.landingOptions(t, t.fleets[0], land + 30 * 60_000)[0]).toMatchObject({ ok: false, later: false, why: F.SLOTS_FULL });
+    const shown = F.claimPrice(t, t.fleets[0]);
+    t = F.abandonColony(t, taken[0], land + 31 * 60_000);
+    expect(F.claimPrice(t, t.fleets[0])).toEqual(shown);
+    expect(F.advance(t, land + 40 * 60_000).fleets[0]).toMatchObject({ phase: "holding", claim: { role: "mine" } });
+  });
+
   it("waits for the player when the order isn't possible", () => {
     const s = F.launch(run(), planet(3), army, T0, 3, { choice: "sabotage" });
     const t = F.advance(s, s.fleets[0].arrivesAt);

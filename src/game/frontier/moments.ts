@@ -2,7 +2,7 @@
 // the reports that are there anyway, so there is nothing extra to save.
 
 import { nameOfSystem, systemOf } from "./colonies";
-import type { FSave, Report } from "./engine";
+import { claimWaitsFor, type FSave, type Report } from "./engine";
 import { ACTS, actAt } from "./season";
 import { planetAt } from "./sector";
 
@@ -16,7 +16,7 @@ function ofReport(s: FSave, r: Report): Moment | null {
   if (r.kind === "raid" && r.won === false) return { ...base, kind: "loss", title: r.coord ? `${name} has fallen` : `They broke into ${s.homeName}`, text: r.body };
   if (r.kind === "battle" && r.won && r.coord) {
     const f = s.fleets.find((x) => x.coord === r.coord && x.phase === "landed" && x.landedAt === r.at);
-    if (f) return { ...base, kind: "landing", title: `You are on ${name}`, text: `${nameOfSystem(s, systemOf(r.coord))}, ${r.coord}. ${f.waitClaim ? `${r.body} It claims the planet as soon as you can pay for the outpost.` : r.body}`, fleet: f.waitClaim ? undefined : f.id };
+    if (f) return { ...base, kind: "landing", title: `You are on ${name}`, text: `${nameOfSystem(s, systemOf(r.coord))}, ${r.coord}. ${f.waitClaim ? `${r.body} It claims the planet as soon as ${claimWaitsFor(s) === "slot" ? "you have a free colony slot" : "you can pay for the outpost"}.` : r.body}`, fleet: f.waitClaim ? undefined : f.id };
   }
   return null;
 }
