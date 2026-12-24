@@ -94,7 +94,7 @@ function Frame() {
   const Screen = SCREENS[g.view];
   const s = g.save;
   const waiting = useWaiting(), specs = specsOpen({ specs: s.specs, levels: g.levels }).length;
-  const badge = (id: FView) => (id === "sector" ? waiting : id === "reports" ? s.unread.length : id === "base" ? specs : id === "research" ? (s.lab.offer ? 1 : 0) : id === "factions" ? s.world?.unread ?? 0 : 0);
+  const badge = (id: FView) => (id === "sector" ? waiting : id === "reports" ? s.unread.length : id === "base" ? specs : id === "research" ? (s.lab.offer ? 1 : 0) : id === "factions" ? (s.world?.unread ?? 0) + (s.world?.channel?.topic && s.world.channel.unread ? 1 : 0) : 0);
   // A place with several screens reopens the one you used last, except the map: that is home.
   const [last, setLast] = useState<Record<string, FView>>({});
   const tab = NAV.find((t) => t.views.some(([v]) => v === g.view))!;

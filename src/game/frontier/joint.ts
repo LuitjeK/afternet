@@ -4,6 +4,7 @@
 import { SHIP_IDS, type ShipId } from "./config";
 import { fleetSet, power, shipCount, type FSave, type Fleet, type Ships } from "./engine";
 import type { BattleResult } from "./combat";
+import { busyWith } from "./neighbours";
 import { FRIENDLY, factionDef, isAlly, isBetrayed, trustOf, type FactionId } from "./factions";
 
 const H = 3_600_000;
@@ -31,6 +32,8 @@ export const JOINT_TRAIT: Record<FactionId, string> = {
 
 export function jointBlocked(s: FSave, id: FactionId, now: number): string | null {
   if (!s.factions || isBetrayed(s, id) || trustOf(s, id) < FRIENDLY) return `needs ${FRIENDLY} trust`;
+  const busy = busyWith(s, id);
+  if (busy) return busy;
   const at = s.factions.of[id].jointAt ?? 0;
   return now < at ? `ready in ${Math.max(1, Math.ceil((at - now) / H))} h` : null;
 }

@@ -2,7 +2,7 @@
 
 import { roleDef, scanDef, UNITS, ALL_FBUILDINGS, type ShipId } from "./config";
 import { LANDING_WAIT_H } from "./config";
-import type { FSave } from "./engine";
+import { theName, type FSave } from "./engine";
 import { nameOfSystem } from "./colonies";
 import { ACTS, actStart, seasonEnd } from "./season";
 import { planetAt } from "./sector";
@@ -19,6 +19,7 @@ export interface Coming { id: string; at: number; kind: "threat" | "fleet" | "sc
 export function coming(s: FSave, now: number): Coming[] {
   const out: Coming[] = [], w = s.world, name = (c: string) => planetAt(s.seed, c)?.name ?? c;
   if (s.incoming) out.push({ id: s.incoming.id, at: s.incoming.arrivesAt, kind: "threat", text: `Raid on ${s.incoming.target ? name(s.incoming.target) : s.homeName}`, view: "command" });
+  for (const f of s.factions?.flights ?? []) out.push({ id: f.id, at: f.arrivesAt, kind: "fleet", text: f.kind === "convoy" ? `A convoy from ${theName(f.who)}` : `Ships of ${theName(f.who)} meet the raid`, view: "factions" });
   for (const p of w?.plans ?? []) out.push({ id: p.id, at: p.until, kind: "threat", text: PLAN_TITLE[p.kind], ...(p.known ? { coord: p.staging } : { view: "command" as const }) });
   if (w?.front.next && sightAt(s, w.front.next.coord) === "open") out.push({ id: "front", at: w.front.next.at, kind: "threat", text: `${w.front.next.dig ? "They dig in on" : "The front reaches"} ${name(w.front.next.coord)}`, coord: w.front.next.coord });
   else if (w?.front.next) out.push({ id: "front", at: w.front.next.at, kind: "threat", text: "The front moves", view: "command" });

@@ -6,10 +6,11 @@ import { rand } from "../rand";
 import { UNITS, type ShipId } from "./config";
 import type { FSave } from "./engine";
 import { FACTIONS, factionDef, isBetrayed, openPlanets, shiftTrust, type FactionId } from "./factions";
+import { FAVOUR_TRUST } from "./neighbours";
 import { planetAt } from "./sector";
 
 const H = 3_600_000;
-interface Base { id: string; /** The offer stands until then. */ until: number; /** Hours you get once you promise. */ hours: number; /** Your deadline, once you gave your word. */ due?: number; reward: Cost }
+interface Base { id: string; /** The offer stands until then. */ until: number; /** Hours you get once you promise. */ hours: number; /** Your deadline, once you gave your word. */ due?: number; reward: Cost; /** in return for help they gave you: saying nothing costs trust */ favour?: boolean }
 export type Ask = Base & (
   | { kind: "ships"; ship: ShipId; n: number }
   | { kind: "goods"; stock: Stock; n: number }
@@ -34,7 +35,7 @@ export function askText(s: FSave, a: Ask): string {
   return a.kind === "scan" ? `Run a defence scan of ${where}` : `Beat the Remnant at ${where}`;
 }
 
-function makeAsk(s: FSave, id: FactionId, at: number): Ask | null {
+export function makeAsk(s: FSave, id: FactionId, at: number): Ask | null {
   const n = s.factions!.tick, r = (k: number) => rand(s.seed + n * 547 + k * 83 + id.length * 7);
   const lvl = (b: string) => s.levels[b] ?? 0;
   const base = { id: `p${s.nextId++}`, until: at + OFFER_H * H };
@@ -86,6 +87,8 @@ export function keepPromise(s: FSave, id: FactionId): string {
 export function endAsk(s: FSave, id: FactionId): string | null {
   const w = s.factions!, ask = w.asks[id]!;
   delete w.asks[id];
+  // They flew out for you, and you looked away.
+  if (!ask.due && ask.favour) { shiftTrust(s, id, -FAVOUR_TRUST); return `${factionDef(id).name} helped you, and you left their question unanswered. Trust −${FAVOUR_TRUST}.`; }
   if (!ask.due) return null;
   w.of[id].broken = (w.of[id].broken ?? 0) + 1;
   for (const f of FACTIONS) shiftTrust(s, f.id, f.id === id ? -BROKEN_TRUST : -BROKEN_OTHERS);

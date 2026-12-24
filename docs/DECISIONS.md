@@ -93,3 +93,6 @@
 | 2026-12-24 | The Remnant never gives up before your fourth win (1.4) | Your first fights should be fights |
 | 2026-12-24 | **Raids are aimed, not drawn** (Plan 7, 3.1), and every raid says why it comes | A random target can't be outsmarted. A general with a wish can be baited |
 | 2026-12-24 | Generals are on the map with their own fleet (3.2) | They were names in a report. Now you can hunt them, avoid them, or strike where they just left |
+| 2026-12-24 | Peoples fight wars, get tired, and can't always help you (Plan 7, 4.1) | An ally that is always there is a bonus, not a neighbour |
+| 2026-12-24 | Friends help without being asked, and ask something back (4.2). Only that question costs trust when ignored | Help means more when it isn't a button, and a favour should weigh something |
+| 2026-12-24 | The open channel uses written lines tied to the state of the save, no AI service (4.4) | Free, works offline, and a line about your own full storage beats a clever random one |
