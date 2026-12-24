@@ -175,23 +175,23 @@ export function LandingCard({ f }: { f: F.Fleet }) {
   const [role, setRole] = useState<RoleId | null>(null);
   const opts = F.landingOptions({ ...g.save, stock: g.stock }, f, g.now);
   const price = F.claimPrice(g.save, f), later = !!opts.find((o) => o.id === "claim")?.later;
-  const p = F.planets(g.save).find((x) => x.coord === f.coord)!;
+  const p = F.planets(g.save).find((x) => x.coord === f.coord)!, full = F.claimWaitsFor(g.save) === "slot";
   return (
     <Panel title={<span className="teal">Landed on {p.name}</span>} meta={f.coord} className="span2 event-card">
       <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 10 }}>
         <span style={{ flex: "none" }}><PlanetArt kind={p.kind} id={p.coord} size={56} /></span>
-        <div style={{ fontSize: 13 }}>Your fleet holds the surface: <ForceLine force={f.ships} />. {f.waitClaim ? <span className="teal">It claims the planet as a {roleDef(f.waitClaim).name.toLowerCase()} by itself, as soon as you can pay. You can still choose something else.</span> : <>Orders expire in <Countdown endsAt={(f.landedAt ?? f.arrivesAt) + 12 * H} now={g.now} />, then your commander plunders if possible.</>}{f.partner?.cut ? ` ${partnerName(f.partner)} takes ${Math.round(f.partner.cut * 100)}% of the loot and wrecks.` : ""}</div>
+        <div style={{ fontSize: 13 }}>Your fleet holds the surface: <ForceLine force={f.ships} />. {f.waitClaim ? <span className="teal">It claims the planet as a {roleDef(f.waitClaim).name.toLowerCase()} by itself, as soon as {full ? "you have a free colony slot" : "you can pay"}. You can still choose something else.</span> : <>Orders expire in <Countdown endsAt={(f.landedAt ?? f.arrivesAt) + 12 * H} now={g.now} />, then your commander plunders if possible.</>}{f.partner?.cut ? ` ${partnerName(f.partner)} takes ${Math.round(f.partner.cut * 100)}% of the loot and wrecks.` : ""}</div>
       </div>
       <WatchButton report={g.save.reports.find((r) => r.kind === "battle" && r.coord === f.coord && r.at === f.landedAt)} />
       <div className="rows" style={{ marginTop: 6 }}>
         {opts.map((o) => (
           <div key={o.id} className="row" style={{ alignItems: "flex-start" }}>
             <span className="grow" style={{ fontSize: 13 }}><b style={{ fontWeight: 600, opacity: o.ok ? 1 : 0.5 }}>{o.label}</b><div className={o.ok ? "muted" : "muted dim"}>{o.ok ? o.text : o.later && !f.waitClaim ? `${o.why} Pick a role now and the fleet waits, then claims it by itself.` : o.why}</div>{o.id === "claim" && <Price cost={price} />}</span>
-            <button className={`btn sm ${o.id === "claim" && o.ok ? "primary" : ""}`} disabled={!o.ok && !o.later} onClick={() => o.id === "claim" ? setClaiming(!claiming) : g.run((s, t) => F.chooseLanding(s, f.id, o.id, t))}>{o.ok ? "Choose" : o.later ? (f.waitClaim ? "Change role" : "Claim later") : "Locked"}</button>
+            {o.id === "claim" && full ? <button className="btn sm" onClick={() => g.setView("realm")}>Open Colonies</button> : <button className={`btn sm ${o.id === "claim" && o.ok ? "primary" : ""}`} disabled={!o.ok && !o.later} onClick={() => o.id === "claim" ? setClaiming(!claiming) : g.run((s, t) => F.chooseLanding(s, f.id, o.id, t))}>{o.ok ? "Choose" : o.later ? (f.waitClaim ? "Change role" : "Claim later") : "Locked"}</button>}
           </div>
         ))}
       </div>
-      {claiming && (
+      {claiming && !full && (
         <div style={{ marginTop: 12 }}>
           <h3 className="sub-h">What will {p.name} do for you?</h3>
           <RolePicker coord={f.coord} value={role} onChange={setRole} />
@@ -249,7 +249,7 @@ function FleetRows() {
         const end = f.phase === "holding" ? f.claim!.until : f.phase === "out" ? f.arrivesAt : f.phase === "back" ? f.returnsAt! : (f.landedAt ?? f.arrivesAt) + 12 * H;
         const start = f.phase === "out" ? f.launchedAt : f.phase === "back" ? f.backAt ?? f.arrivesAt : f.landedAt ?? f.arrivesAt;
         const near = `the signal near ${nameOfSystem(g.save, systemOf(f.coord))}`;
-        const label = f.find ? (f.phase === "out" ? `To ${near}` : f.phase === "back" ? `Back from ${near}` : `At ${near}, waiting for orders`) : f.hunt && f.phase === "out" ? `Lying in wait near ${nameOfSystem(g.save, systemOf(f.coord))}` : f.phase === "out" ? (f.wait && g.now >= f.arrivesAt - f.wait ? `Around ${f.coord}, wearing them down` : `To ${f.coord}`) : f.phase === "back" ? `Back from ${f.hunt ? nameOfSystem(g.save, systemOf(f.coord)) : f.coord}` : f.phase === "holding" ? `Holding ${f.coord} for your outpost` : f.waitClaim ? `On ${f.coord}, claims it once you can pay` : `On ${f.coord}, waiting for orders`;
+        const label = f.find ? (f.phase === "out" ? `To ${near}` : f.phase === "back" ? `Back from ${near}` : `At ${near}, waiting for orders`) : f.hunt && f.phase === "out" ? `Lying in wait near ${nameOfSystem(g.save, systemOf(f.coord))}` : f.phase === "out" ? (f.wait && g.now >= f.arrivesAt - f.wait ? `Around ${f.coord}, wearing them down` : `To ${f.coord}`) : f.phase === "back" ? `Back from ${f.hunt ? nameOfSystem(g.save, systemOf(f.coord)) : f.coord}` : f.phase === "holding" ? `Holding ${f.coord} for your outpost` : f.waitClaim ? `On ${f.coord}, claims it once ${F.claimWaitsFor(g.save) === "slot" ? "a colony slot is free" : "you can pay"}` : `On ${f.coord}, waiting for orders`;
         return (
           <div className="row" key={f.id} style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>

@@ -178,7 +178,7 @@ function ColonyCard({ c }: { c: C.Colony }) {
       <div style={{ marginTop: 10 }}>
         {mode === "leave"
           ? <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="btn sm gold" onClick={() => g.run((sv, t) => F.abandonColony(sv, c.coord, t), `${p.name} abandoned.`)}>Yes, give up {p.name}</button><button className="btn sm" onClick={() => setMode("")}>Keep it</button></span>
-          : <button className="linkish muted" onClick={() => setMode("leave")}>Give up this planet</button>}
+          : <button className="linkish muted" onClick={() => setMode("leave")}>Give up this colony</button>}
       </div>
     </Panel>
   );
@@ -208,13 +208,17 @@ function SystemRow({ n }: { n: number }) {
   );
 }
 
+/** The page head hides its text on a phone, so there it stands above the supply map. */
+const WHAT_IS_A_COLONY = `A colony is a planet you own, apart from your home planet. You can have ${MAX_COLONIES}.`;
+
 export function RealmScreen() {
   const g = useFrontier(), phone = usePhone();
   const s = g.save;
   const list = Object.values(s.colonies).sort((a, b) => a.coord.localeCompare(b.coord));
-  const extra = C.economyExtra(s);
+  const extra = C.economyExtra(s), claiming = s.fleets.filter((f) => f.phase === "holding").length;
   const supply = (
-        <Panel key="supply" title="Supply lines" meta={`${list.length}/${MAX_COLONIES} colonies`} className="span2">
+        <Panel key="supply" title="Supply lines" meta={`${list.length}/${MAX_COLONIES} colonies${claiming ? `, ${claiming} being claimed` : ""}`} className="span2">
+          {phone && <p className="muted" style={{ margin: "0 0 6px", fontSize: 13 }}>{WHAT_IS_A_COLONY}</p>}
           <SupplyMap />
           <div className="map-key"><span><i className="k-mine" />supplied</span><span><i className="k-cut" />cut off</span><span><i className="k-lost" />occupied</span>{friendlySystems(s).length > 0 && <span><i className="k-friend" />friends</span>}</div>
         </Panel>
@@ -234,7 +238,7 @@ export function RealmScreen() {
   ), cards = list.map((c) => <ColonyCard key={c.coord} c={c} />);
   return (
     <>
-      <PageHead path="realm" title="Your realm" sub="Give every planet one job. Colonies only help you while a chain of your systems connects them to home." />
+      <PageHead path="realm" title="Your colonies" sub={`${WHAT_IS_A_COLONY} Each has one job. They only help you while a chain of your systems connects them to home.`} />
       {phone ? <div className="grid g3">{supply}{sends}{cards}{systems}</div> : <>
         <Columns items={[[0, supply], [1, sends]]} />
         <div className="colony-grid">{cards}</div>

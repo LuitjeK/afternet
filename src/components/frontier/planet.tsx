@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as F from "@/game/frontier/engine";
-import { LANDING_WAIT_H, MAX_ALERT, MAX_COLONIES, MAX_ROLE_LEVEL, ROLES, SCANS, roleDef, type RoleId, type ShipId } from "@/game/frontier/config";
+import { LANDING_WAIT_H, MAX_ALERT, MAX_ROLE_LEVEL, ROLES, SCANS, roleDef, type RoleId, type ShipId } from "@/game/frontier/config";
 import { turretsAt } from "@/game/frontier/colonies";
 import { FACTIONS, factionDef, isFriendly, type FactionId } from "@/game/frontier/factions";
 import { FEATURES, SHIFTS, TERRAIN, aptitude, aptLine, closedUntil, featureHinted, featureKnown, kindOf, madeFor, shiftAt, terrainOf } from "@/game/frontier/kinds";
@@ -78,7 +78,7 @@ function Character({ coord, ground }: { coord: string; /** you know how a fight 
 /** What a fleet is sent for. It decides which order it takes along (4.3). */
 type Goal = "take" | "raid" | "wait";
 const GOALS: { id: Goal; name: string; text: string }[] = [
-  { id: "take", name: "Take the planet", text: "It joins your realm. Needs a lander." },
+  { id: "take", name: "Take the planet", text: "It becomes your colony. Needs a lander." },
   { id: "raid", name: "Raid it", text: "Grab something and fly home." },
   { id: "wait", name: "Decide there", text: "The fleet waits for your orders." },
 ];
@@ -87,7 +87,7 @@ function GoalPicker({ value, onChange, full }: { value: Goal; onChange: (v: Goal
     <div className="tactics goals" role="group" aria-label="What is this fleet for?">
       {GOALS.map((x) => (
         <button key={x.id} type="button" aria-pressed={value === x.id} disabled={x.id === "take" && full} onClick={() => onChange(x.id)}>
-          <b>{x.name}</b><span className="muted">{x.id === "take" && full ? `You can hold ${MAX_COLONIES} colonies.` : x.text}</span>
+          <b>{x.name}</b><span className="muted">{x.id === "take" && full ? F.SLOTS_FULL : x.text}</span>
         </button>
       ))}
     </div>
@@ -182,7 +182,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
     );
   }
   return (
-    <Sheet title={open ? p.name : "Unknown world"} coord={p.coord} meta={c ? (c.occupier ? "occupied" : "yours") : owner === "wild" ? "unclaimed" : owner ?? "unknown"} onClose={onDone}>
+    <Sheet title={open ? p.name : "Unknown world"} coord={p.coord} meta={c ? (c.occupier ? "occupied colony" : "your colony") : owner === "wild" ? "unclaimed" : owner ?? "unknown"} onClose={onDone}>
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
         <PlanetArt kind={p.kind} id={p.coord} size={72} hidden={!p.known && !p.colony && !p.faction} role={c?.role} level={c?.level} lost={!!c?.occupier} tone={PEOPLE_COLOR[s.race]} />
         {c ? <dl className="kv" style={{ flex: "1 1 240px" }}>

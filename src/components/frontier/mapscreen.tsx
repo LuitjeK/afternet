@@ -42,7 +42,7 @@ export function useItems(): Item[] {
   for (const f of s.fleets) {
     if (pleading(f)) out.push({ key: `${f.id}p`, text: `${f.coord} asks for time`, tone: "gold", card: <PleaCard f={f} /> });
     if (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer) out.push({ key: f.id, text: `Reinforcements at ${f.coord}`, tone: "danger", card: <ReinforceCard f={f} /> });
-    if (f.phase === "landed") out.push({ key: f.id, text: `Fleet on ${planetAt(s.seed, f.coord)?.name} ${f.waitClaim ? "waits until you can pay for the claim" : "waits for orders"}`, tone: "gold", card: <LandingCard f={f} /> });
+    if (f.phase === "landed") out.push({ key: f.id, text: `Fleet on ${planetAt(s.seed, f.coord)?.name} ${f.waitClaim ? (F.claimWaitsFor(s) === "slot" ? "waits for a free colony slot" : "waits until you can pay for the claim") : "waits for orders"}`, tone: "gold", card: <LandingCard f={f} /> });
     if (f.phase === "exploring") out.push({ key: f.id, text: FIND_TITLE[findIn(s.seed, f.find!)], tone: "gold", card: <FindCard f={f} /> });
   }
   if (!siegeBlocked({ ...s, levels: g.levels }, now)) out.push({ key: "siege", text: "The Bastion can be attacked", tone: "gold", card: <SiegePanel /> });

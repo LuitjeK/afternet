@@ -844,8 +844,11 @@ export function goHome(s: FSave, f: Fleet, at: number) {
 }
 
 export const colonySlotsLeft = (s: FSave) => MAX_COLONIES - Object.keys(s.colonies).length - s.fleets.filter((f) => f.phase === "holding").length - (s.path?.turning && !s.colonies[s.path.turning.coord] ? 1 : 0);
-/** What the next outpost costs. Planets you are still holding count too, so two claims at once are not cheaper. */
-export const nextClaimCost = (s: FSave) => claimCost(MAX_COLONIES - colonySlotsLeft(s));
+/** What the next outpost costs. Planets you are still holding count too, so two claims at once are not cheaper. With every slot taken it is the price once one is free. */
+export const nextClaimCost = (s: FSave) => claimCost(Math.min(MAX_COLONIES - 1, MAX_COLONIES - colonySlotsLeft(s)));
+export const SLOTS_FULL = `You can have ${MAX_COLONIES} colonies and all ${MAX_COLONIES} slots are taken. Give one up on the Colonies screen to make room.`;
+/** What a fleet that waits to claim is waiting for. A free slot comes first: without one, paying doesn't help. */
+export const claimWaitsFor = (s: FSave): "slot" | "money" => (colonySlotsLeft(s) <= 0 ? "slot" : "money");
 const strikeAt = (s: FSave, reinforce: number, a: Pick<Aftermath, "strike" | "strikes">) => (a.strikes ?? Math.min(0.9, STRIKE_BASE + (theirs(s, "prefabs") ? 0.25 : 0) + reinforce)) * a.strike;
 const CALM = { strike: 1 };
 export const strikeChance = (s: FSave, coord: string, at: number, a: Pick<Aftermath, "strike" | "strikes"> = CALM) => (worldAt(s, coord)?.owner === "remnant" ? strikeAt(s, reinforceChance(s, coord, at), a) : 0);
@@ -926,8 +929,8 @@ function foundColony(s: FSave, f: Fleet) {
   if (!mine(s, "prefabs")) f.ships.lander--;
   f.claim = undefined;
   goHome(s, f, at);
-  report(s, { at, kind: "colony", coord: f.coord, title: `${def.name} is yours`, body: `The outpost stands. ${def.name} starts as a ${roleDef(role).name.toLowerCase()}${level > 1 ? ` at level ${level}, because nothing of value was hit` : ""}. Your fleet is on its way home.`, won: true });
-  log(s, "colony", `${def.name} (${f.coord}) joined your realm as a ${roleDef(role).name.toLowerCase()}.`, at);
+  report(s, { at, kind: "colony", coord: f.coord, title: `${def.name} is yours`, body: `The outpost stands. ${def.name} is your colony now and starts as a ${roleDef(role).name.toLowerCase()}${level > 1 ? ` at level ${level}, because nothing of value was hit` : ""}. Your fleet is on its way home.`, won: true });
+  log(s, "colony", `${def.name} (${f.coord}) is your colony now, a ${roleDef(role).name.toLowerCase()}.`, at);
   celebrateSystem(s, def.system, at);
   if (def.owner === "remnant") addHeat(s, at, 2);
 }
@@ -965,10 +968,10 @@ export function landingOptions(s: FSave, f: Fleet, at: number): { id: LandingOpt
   return [
     {
       id: "claim", label: "Claim this planet",
-      text: `Hold it for ${holdHours(s, f.coord, after.hold)} h while an outpost goes up.${mine(s, "prefabs") ? "" : " One lander stays behind."}${remnant ? ` ${Math.round(strikeChance(s, f.coord, at, after) * 100)}% chance of a counterattack. Heat +2 when it is yours.` : ""}`,
+      text: `Make it your colony. Hold it for ${holdHours(s, f.coord, after.hold)} h while an outpost goes up.${mine(s, "prefabs") ? "" : " One lander stays behind."}${remnant ? ` ${Math.round(strikeChance(s, f.coord, at, after) * 100)}% chance of a counterattack. Heat +2 when it is yours.` : ""}`,
       ok: slots > 0 && f.ships.lander > 0 && canPay(s.stock, price),
       later: slots > 0 && f.ships.lander > 0 && !canPay(s.stock, price),
-      why: slots <= 0 ? `You can hold ${MAX_COLONIES} colonies.` : f.ships.lander === 0 ? "Needs a lander to build the outpost from, and there is none left in this fleet." : `Needs ${price.metals} Metals and ${price.minerals} Minerals.`,
+      why: slots <= 0 ? SLOTS_FULL : f.ships.lander === 0 ? "Needs a lander to build the outpost from, and there is none left in this fleet." : `Needs ${price.metals} Metals and ${price.minerals} Minerals.`,
     },
     { id: "plunder", label: "Plunder", text: `Load up to ${room.toLocaleString("en-US")} of the ${lootSum.toLocaleString("en-US")} resources here${mine(s, "double_orders") ? `, and copy ${archives} Data from the archives` : ""}.${remnant ? ` Heat +${plunderHeat(s)}.` : ""}`, ok: room > 0 && lootSum > 0, why: room === 0 ? "No ship that can carry anything survived." : "Nothing left to take. It grows back over two days." },
     ...(onPath(s, "privateer") ? [{ id: "ransack" as const, label: "Ransack", text: `Take all ${lootSum.toLocaleString("en-US")} resources, whatever your cargo room.${remnant ? ` Heat +${RANSACK_HEAT}.` : ""}`, ok: ready && lootSum > 0, why: ready ? "Nothing left to take." : `Your crews need ${Math.ceil((s.path!.readyAt - at) / H)} h before they can do this again.` }] : []),
@@ -1612,7 +1615,7 @@ export function turnOption(s: FSave, coord: string, now: number): { cost: Cost; 
     : held ? (canPay(s.stock, cost) ? undefined : "Not enough Data.")
     : !scan || now - scan.at > TURN_SCAN_H * H ? "Needs an activity scan from the last 24 h."
     : scan.alert > 0 ? "Your scan shows they are on alert. Wait until they calm down and scan again."
-    : colonySlotsLeft(s) <= 0 ? `You can hold ${MAX_COLONIES} colonies.`
+    : colonySlotsLeft(s) <= 0 ? SLOTS_FULL
     : !canPay(s.stock, cost) ? "Not enough Data." : undefined;
   return { cost, ok: !why, why };
 }
