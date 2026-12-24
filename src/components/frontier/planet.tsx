@@ -7,6 +7,8 @@ import * as F from "@/game/frontier/engine";
 import { LANDING_WAIT_H, MAX_ALERT, MAX_ROLE_LEVEL, ROLES, SCANS, roleDef, type RoleId, type ShipId } from "@/game/frontier/config";
 import { turretsAt } from "@/game/frontier/colonies";
 import { FACTIONS, factionDef, isFriendly, type FactionId } from "@/game/frontier/factions";
+import { Face } from "./faces";
+import { hasPact, rivalDef } from "@/game/frontier/rivals";
 import { itShuts } from "@/game/frontier/leviathan";
 import { FEATURES, SHIFTS, TERRAIN, aptitude, aptLine, closedUntil, featureHinted, featureKnown, kindOf, madeFor, shiftAt, terrainOf } from "@/game/frontier/kinds";
 import { mine } from "@/game/frontier/breakthroughs";
@@ -166,7 +168,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
     ...(c ? [row("Planet level", (o) => (o.id === "storm" ? Math.max(1, c.level - 1) : o.id === "precision" ? Math.min(MAX_ROLE_LEVEL, c.level + 1) : c.level))]
       : goal === "take" ? [row("Hold it for", (o) => hours(o.hold)), row("Outpost", (o) => <>{o.outpost.metals} Met<br />{o.outpost.minerals} Min</>), row("Starts at level", (o) => (o.level[0] === o.level[1] ? o.level[0] : `${o.level[0]}–${o.level[1]}`))]
       : [row("Plunder", (o) => (some && o.odds?.loot !== undefined ? o.odds.loot.toLocaleString("en-US") : o.id === "storm" ? "less" : o.id === "precision" ? "more" : "normal"))]),
-    ...(c ? [] : [row("They call for help", (o) => `${Math.round(o.help * 100)}%`), row("Heat", (o) => `+${o.heat}`)]),
+    ...(c ? [] : [row("They call for help", (o) => `${Math.round(o.help * 100)}%`), row("Heat", (o) => (p.rival ? "none" : `+${o.heat}`))]),
   ];
   if (p.faction && open) {
     const f = factionDef(p.faction);
@@ -183,7 +185,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
     );
   }
   return (
-    <Sheet title={open ? p.name : "Unknown world"} coord={p.coord} meta={c ? (c.occupier ? "occupied colony" : "your colony") : owner === "wild" ? "unclaimed" : owner ?? "unknown"} onClose={onDone}>
+    <Sheet title={open ? p.name : "Unknown world"} coord={p.coord} meta={c ? (c.occupier ? "occupied colony" : "your colony") : p.rival ? rivalDef(p.rival).name : owner === "wild" ? "unclaimed" : owner ?? "unknown"} onClose={onDone}>
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
         <PlanetArt kind={p.kind} id={p.coord} size={72} hidden={!p.known && !p.colony && !p.faction} role={c?.role} level={c?.level} lost={!!c?.occupier} tone={PEOPLE_COLOR[s.race]} />
         {c ? <dl className="kv" style={{ flex: "1 1 240px" }}>
@@ -192,7 +194,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
         </dl> : <dl className="kv" style={{ flex: "1 1 240px" }}>
           <dt>Kind</dt><dd>{open ? p.kind : "?"}</dd>
           <dt>Distance</dt><dd>{p.system - 1}</dd>
-          <dt>Owner</dt><dd>{owner === "remnant" ? <span className="gold">Remnant</span> : owner === "wild" ? "unclaimed" : "? (surface scan)"}</dd>
+          <dt>Owner</dt><dd>{p.rival ? <span style={{ color: rivalDef(p.rival).color }}>{rivalDef(p.rival).name}</span> : owner === "remnant" ? <span className="gold">Remnant</span> : owner === "wild" ? "unclaimed" : "? (surface scan)"}</dd>
           <dt>Defences</dt><dd>{p.defence ? <>{range(p.defence.drones)} drone{p.defence.drones[1] === 1 ? "" : "s"} · {range(p.defence.turrets)} turret{p.defence.turrets[1] === 1 ? "" : "s"}{!p.defence.exact && <span className="muted"> (estimate)</span>}</> : owner === "wild" ? "none" : "?"}</dd>
           {p.defence && <><dt>Source</dt><dd className="muted">{p.defence.from}, {ago(g.now - p.defence.at)}</dd></>}
           <dt>Loot</dt><dd>{p.intel.surface ? <RewardLine reward={p.intel.surface.loot} /> : "?"}</dd>
@@ -201,6 +203,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
       </div>
 
       {open && !c && <LordHere coord={coord} />}
+      {p.rival && <div className="general-line"><Face name={rivalDef(p.rival).name} size={48} /><p><b>{p.rival && hasPact(s, p.rival, g.now) ? "You have a pact." : "Held by a rival."}</b> {hasPact(s, p.rival, g.now) ? "End it first if you want to attack." : "Attack it like any other world: no Heat, but it costs trust, and somebody will want it back."} <button className="linkish" onClick={() => { onDone(); g.setView("factions"); }}>Talk to {rivalDef(p.rival).short}</button></p></div>}
       {open && (p.known || c) && <Character coord={coord} ground={!!c || !!p.intel.defence} />}
 
       {!c && <><h3 className="sub-h">Scan</h3>
@@ -252,7 +255,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
           {!c && goal === "raid" && <RaidPicker value={loot} onChange={setLoot} />}
           {!c && goal === "wait" && F.shipCount(send) > 0 && <p className="muted" style={{ fontSize: 12, margin: "0 0 12px" }}>{send.lander > 0 ? "Your landers do nothing until you choose. " : ""}The fleet waits {LANDING_WAIT_H} h for your orders, then takes what it can carry and flies home.</p>}
           {shut && <p className="gold" style={{ fontSize: 13, margin: "0 0 10px" }}>{itShuts(s, coord, shut - 1) ? "The Leviathan lies over this place when you would arrive." : "The crust is open when you would arrive."} Nobody can land for another {duration(shut - g.now)}.</p>}
-          <button className="btn primary" style={{ width: "100%" }} disabled={!!shut || F.shipCount(send) === 0 || (fight && !lead.approach) || (!c && goal === "take" && send.lander === 0) || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : order, partner || undefined, burn, flown), `Fleet launched to ${coord}.`)) onDone(); }}>{fight && !lead.approach && some ? "Pick how you attack first" : !c && goal === "take" ? `Launch and take ${open ? p.name : coord}` : `Launch to ${coord}`}</button>
+          <button className="btn primary" style={{ width: "100%" }} disabled={!!shut || !!(p.rival && hasPact(s, p.rival, g.now)) || F.shipCount(send) === 0 || (fight && !lead.approach) || (!c && goal === "take" && send.lander === 0) || !g.canAfford(fuel)} onClick={() => { if (g.run((sv, t) => F.launch(sv, coord, send, t, undefined, c ? undefined : order, partner || undefined, burn, flown), `Fleet launched to ${coord}.`)) onDone(); }}>{fight && !lead.approach && some ? "Pick how you attack first" : !c && goal === "take" ? `Launch and take ${open ? p.name : coord}` : `Launch to ${coord}`}</button>
         </>
       )}
     </Sheet>

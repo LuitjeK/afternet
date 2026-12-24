@@ -2,6 +2,7 @@
 // service, no cost, and a long absence replays the same way. This file holds who they are and how
 // they move; what you can do with them is in diplomacy.ts.
 
+import { othersAt } from "./rivals";
 import { rand } from "../rand";
 import type { Cost, Stock } from "../config";
 import { LANES, SYSTEM_COUNT } from "./config";
@@ -91,7 +92,7 @@ export const friendlySystems = (s: FSave) => FACTIONS.filter((f) => isFriendly(s
 export const friendHolds = (s: FSave, coord: string) => { const f = factionAt(s, coord); return !!f && isFriendly(s, f); };
 
 const free = (s: FSave, coord: string) =>
-  !s.colonies[coord] && !factionAt(s, coord) && !Object.values(s.factions?.asks ?? {}).some((a) => "coord" in a && a.coord === coord) && s.path?.turning?.coord !== coord && !s.fleets.some((f) => f.coord === coord && f.phase !== "back" && f.phase !== "home");
+  !s.colonies[coord] && !othersAt(s, coord) && !Object.values(s.factions?.asks ?? {}).some((a) => "coord" in a && a.coord === coord) && s.path?.turning?.coord !== coord && !s.fleets.some((f) => f.coord === coord && f.phase !== "back" && f.phase !== "home");
 /** Open planets they may settle or take. Never in your home system or The Bastion. */
 export const openPlanets = (s: FSave, owner: "wild" | "remnant") => worlds(s).filter((p) => p.owner === owner && p.system > 1 && p.system < SYSTEM_COUNT && free(s, p.coord));
 const pick = <T,>(list: T[], r: number) => list[Math.floor(r * list.length)] as T | undefined;

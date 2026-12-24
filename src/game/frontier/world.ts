@@ -12,6 +12,7 @@ import type { Lords } from "./lords";
 import type { Channel } from "./channel";
 import type { Secret } from "./secrets";
 import type { Leviathan } from "./leviathan";
+import type { Rivals } from "./rivals";
 import { toldNow, type Message } from "./leaders";
 
 const DAY = 86_400_000;
@@ -51,6 +52,9 @@ export interface World {
   leviathan?: Leviathan;
   wrecks?: Record<number, number>;
   baitAt?: number;
+  /** Three other commanders, and when one may come for you again (rivals.ts). */
+  rivals?: Rivals;
+  rivalRaidAt?: number;
 }
 
 export const FIRST_EVENT_DAY = 1.5;

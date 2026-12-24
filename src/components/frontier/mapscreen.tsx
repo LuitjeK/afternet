@@ -33,6 +33,7 @@ import { useFrontier } from "./state";
 import { SiegePanel } from "./war";
 import { EventCard, NewMessage, PlanCard } from "./world";
 import { LeviathanCard, OmenCard } from "./sky";
+import { rivalDef } from "@/game/frontier/rivals";
 import { leviathanOf } from "@/game/frontier/leviathan";
 import { SECRETS, secretsOf } from "@/game/frontier/secrets";
 
@@ -42,7 +43,7 @@ export interface Item { key: string; text: string; tone: "danger" | "gold" | "ca
 export function useItems(): Item[] {
   const g = useFrontier(), s = g.save, now = g.now, out: Item[] = [];
   if (s.ending) out.push({ key: "ending", text: "The season is over", tone: "gold", go: () => g.setView("command") });
-  if (s.incoming) out.push({ key: "raid", text: `Raid on ${s.incoming.target ? planetAt(s.seed, s.incoming.target)?.name : s.homeName} in ${duration(s.incoming.arrivesAt - now)}`, tone: "danger", card: <Incoming /> });
+  if (s.incoming) out.push({ key: "raid", text: `${s.incoming.rival ? `${rivalDef(s.incoming.rival).short} comes for` : "Raid on"} ${s.incoming.target ? planetAt(s.seed, s.incoming.target)?.name : s.homeName} in ${duration(s.incoming.arrivesAt - now)}`, tone: "danger", card: <Incoming /> });
   for (const f of s.fleets) {
     if (pleading(f)) out.push({ key: `${f.id}p`, text: `${f.coord} asks for time`, tone: "gold", card: <PleaCard f={f} /> });
     if (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer) out.push({ key: f.id, text: `Reinforcements at ${f.coord}`, tone: "danger", card: <ReinforceCard f={f} /> });

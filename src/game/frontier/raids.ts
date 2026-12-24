@@ -1,6 +1,7 @@
 // Raids on their way (Plan 6, 3.3). A raid leaves one Remnant world and flies system by system along the lanes.
 // You can catch it in between, hold it up, or attack the world it left, which is nearly empty meanwhile.
 
+import { othersAt } from "./rivals";
 import { rand } from "../rand";
 import { battle, total, type Force } from "./combat";
 import { SHIP_IDS } from "./config";
@@ -11,7 +12,7 @@ import { afterFight, captainOf, checkCaptain, didDeed } from "./captains";
 import { lessonFrom, luck, momentOf, pushed, spend, studied } from "./fights";
 import { generalMet, knowsWeakness, openFlank } from "./generals";
 import { FORMATIONS, RAID_SALVAGE, planLine, raidFormation, stands, type ApproachId } from "./tactics";
-import { factionAt, react } from "./factions";
+import { react } from "./factions";
 import { sightAt } from "./fog";
 import { worlds } from "./front";
 import { route } from "./map";
@@ -39,7 +40,7 @@ export const raidRoute = (r: Raid) => route(r.home ? systemOf(r.home) : 9, endOf
 /** The world a raid leaves from: far enough for a chase, and one you may know if there is a choice. */
 export function raidHome(s: FSave, target: string | undefined, seed: number): string | undefined {
   const to = target ? systemOf(target) : 1, jumps = (n: number) => route(n, to).length;
-  const all = worlds(s).filter((p) => p.owner === "remnant" && !s.colonies[p.coord] && !factionAt(s, p.coord));
+  const all = worlds(s).filter((p) => p.owner === "remnant" && !s.colonies[p.coord] && !othersAt(s, p.coord));
   const far = all.filter((p) => jumps(p.system) >= 3 && jumps(p.system) <= 4), seen = far.filter((p) => sightAt(s, p.coord) !== "dark");
   const pool = seen.length ? seen : far.length ? far : all.filter((p) => p.system !== to);
   return (pool[Math.floor(rand(seed) * pool.length)] ?? all[0])?.coord;

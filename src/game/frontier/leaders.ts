@@ -40,7 +40,7 @@ const RULES: Rule[] = [
     [3, "The counting is over. Everything in this sector was catalogued, sealed and safe until you came. We are putting it back in order now."],
     [4, "I had hoped you would leave by yourself. The Bastion is awake. What you built will be kept, commander, very carefully, without you in it."],
   ] },
-  { key: "mood", from: "remnant", value: moodWave, marks: [[1, (s) => moodHint(s, 1)], [2, (s) => moodHint(s, 2)], [3, (s) => moodHint(s, 3)]] },
+  { key: "mood", from: "remnant", value: (s) => moodWave(s), marks: [[1, (s) => moodHint(s, 1)], [2, (s) => moodHint(s, 2)], [3, (s) => moodHint(s, 3)]] },
   { key: "wins", from: "remnant", value: (s) => s.stats.wins, marks: [[1, "A garrison has stopped reporting. We assumed a fault. It appears the fault has a name, and ships."], [12, (s) => `${s.stats.wins} garrisons. You do not collect them, you do not study them. You only break them. We find that hard to file.`]] },
   { key: "fallen", from: "remnant", value: (s) => s.stats.fallen ?? 0, marks: [[1, "One of your worlds is back on its shelf. The people there are unharmed. They are being labelled."], [4, "Again. You may notice that we are patient. We have done this before, with others, for ninety years."]] },
   { key: "foiled", from: "remnant", value: (s) => s.stats.foiled ?? 0, marks: [[1, "You found our fleet before it left. That has not happened in a long time. I had to look up the word for it: surprise."], [3, "Three times now. You are reading us, commander. Do you understand what you read?"]] },

@@ -2,11 +2,11 @@
 // nobody claimed. When those are gone it digs in on the worlds next to yours. It never enters your home system,
 // and it only ever takes what is free, so a few days away cost you chances and not your realm.
 
+import { othersAt, rivalForce } from "./rivals";
 import { rand } from "../rand";
 import { LANES, SYSTEM_COUNT } from "./config";
 import { activeColonies, systemOf } from "./colonies";
 import { addLog, reveal, type FSave } from "./engine";
-import { factionAt } from "./factions";
 import { sightAt } from "./fog";
 import { actAt } from "./season";
 import { planetAt, sector, type PlanetDef } from "./sector";
@@ -39,13 +39,16 @@ export function worldAt(s: FSave, coord: string): PlanetDef | undefined {
   return p && settled(s, p);
 }
 function settled(s: FSave, p: PlanetDef): PlanetDef {
+  // A rival's world fights like a Remnant one, with their ships.
+  const theirs = rivalForce(s, p.coord);
+  if (theirs) return { ...p, owner: "remnant", ...theirs };
   if (!s.world?.front.taken[p.coord]) return p;
   const power = (3 + 5 * (p.system - 1)) * 0.7;
   return { ...p, owner: "remnant", drones: Math.round(power * 0.7), turrets: Math.round((power * 0.3) / 2.5) };
 }
-export const worlds = (s: FSave): PlanetDef[] => (Object.keys(s.world?.front.taken ?? {}).length ? sector(s.seed).map((p) => settled(s, p)) : sector(s.seed));
+export const worlds = (s: FSave): PlanetDef[] => (Object.keys(s.world?.front.taken ?? {}).length || s.world?.rivals ? sector(s.seed).map((p) => settled(s, p)) : sector(s.seed));
 
-const busy = (s: FSave, coord: string) => !!s.colonies[coord] || !!factionAt(s, coord) || s.fleets.some((f) => !f.find && f.coord === coord && (f.phase === "landed" || f.phase === "holding"));
+const busy = (s: FSave, coord: string) => !!s.colonies[coord] || !!othersAt(s, coord) || s.fleets.some((f) => !f.find && f.coord === coord && (f.phase === "landed" || f.phase === "holding"));
 /** Worlds nobody has, outside your home system. */
 export const freeWorlds = (s: FSave) => worlds(s).filter((p) => p.owner === "wild" && p.system > 1 && p.system < SYSTEM_COUNT && !busy(s, p.coord));
 

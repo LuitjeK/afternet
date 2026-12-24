@@ -99,3 +99,6 @@
 | 2026-12-24 | Two of eight great events per season, always with two omens (Plan 7, 5.1) | No two seasons alike, and never a surprise you could not plan for |
 | 2026-12-24 | The Leviathan follows the smell of wrecks, and the card shows where it leans (6.1) | A monster you can lead is a tool and a risk. A random one is only weather |
 | 2026-12-24 | It silences colonies and never destroys them | Loss must be recoverable |
+| 2026-12-24 | Three rival commanders with a simple state (worlds, ships, trust) instead of a full base each (Plan 7, 4.3) | You see worlds change hands, deals and betrayal. An economy behind the scenes is work nobody sees |
+| 2026-12-24 | Rivals join running seasons, no restart | Everything about them is optional in the save, so nobody loses a game for it |
+| 2026-12-24 | Remnant raids 12% smaller while rivals are around | Two sources of raids need the same total pressure |

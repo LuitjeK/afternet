@@ -2,10 +2,10 @@
 // and steps you can see. The objectives in engine.ts are side goals next to it.
 // Everything is read from what you really did. `Story` only remembers which chapters are closed.
 
+import { othersAt } from "./rivals";
 import type { Cost } from "../config";
 import { activeColonies, suppliedSystems, systemOf } from "./colonies";
 import { knownOwner, power, type FSave } from "./engine";
-import { factionAt } from "./factions";
 import { sightOf } from "./fog";
 import { worlds } from "./front";
 
@@ -42,7 +42,7 @@ export interface Mission {
 }
 
 const landed = (s: FSave, k: "archives") => s.stats.landings?.[k] ?? 0;
-const free = (s: FSave, c: string) => !s.colonies[c] && !factionAt(s, c);
+const free = (s: FSave, c: string) => !s.colonies[c] && !othersAt(s, c);
 const firstWild = (s: FSave) => worlds(s).find((p) => p.system === 1 && p.owner === "wild" && free(s, p.coord))?.coord;
 /** A planet you can scan in a system you haven't opened. */
 const unknownNext = (s: FSave) => { const see = sightOf(s); return worlds(s).find((p) => see[p.system - 1] === "near" && free(s, p.coord))?.coord; };

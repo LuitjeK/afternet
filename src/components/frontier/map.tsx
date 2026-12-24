@@ -18,6 +18,7 @@ import { FEATURES, SHIFTS, featureKnown, madeFor, shiftAt } from "@/game/frontie
 import { leviathanOf } from "@/game/frontier/leviathan";
 import { deadStar, rogueAt } from "@/game/frontier/secrets";
 import { planetAt } from "@/game/frontier/sector";
+import { RIVALS, RIVAL_IDS, rivalDef, rivalsOf, type RivalId } from "@/game/frontier/rivals";
 import { BeastShape } from "./sky";
 import { actAt } from "@/game/frontier/season";
 import { warOf } from "@/game/frontier/war";
@@ -42,7 +43,8 @@ export function layoutFor(w: number, h: number, phone: boolean, i: Inset): Layou
 const SIZE = [0, 30, 21, 20, 23, 20, 22, 20, 21, 32];
 const WILD = "#8d86b8", UNKNOWN = "#8f95b5";
 const SQUASH = 0.62;
-const colorOf = (h: Holder, you: People) => (h === "you" ? PEOPLE_COLOR[you] : h === "wild" ? WILD : h === "unknown" ? UNKNOWN : PEOPLE_COLOR[h]);
+const colorOf = (h: Holder, you: People) => (h === "you" ? PEOPLE_COLOR[you] : h === "wild" ? WILD : h === "unknown" ? UNKNOWN : isRival(h) ? rivalDef(h).color : PEOPLE_COLOR[h]);
+const isRival = (h: Holder): h is RivalId => (RIVAL_IDS as string[]).includes(h);
 
 const orbit = (m: Layout, n: number, slot: number) => (SIZE[n] * 1.3 + 11 + slot * (m.phone ? 8 : 10)) * m.k;
 export function dotAt(m: Layout, n: number, slot: number): Point {
@@ -96,7 +98,7 @@ function HintCard({ m, hint }: { m: Layout; hint: Hint }) {
   }
   if ("raid" in hint) {
     const raid = s.incoming;
-    return raid && box(<span className="danger-text">Raid on {raid.target ? planetAt(s.seed, raid.target)?.name : s.homeName}</span>, <ForceLine force={raid.force} />, `Arrives in ${duration(raid.arrivesAt - g.now)}`);
+    return raid && box(<span className="danger-text">{raid.rival ? `${rivalDef(raid.rival).short} comes for` : "Raid on"} {raid.target ? planetAt(s.seed, raid.target)?.name : s.homeName}</span>, <ForceLine force={raid.force} />, `Arrives in ${duration(raid.arrivesAt - g.now)}`);
   }
   const f = s.fleets.find((q) => q.id === hint.fleet);
   if (!f) return null;
@@ -169,7 +171,7 @@ export function SectorMap({ m, systems, picked, onPick, onScout, onBeast }: { on
           const [x, y] = m.at[v.n], r = SIZE[v.n] * m.k, c = tone(v.holder), open = v.sight === "open", name = open ? nameOfSystem(s, v.n) : "Unknown signal";
           const last = orbit(m, v.n, Math.max(...v.dots.map((d) => d.slot)));
           return (
-            <g key={v.n} className={`sun ${picked === v.n ? "on" : ""}`} role="button" tabIndex={0} aria-pressed={picked === v.n} aria-label={`${name}${open ? `, ${v.holder === "you" ? "yours" : v.holder === "remnant" ? "Remnant" : v.holder === "wild" ? "unclaimed" : v.holder === "unknown" ? "unknown" : factionDef(v.holder).name}` : ""}`}
+            <g key={v.n} className={`sun ${picked === v.n ? "on" : ""}`} role="button" tabIndex={0} aria-pressed={picked === v.n} aria-label={`${name}${open ? `, ${v.holder === "you" ? "yours" : v.holder === "remnant" ? "Remnant" : v.holder === "wild" ? "unclaimed" : v.holder === "unknown" ? "unknown" : isRival(v.holder) ? rivalDef(v.holder).name : factionDef(v.holder).name}` : ""}`}
               onClick={() => onPick(v.n)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(v.n); } }}>
               <ellipse cx={x} cy={y} rx={open ? last + 8 : 40} ry={open ? last * SQUASH + 14 : 40} fill="transparent" />
               {picked === v.n && <ellipse cx={x} cy={y} rx={(open ? last : r) + 12} ry={(open ? last * SQUASH : r) + 12} fill="none" stroke="#fff" strokeOpacity=".7" strokeWidth="1.5" strokeDasharray="3 5" />}
@@ -216,6 +218,7 @@ export function SectorMap({ m, systems, picked, onPick, onScout, onBeast }: { on
         <Lords m={m} sight={sight} onPick={onPick} />
         {(s.world?.quarrel || s.factions?.war) && <Quarrel m={m} seen={(n) => sight(n) === "open"} />}
         <Sky m={m} sight={sight} onPick={onPick} onBeast={onBeast} />
+        <Rivals m={m} sight={sight} onPick={onPick} />
         <Friends m={m} onPick={onPick} />
         <Scans m={m} open={(n) => sight(n) === "open"} />
         {s.fleets.filter((f) => f.phase !== "home").map((f) => {
@@ -242,10 +245,12 @@ export function SectorMap({ m, systems, picked, onPick, onScout, onBeast }: { on
         ); })}
         {next && sight(systemOf(next.coord)) === "open" && (() => { const [x, y] = dotAt(m, systemOf(next.coord), slotOf(next.coord)); return <g className="front-goal"><title>{next.dig ? "The Remnant digs in here next" : "The front comes here next"}</title><circle cx={x} cy={y} r="13" className="pulse" /><path d={`M${x} ${y - 14}l-5 -9h10Z`} /></g>; })()}
         {raid && (
-          <Mover points={outOfFog(raidRoute(raid))} t={raidAt(raid, now)} color="#ff6a52" label={`Remnant raid, ${duration(raid.arrivesAt - now)}`} clock={until(raid.arrivesAt - now)} onClick={() => onPick(hit)} onHint={(at) => setHint(at && { at, raid: true })}>
-            <ShipShape unit="raider" people="remnant" />
-            <g transform="translate(-16 -16) scale(.62)"><ShipShape unit="drone" people="remnant" /></g>
-            <g transform="translate(-16 16) scale(.62)"><ShipShape unit="drone" people="remnant" /></g>
+          <Mover points={outOfFog(raidRoute(raid))} t={raidAt(raid, now)} color={raid.rival ? rivalDef(raid.rival).color : "#ff6a52"} label={`${raid.rival ? rivalDef(raid.rival).name : "Remnant raid"}, ${duration(raid.arrivesAt - now)}`} clock={until(raid.arrivesAt - now)} onClick={() => onPick(hit)} onHint={(at) => setHint(at && { at, raid: true })}>
+            {raid.rival ? <RivalFace id={raid.rival} /> : <>
+              <ShipShape unit="raider" people="remnant" />
+              <g transform="translate(-16 -16) scale(.62)"><ShipShape unit="drone" people="remnant" /></g>
+              <g transform="translate(-16 16) scale(.62)"><ShipShape unit="drone" people="remnant" /></g>
+            </>}
           </Mover>
         )}
       </svg>
@@ -336,6 +341,27 @@ function Sky({ m, sight, onPick, onBeast }: { m: Layout; sight: (n: number) => s
   );
 }
 
+function RivalFace({ id }: { id: RivalId }) {
+  const d = rivalDef(id);
+  return <><clipPath id={`rv-${id}`}><circle r="13" /></clipPath><circle r="15" fill="#0c0f1c" stroke={d.color} strokeWidth="2.6" /><image href={FACES[d.name].src} x="-13" y="-13" width="26" height="26" preserveAspectRatio="xMidYMid slice" clipPath={`url(#rv-${id})`} /></>;
+}
+/** The other commanders: a ring around their base, and their fleet when it is out. In the fog you see nothing of them. */
+function Rivals({ m, sight, onPick }: { m: Layout; sight: (n: number) => string; onPick: (n: number) => void }) {
+  const { save: s, now } = useFrontier();
+  return RIVAL_IDS.map((id) => {
+    const r = rivalsOf(s)[id], d = rivalDef(id);
+    if (!r?.worlds.length || r.out) return null;
+    const base = r.worlds[0], n = systemOf(base), f = r.flight, on = (c: string) => sight(systemOf(c)) === "open", press = (k: number) => ({ role: "button", tabIndex: 0, onClick: () => onPick(k), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter") onPick(k); } });
+    const [x, y] = dotAt(m, n, slotOf(base)), way = f && (on(f.from) || on(f.to)) ? route(systemOf(f.from), systemOf(f.to)).map((k) => m.at[k]) : null, path: Point[] = f && way ? [dotAt(m, systemOf(f.from), slotOf(f.from)), ...way.slice(1, -1), dotAt(m, systemOf(f.to), slotOf(f.to))] : [], p = f && way ? along(path, doneShare(f.leftAt, f.arrivesAt, now)) : null;
+    return (
+      <g key={id}>
+        {on(base) && <g aria-label={`Base of ${d.name}`} {...press(n)} className="lord"><title>{`Base of ${d.name}`}</title><circle cx={x} cy={y} r="11" fill="none" stroke={d.color} strokeWidth="1.6" /><path d={`M${x},${y - 11} v-13 l11,4 l-11,4`} fill={d.color} stroke={d.color} strokeWidth="1.4" strokeLinejoin="round" /></g>}
+        {f && p && <g aria-label={`${d.name}, on the way, ${duration(f.arrivesAt - now)}`} {...press(systemOf(f.to))} className="lord"><title>{`${d.name}, on the way to ${on(f.to) ? planetAt(s.seed, f.to)!.name : "the fog"}`}</title><path d={line(path)} fill="none" stroke={d.color} strokeWidth="1.8" strokeDasharray="5 6" opacity=".6" /><g transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`}><RivalFace id={id} /></g></g>}
+      </g>
+    );
+  });
+}
+
 /** Friends who come to help: a raid to meet, or goods to bring. */
 function Friends({ m, onPick }: { m: Layout; onPick: (n: number) => void }) {
   const { save: s, now } = useFrontier();
@@ -365,14 +391,14 @@ function Quarrel({ m, seen }: { m: Layout; seen: (n: number) => boolean }) {
 export function Key({ systems }: { systems: SystemView[] }) {
   const { save: s } = useFrontier();
   const seen = new Set(systems.flatMap((v) => v.dots.map((d) => d.holder)));
-  const items: [string, string][] = [["You", PEOPLE_COLOR[s.race]], ["Remnant", PEOPLE_COLOR.remnant], ...FACTIONS.filter((f) => seen.has(f.id)).map((f): [string, string] => [f.name, PEOPLE_COLOR[f.id]]), ["Unclaimed", WILD]];
+  const items: [string, string][] = [["You", PEOPLE_COLOR[s.race]], ["Remnant", PEOPLE_COLOR.remnant], ...FACTIONS.filter((f) => seen.has(f.id)).map((f): [string, string] => [f.name, PEOPLE_COLOR[f.id]]), ...RIVALS.filter((r) => seen.has(r.id)).map((r): [string, string] => [r.name, r.color]), ["Unclaimed", WILD]];
   return <div className="map-key">{items.map(([n, c]) => <span key={n}><i style={{ background: c }} />{n}</span>)}<span><i className="open" />Not scanned</span></div>;
 }
 
 /** Who holds a planet, as far as you know. */
 function PlanetLine({ p, open }: { p: F.PlanetView; open: boolean }) {
   const owner = p.owner === "home" ? "home" : p.colony ? "yours" : p.known;
-  return <>{!open ? "scan it to see what it is" : owner === "home" ? "your base" : p.colony ? <span className={p.colony.occupier ? "danger-text" : "teal"}>{p.colony.occupier ? "occupied by the Remnant" : `yours · ${roleDef(p.colony.role).name} ${p.colony.level}`}</span> : p.faction ? <span style={{ color: PEOPLE_COLOR[p.faction] }}>{factionDef(p.faction).name}</span> : owner === "remnant" ? `Remnant${p.defence ? ` · ${range(p.defence.drones)} drones, ${range(p.defence.turrets)} turrets` : ""}` : owner === "wild" ? "unclaimed" : "not scanned yet"}</>;
+  return <>{!open ? "scan it to see what it is" : owner === "home" ? "your base" : p.colony ? <span className={p.colony.occupier ? "danger-text" : "teal"}>{p.colony.occupier ? "occupied by the Remnant" : `yours · ${roleDef(p.colony.role).name} ${p.colony.level}`}</span> : p.faction ? <span style={{ color: PEOPLE_COLOR[p.faction] }}>{factionDef(p.faction).name}</span> : p.rival ? <span style={{ color: rivalDef(p.rival).color }}>{rivalDef(p.rival).name}</span> : owner === "remnant" ? `Remnant${p.defence ? ` · ${range(p.defence.drones)} drones, ${range(p.defence.turrets)} turrets` : ""}` : owner === "wild" ? "unclaimed" : "not scanned yet"}</>;
 }
 
 /** The planets of one system, one line each. A signal only shows that something is there. */

@@ -18,6 +18,7 @@ import { GeneralsPanel } from "./command";
 import { Newspaper } from "./paper";
 import { useFrontier } from "./state";
 import { Messages } from "./world";
+import { RivalsPanel } from "./rivals";
 import { OpenChannel } from "./channel";
 import { lifeOf, moodOfPeople, needText } from "@/game/frontier/neighbours";
 
@@ -196,10 +197,11 @@ export function FactionsScreen() {
   const news = s.log.filter((l) => l.kind === "faction").slice(0, 6);
   return (
     <>
-      <PageHead path="factions" title="Factions" sub="Three peoples live between you and the Remnant. They have their own plans, and they remember what you do." />
+      <PageHead path="factions" title="Factions" sub="Peoples, rivals and enemies. They have their own plans, and they remember what you do." />
       <Newspaper />
       <OpenChannel />
       <Messages />
+      <RivalsPanel />
       <GeneralsPanel />
       {!s.factions ? <Panel title="Silence"><p className="muted" style={{ margin: 0, fontSize: 13 }}>Nobody answers yet. Win a landing or claim a planet, and they will notice you.</p></Panel> : <>
         {s.factions.ally && <p className="teal" style={{ margin: "0 0 14px" }}>Your ally: {factionDef(s.factions.ally.id).name}.</p>}

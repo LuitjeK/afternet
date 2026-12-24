@@ -1,12 +1,12 @@
 // What makes a fight worth watching (Plan 7, 1.2 to 1.4): one unexpected moment, one lesson after a big fight, and an
 // enemy that doesn't always fight on. The forecast plays with the same rules, so its chance already holds the luck.
 
+import { othersAt } from "./rivals";
 import { rand } from "../rand";
 import { captainOf } from "./captains";
 import { total, type Force, type Mods } from "./combat";
 import { GameError, addHeat, addLog, advance, coolTo, fullIntel, garrisonNow, heatNow, power, wreckValue, type FSave, type Fleet } from "./engine";
 import { worlds } from "./front";
-import { factionAt } from "./factions";
 import { generalDef, type GeneralId } from "./generals";
 import { terrainOf, type Terrain } from "./kinds";
 import { learnPlan } from "./plans";
@@ -130,7 +130,7 @@ export function yields(s: FSave, f: Fleet, them: Force): Yield | null {
 }
 const remnantNear = (s: FSave, coord: string) => {
   const sys = Number(coord.split(":")[1]);
-  return worlds(s).filter((p) => p.owner === "remnant" && p.coord !== coord && !s.colonies[p.coord] && !factionAt(s, p.coord)).sort((a, b) => Math.abs(a.system - sys) - Math.abs(b.system - sys) || jumpsTo(a.coord) - jumpsTo(b.coord) || a.coord.localeCompare(b.coord)).map((p) => p.coord);
+  return worlds(s).filter((p) => p.owner === "remnant" && p.coord !== coord && !s.colonies[p.coord] && !othersAt(s, p.coord)).sort((a, b) => Math.abs(a.system - sys) - Math.abs(b.system - sys) || jumpsTo(a.coord) - jumpsTo(b.coord) || a.coord.localeCompare(b.coord)).map((p) => p.coord);
 };
 /** Drones that fled turn up somewhere else. Returns where. */
 export function flee(s: FSave, from: string, drones: number, at: number): string | null {

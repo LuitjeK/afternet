@@ -15,6 +15,7 @@ import { sightAt } from "./fog";
 import { worlds } from "./front";
 import { GENERALS } from "./generals";
 import { recount } from "./kinds";
+import { rivalAt } from "./rivals";
 import { lifeOf } from "./neighbours";
 import { wonAt } from "./plans";
 import { dayOf } from "./season";
@@ -63,6 +64,8 @@ function eat(s: FSave, l: Leviathan, at: number) {
     if (p.system !== l.system) continue;
     const who = factionAt(s, p.coord);
     if (who) { const life = lifeOf(s, who); s.factions!.of[who].life = { ...life, strength: Math.max(5, life.strength - 10) }; continue; }
+    const other = rivalAt(s, p.coord);
+    if (other) { const r = s.world!.rivals![other]!; r.ships = Math.max(4, r.ships * 0.8); continue; }
     if (p.owner !== "remnant" || s.colonies[p.coord]) continue;
     const now = garrisonNow(s, p.coord, at), d = Math.round(now.drones * EATS_DRONES), t = Math.round(now.turrets * EATS_TURRETS);
     const st = (s.planets[p.coord] ??= { alert: 0, alertAt: at, lostDrones: 0, lostTurrets: 0, lostAt: at, taken: 0, takenAt: at, adapted: 0 });

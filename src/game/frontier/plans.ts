@@ -2,6 +2,7 @@
 // You always see what they want and when. Where they gather takes a scan. You have hands for one or two of them:
 // beat the gathering, prepare for what follows, or let it happen.
 
+import { othersAt } from "./rivals";
 import { rand } from "../rand";
 import { activeColonies, holds, nameOfSystem, near, suppliedSystems, systemOf } from "./colonies";
 import { coolTo, addLog, sendRaid, theName, type FSave } from "./engine";
@@ -77,7 +78,7 @@ export const PLAN_AFTER: Record<PlanKind, string> = {
 
 function stagingFor(s: FSave, system: number, r: number): string | null {
   const taken = new Set(s.world!.plans.map((p) => p.staging));
-  const open = worlds(s).filter((p) => p.owner === "remnant" && !s.colonies[p.coord] && !factionAt(s, p.coord) && !taken.has(p.coord));
+  const open = worlds(s).filter((p) => p.owner === "remnant" && !s.colonies[p.coord] && !othersAt(s, p.coord) && !taken.has(p.coord));
   const close = open.filter((p) => near(p.system, system));
   const pool = (close.length ? close : open).sort((a, b) => a.system - b.system || a.drones + 3 * a.turrets - b.drones - 3 * b.turrets).slice(0, 3);
   return pool[Math.floor(r * pool.length)]?.coord ?? null;
@@ -135,7 +136,7 @@ const stands = (s: FSave, p: Plan) => p.kind === "retake" ? !!s.colonies[p.coord
   : p.kind === "strike" ? !!factionAt(s, p.coord!)
   : p.kind === "encircle" ? activeColonies(s).some((c) => systemOf(c.coord) === p.system)
   : p.kind === "push" ? freeWorlds(s).some((x) => p.worlds!.includes(x.coord))
-  : !s.colonies[p.staging] && !factionAt(s, p.staging);
+  : !s.colonies[p.staging] && !othersAt(s, p.staging);
 
 function close(s: FSave, p: Plan, at: number, rest: number) {
   const w = s.world!;

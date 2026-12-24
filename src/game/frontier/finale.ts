@@ -2,6 +2,7 @@
 // and what is remembered. Nobody ever loses a season: whoever does nothing has still held out.
 
 import { mood } from "./lords";
+import { alive, hasPact, turnBack } from "./rivals";
 import type { Cost } from "../config";
 import { canPay, pay } from "../economy";
 import { battle, total } from "./combat";
@@ -50,6 +51,7 @@ export const FOILED_MAX = 0.2;
 export function readiness(s: FSave): { label: string; share: number; from: string }[] {
   const w = warOf(s), f = s.factions;
   const kept = f ? Object.values(f.of).reduce((a, x) => a + (x.kept ?? 0), 0) : 0;
+  const pacts = alive(s).filter((id) => hasPact(s, id, s.stockAt)).length;
   const friends = FACTIONS.filter((x) => f && isFriendly(s, x.id) && !isAlly(s, x.id));
   return [
     { label: "War stockpile", share: w.chest * CHEST_BONUS, from: `${w.chest} stages filled` },
@@ -57,6 +59,7 @@ export function readiness(s: FSave): { label: string; share: number; from: strin
     { label: "Friends", share: friends.length * 0.08, from: friends.length ? friends.map((x) => x.name).join(", ") : "No friendly factions" },
     { label: "Kept promises", share: Math.min(0.12, kept * 0.02), from: `${kept} kept` },
     { label: "Plans you broke", share: Math.min(FOILED_MAX, (s.stats.foiled ?? 0) * FOILED_SHARE), from: `${s.stats.foiled ?? 0} stopped` },
+    { label: "Pacts", share: pacts * 0.05, from: pacts ? `${pacts} rival${pacts === 1 ? "" : "s"} keep the lanes busy` : "No pact with a rival" },
     { label: "Jump Gate", share: projectOn(s, "jump_gate") ? 0.1 : 0, from: projectOn(s, "jump_gate") ? "Finished" : "Not built" },
   ];
 }
@@ -175,6 +178,7 @@ export function endSeason(s: FSave, kind: EndingKind, at: number) {
   coolTo(s, at);
   s.ending = { kind, at };
   s.war!.talks = undefined;
+  turnBack(s, at);
   if (s.world) { s.world.plans = []; s.world.event = null; s.world.blockade = null; s.world.quarrel = null; }
   s.honours = [...(s.honours ?? []), honourOf(s)].slice(-20);
   addLog(s, "season", `${ENDINGS[kind].name}. The season is over.`, at);
@@ -183,6 +187,7 @@ export function endSeason(s: FSave, kind: EndingKind, at: number) {
 /** The last raid of the season, on your base. */
 export function lastRaid(s: FSave, at: number) {
   s.war!.last = true;
+  turnBack(s, at);
   addLog(s, "season", "The Remnant sends everything it can still spare at your base. One last time.", at);
   sendRaid(s, at, { heat: 8, size: LAST_RAID_SIZE, home: true, last: true });
 }
