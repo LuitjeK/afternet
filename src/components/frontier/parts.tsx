@@ -70,6 +70,7 @@ export function ForecastLine({ f, goal = "to win", bare }: { f: Forecast; goal?:
     <div className="forecast">
       <div className="forecast-bar" aria-hidden><i className={tone} style={{ width: `${Math.max(3, f.win * 100)}%` }} /></div>
       <div><b className={tone}>{pct(f.win)}</b> {goal}{bare ? "" : f.loss[1] > 0 ? <>, losing {f.loss[0] === f.loss[1] ? f.loss[0] : `${f.loss[0]} to ${f.loss[1]}`} ship{f.loss[1] === 1 ? "" : "s"}</> : ", without losses"}</div>
+      {!bare && f.win > 0.12 && f.win < 0.88 && <div className="muted">An open fight: one unexpected moment can decide it.</div>}
       {f.rough && <div className="muted">From a rough estimate. A defence scan makes this exact.</div>}
     </div>
   );

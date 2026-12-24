@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
 import { battle } from "@/game/frontier/combat";
-import { FILM_S, beats, gunFor, lastWord, scenes, type Doomed, turnText, turningPoint } from "@/game/frontier/film";
+import { FILM_S, beats, filmLength, gunFor, lastWord, scenes, type Doomed, turnText, turningPoint } from "@/game/frontier/film";
 import { chapterMoment, momentsSince } from "@/game/frontier/moments";
 import { PIX_H, PIX_W, drawStory, type Scene } from "@/components/frontier/pixels";
 import { REPORTERS, countLines, newsToday, newsUnread, readNews, storiesOf } from "@/game/frontier/news";
@@ -15,7 +15,8 @@ describe("The battle film", () => {
   it("lasts twenty seconds and gives the deciding round the most time", () => {
     for (let seed = 1; seed < 40; seed++) {
       const r = fight(10 + seed, 30, seed * 7), list = scenes(r), turn = turningPoint(r);
-      expect(list.at(-1)!.to).toBeCloseTo(FILM_S);
+      expect(list.at(-1)!.to).toBeCloseTo(filmLength(r));
+      expect(filmLength(r)).toBeLessThanOrEqual(FILM_S);
       list.slice(1).forEach((x, i) => expect(x.from).toBeCloseTo(list[i].to));
       const rounds = list.filter((x) => x.kind === "round");
       expect(rounds).toHaveLength(r.rounds!.length);

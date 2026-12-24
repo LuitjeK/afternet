@@ -7,7 +7,8 @@ import { SHIP_IDS } from "./config";
 import { systemOf } from "./colonies";
 import { canPay, pay } from "../economy";
 import { BURN_TIME, GameError, breakOff, addLog, addReport, advance, battleSides, coolTo, fleetSet, flightFuel, flightMinutes, goHome, landingMods, ledMods, raidMods, salvageFrom, shipCount, surviveBattle, takeId, type Fleet, type Led, type FSave, type Raid, type Ships } from "./engine";
-import { afterFight, checkCaptain, didDeed } from "./captains";
+import { afterFight, captainOf, checkCaptain, didDeed } from "./captains";
+import { lessonFrom, luck, momentOf, pushed, spend, studied } from "./fights";
 import { generalMet, knowsWeakness, openFlank } from "./generals";
 import { FORMATIONS, RAID_SALVAGE, planLine, raidFormation, stands, type ApproachId } from "./tactics";
 import { factionAt, react } from "./factions";
@@ -94,8 +95,8 @@ export function intercept(save: FSave, system: number, ships: Partial<Ships>, mo
 
 /** The fight between the systems. You were waiting for them, so you fire first. There are no turrets here. */
 export function meetBattle(s: FSave, ships: Force, r: Raid, seed: number, lead: Led & Pick<Lead, "retreat"> = {}, form = raidFormation(r)) {
-  const m = ledMods(s, lead, form, landingMods(s), true);
-  return battle(ships, r.force, seed, { ...m, attack: m.attack * openFlank(s, r), first: true }, { ...stands(raidMods(s), lead.approach, form, "raid"), first: false }, breakOff(lead));
+  const m = ledMods(s, lead, form, landingMods(s), true), l = luck(seed);
+  return battle(ships, r.force, seed, { ...m, attack: m.attack * openFlank(s, r) * l.mine * studied(s, r.general), first: true }, { ...pushed(stands(raidMods(s), lead.approach, form, "raid"), l.theirs), first: false }, breakOff(lead));
 }
 
 /** How much of the wrecks you can use, by your approach and how they flew. */
@@ -152,7 +153,9 @@ export function meetRaid(s: FSave, f: Fleet) {
   if (late) holdUp(s, r, f);
   const body = won ? `The raid was destroyed on its way. You lost ${lost} ship${lost === 1 ? "" : "s"} and salvaged ${salvage} Metals.`
     : `${res.fled ? "Your ships broke off, as you ordered. " : ""}The raid fought its way through, with ${res.defender.end.drone ?? 0} drones and ${res.defender.end.raider ?? 0} raiders left. You lost ${lost} ship${lost === 1 ? "" : "s"} and salvaged ${salvage} Metals.${late ? ` You held them up: they arrive ${DELAY_H} hours later.` : ""}`;
-  addReport(s, { at, kind: "battle", title: won ? "Raid caught" : "The raid broke through", body: body + planLine(f.approach, raidFormation(r)), won, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: battleSides(res, "attacker") });
+  const facts = { moment: momentOf(s, f.seed, { captain: f.captain, general: r.general }), cast: { where: "meet" as const, approach: f.approach, captain: captainOf(s, f.captain)?.name, general: r.general, form: raidFormation(r) }, offer: lessonFrom(res.defender.start, res.defender.lost, at, r.general) };
+  spend(s, r.general);
+  addReport(s, { ...facts, at, kind: "battle", title: won ? "Raid caught" : "The raid broke through", body: body + planLine(f.approach, raidFormation(r)), won, lost: gone, killed: res.defender.lost, rounds: res.rounds, sides: battleSides(res, "attacker") });
   addLog(s, "raid", `In system ${where}: ${body}`, at);
   goHome(s, f, at);
 }

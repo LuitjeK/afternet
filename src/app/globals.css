@@ -948,3 +948,20 @@ details.fold[open] > summary::after { content: "▴"; }
 .character .traits { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .character .rare { padding-top: 7px; border-top: 1px solid var(--line); }
 .character .shift { padding-top: 7px; border-top: 1px solid var(--line); color: #ffcf8a; }
+
+/* The radio in the film, and what you take along from a fight (Plan 7). */
+.film { overflow: hidden; border-radius: 10px; }
+.film-say { position: absolute; bottom: 12px; display: flex; gap: 10px; align-items: center; max-width: min(66%, 330px); padding: 7px 14px 7px 7px; background: #0b1420dd; border: 1px solid #ffffff22; border-radius: 10px; font-size: 13px; line-height: 1.35; animation: moment-fade .25s ease-out; pointer-events: none; }
+.film-say b { display: block; font-size: 12px; color: #8fc7ff; }
+.film-say.captain { left: 12px; }
+.film-say.general { right: 12px; flex-direction: row-reverse; text-align: right; padding: 7px 7px 7px 14px; }
+.film-say.general b { color: #ffb09c; }
+.film-say > span:only-child { padding-left: 7px; }
+.film-turn.odd b { color: #a5f0dc; }
+.film-turn.odd.bad b { color: #ff9a86; }
+.lesson { margin: 12px 0; padding: 12px; border: 1px solid #ffc86155; border-radius: 8px; background: #ffc8610d; }
+.lesson h3 { margin: 0 0 9px; font-size: 14px; font-weight: 600; }
+.lesson h3 .muted { font-weight: 400; font-size: 12px; }
+.lesson .tactics { margin: 0; }
+.lesson-done { margin: 12px 0; font-size: 13px; color: var(--teal, #55c7b0); }
+@media (prefers-reduced-motion: reduce) { .film-say { animation: none; } }
