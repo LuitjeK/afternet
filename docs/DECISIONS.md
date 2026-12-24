@@ -88,3 +88,6 @@
 | 2026-12-23 | The morning paper is a glowing terminal, in the colour of its people, with a drawing in dots | Kevin's pick out of terminal, teletext, handheld receiver and mailbox: the cream paper didn't feel like a computer. An own look, nothing taken from an existing game |
 | 2026-12-24 | **A planet's kind is a rule, not a colour** (Plan 7, 2.1–2.4): one strong and one weak role, ground that joins the fight, rare finds, and planets that change for a few days | Kevin: planets differ, so a scan should say what one is made for. Before this no rule used the kind |
 | 2026-12-24 | Ordinary worlds yield 15% less | Bot seasons earned a third more with the strong roles on top; now income is within a few percent of before |
+| 2026-12-24 | **Luck of up to 25% on both sides, told as one event** (Plan 7, 1.2) | 87% of match-ups had the same winner every time, so there was nothing to watch for. Large leads still always win |
+| 2026-12-24 | Watching gives nothing that the report doesn't also give (1.3) | A reward for sitting through a film would make it a chore |
+| 2026-12-24 | The Remnant never gives up before your fourth win (1.4) | Your first fights should be fights |

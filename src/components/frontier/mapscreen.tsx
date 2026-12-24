@@ -26,7 +26,8 @@ import { newsUnread } from "@/game/frontier/news";
 import { MissionCard, StorySoFar } from "./mission";
 import { PathCard } from "./path";
 import { Sheet } from "./planet";
-import { Incoming, LandingCard, ReinforceCard } from "./screens";
+import { openOffer } from "./lesson";
+import { Incoming, LandingCard, PleaCard, ReinforceCard, pleading } from "./screens";
 import { useFrontier } from "./state";
 import { SiegePanel } from "./war";
 import { EventCard, NewMessage, PlanCard } from "./world";
@@ -39,6 +40,7 @@ export function useItems(): Item[] {
   if (s.ending) out.push({ key: "ending", text: "The season is over", tone: "gold", go: () => g.setView("command") });
   if (s.incoming) out.push({ key: "raid", text: `Raid on ${s.incoming.target ? planetAt(s.seed, s.incoming.target)?.name : s.homeName} in ${duration(s.incoming.arrivesAt - now)}`, tone: "danger", card: <Incoming /> });
   for (const f of s.fleets) {
+    if (pleading(f)) out.push({ key: `${f.id}p`, text: `${f.coord} asks for time`, tone: "gold", card: <PleaCard f={f} /> });
     if (f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer) out.push({ key: f.id, text: `Reinforcements at ${f.coord}`, tone: "danger", card: <ReinforceCard f={f} /> });
     if (f.phase === "landed") out.push({ key: f.id, text: `Fleet on ${planetAt(s.seed, f.coord)?.name} ${f.waitClaim ? "waits until you can pay for the claim" : "waits for orders"}`, tone: "gold", card: <LandingCard f={f} /> });
     if (f.phase === "exploring") out.push({ key: f.id, text: FIND_TITLE[findIn(s.seed, f.find!)], tone: "gold", card: <FindCard f={f} /> });
@@ -51,6 +53,8 @@ export function useItems(): Item[] {
   const plans = s.world?.plans ?? [], block = s.world?.blockade;
   if (plans.length || block) out.push({ key: "plan", text: [block && `${nameOfSystem(s, block.system)} is cut off`, plans.length > 0 && `${plans.length} ${plans.length === 1 ? "threat" : "threats"}, the first in ${duration(Math.min(...plans.map((p) => p.until)) - now)}`].filter(Boolean).join(". "), tone: "danger", card: <PlanCard /> });
   if (s.world?.unread) out.push({ key: "message", text: s.world.unread === 1 ? "A message for you" : `${s.world.unread} messages for you`, tone: "calm", card: s.world.unread === 1 ? <NewMessage /> : undefined, go: s.world.unread > 1 ? () => g.setView("factions") : undefined });
+  const open = s.reports.filter((r) => openOffer(r, now));
+  if (open.length) out.push({ key: "lesson", text: open.length === 1 ? `Something to take along: ${open[0].title}` : `${open.length} fights with something to take along`, tone: "calm", go: () => g.setView("reports") });
   if (newsUnread(s, now)) out.push({ key: "news", text: "The morning paper", tone: "calm", card: <Newspaper fold /> });
   return out;
 }

@@ -2,9 +2,10 @@
 // rules and only with what you know: a rough scan gives a rough forecast, and no scan gives none.
 
 import { rand } from "../rand";
-import { battle, total, type Force, type Mods } from "./combat";
+import { battle, total, type Force } from "./combat";
 import { SHIP_IDS, type ShipId } from "./config";
-import { aftermath, approachFor, breakOff, cargoRoom, defenceAgainst, fleetSet, groundMods, guardMods, helpGuess, holdHours, landingMods, ledMods, myMods, nextClaimCost, planets, power, raidMods, strikeDrones, strikeGuess, unseen, type FSave, type Raid, type Ships } from "./engine";
+import { aftermath, approachFor, breakOff, cargoRoom, defenceAgainst, fleetSet, groundMods, helpGuess, holdBattle, holdHours, landingMods, ledMods, myMods, nextClaimCost, planets, power, raidMods, strikeDrones, strikeGuess, unseen, type FSave, type Raid, type Ships } from "./engine";
+import { commanderOf, luck, pushed, studied } from "./fights";
 import type { FactionId } from "./factions";
 import { bonusOf, ringNow } from "./finale";
 import { cutOf, jointHush, partnerShips, splitBattle } from "./joint";
@@ -31,7 +32,7 @@ export interface Forecast {
   loot?: number;
 }
 
-const RUNS = 48;
+const RUNS = 80;
 const lostShips = (f: Force) => SHIP_IDS.reduce((a, k) => a + (f[k] ?? 0), 0);
 
 function sum(results: { won: boolean; lost: number }[], sent: number, rough: boolean): Forecast {
@@ -66,7 +67,7 @@ export function forecastLanding(s: FSave, coord: string, send: Partial<Ships>, p
       return (battle({ drone: strikeDrones(them.drone ?? 0, rand(seed + 4), after.strikeSize) }, { ...left }, seed + 13, raidMods(s), myMods(s)).defender.end.lander ?? 0) > 0;
     };
     if (!fought) { load(send); if (landers && holds(send)) claimed++; return { won: true, lost: 0 }; }
-    const res = battle(all, them, seed, ledMods(s, lead, how, landingMods(s), false, coord), stands(groundMods(s, free ? 0 : s.planets[coord]?.adapted ?? 0, coord), lead.approach, how), breakOff(lead));
+    const l = luck(seed), res = battle(all, them, seed, pushed(ledMods(s, lead, how, landingMods(s), false, coord), l.mine * (free ? 1 : studied(s, commanderOf(s, coord)))), pushed(stands(groundMods(s, free ? 0 : s.planets[coord]?.adapted ?? 0, coord), lead.approach, how), l.theirs), breakOff(lead));
     if (res.won) {
       const own = splitBattle({ ships: fleetSet(send), partner: partner && { id: partner, ships: fleetSet(along) } }, res).attacker;
       const back = (k: ShipId) => (mine(s, "lifeboats") ? Math.round((own.lost[k] ?? 0) / 3) : 0);
@@ -97,9 +98,9 @@ export function compareLandings(s: FSave, coord: string, send: Partial<Ships>, p
 
 /** The raid that is coming, against what stands there now. Losing means they get through, not that all is lost. */
 export function forecastRaid(s: FSave, r: Raid): Forecast {
-  const def = defenceAgainst(s, r), mods: Mods = guardMods(s, r.target ? mine(s, "shared_shield") : true);
+  const def = defenceAgainst(s, r);
   const results = times((seed) => {
-    const res = battle(r.force, def, seed, raidMods(s), mods), left = res.attacker.end;
+    const res = holdBattle(s, r, def, seed), left = res.attacker.end;
     // The same tests as when it really lands (engine.ts).
     const held = r.target ? !(total(left) > 0 && power(left) > power(res.defender.end)) : (left.raider ?? 0) === 0;
     return { won: held, lost: lostShips(res.defender.lost) };

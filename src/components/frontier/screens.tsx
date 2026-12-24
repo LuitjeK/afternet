@@ -36,6 +36,8 @@ import { DotPicture } from "./paper";
 import { RolePicker } from "./realm";
 import { BaseScene } from "./base";
 import { BuildingArt } from "./buildings";
+import { TIME_H, refuseTime, trapChance } from "@/game/frontier/fights";
+import { LessonPicker, openOffer } from "./lesson";
 import { WatchButton } from "./replay";
 import { ShipArt } from "./ships";
 import * as I from "../icons";
@@ -155,6 +157,18 @@ export function ReinforceCard({ f }: { f: F.Fleet }) {
   );
 }
 
+/** They want a few hours to leave. Waiting is cheap, unless they are lying. */
+export function PleaCard({ f }: { f: F.Fleet }) {
+  const g = useFrontier(), name = planetAt(g.save.seed, f.coord)?.name ?? f.coord;
+  return (
+    <Panel title={<span className="gold">{name} asks for time</span>} meta={<>until <Countdown endsAt={f.arrivesAt} now={g.now} /></>} className="span2 event-card">
+      <p style={{ margin: "0 0 10px" }}>&quot;Give us {TIME_H} hours and the planet is yours.&quot; Most of them keep their word. About {Math.round(trapChance(g.save) * 100)}% use the hours to call for help. If you say nothing, your fleet waits.</p>
+      <button className="btn" onClick={() => g.run((s, t) => refuseTime(s, f.id, t), "The attack has begun.")}>No. Attack now</button>
+    </Panel>
+  );
+}
+export const pleading = (f: F.Fleet) => f.phase === "out" && !!f.plea && !f.plea.fight;
+
 export function LandingCard({ f }: { f: F.Fleet }) {
   const g = useFrontier();
   const [claiming, setClaiming] = useState(false);
@@ -195,6 +209,7 @@ function Decisions() {
       <EventCard />
       <OfferCard />
       {g.save.fleets.filter((f) => f.phase === "out" && f.reinforce?.seen && !f.reinforce.answer).map((f) => <ReinforceCard key={f.id} f={f} />)}
+      {g.save.fleets.filter(pleading).map((f) => <PleaCard key={f.id} f={f} />)}
       {g.save.fleets.filter((f) => f.phase === "landed").map((f) => <LandingCard key={f.id} f={f} />)}
       {g.save.fleets.filter((f) => f.phase === "exploring").map((f) => <FindCard key={f.id} f={f} />)}
     </>
@@ -572,13 +587,15 @@ export function ReportsScreen() {
             <div key={r.id} className="row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
               <button className="report-h" onClick={() => setOpen(open === r.id ? null : r.id)}>
                 <span className={`dot ${r.won === false ? "gold" : "teal"}`} />
-                <span className="grow" style={{ textAlign: "left", fontWeight: unread.has(r.id) ? 600 : 400 }}>{r.title}</span>
+                <span className="grow" style={{ textAlign: "left", fontWeight: unread.has(r.id) ? 600 : 400 }}>{r.title}{openOffer(r, g.now) && <span className="chip gold" style={{ marginLeft: 8 }}>choose</span>}</span>
                 <span className="muted mono" style={{ fontSize: 11 }}>{when(r.at, g.now)}</span>
               </button>
               {open === r.id && (
                 <div style={{ fontSize: 13 }}>
                   <p style={{ margin: "4px 0 8px" }}>{r.body}</p>
+                  {r.moment && <p className={r.moment.good ? "teal" : "gold"} style={{ margin: "0 0 8px" }}><b>{r.moment.good ? "A stroke of luck." : "Bad luck."}</b> {r.moment.text}</p>}
                   <WatchButton report={r} />
+                  <LessonPicker report={r} />
                   <dl className="kv">
                     {r.lost && <><dt>{r.kind === "raid" ? "You lost" : "Your losses"}</dt><dd><ForceLine force={r.lost} /></dd></>}
                     {r.killed && <><dt>Destroyed</dt><dd><ForceLine force={r.killed} /></dd></>}

@@ -249,6 +249,13 @@ After more than half an hour away you go card by card through it (`recap.ts`, `r
 - **Rare finds** lie on one planet in six, fixed by the seed. A surface scan hints, an activity scan or standing on it tells. They work while you hold the planet and a supply line reaches it. Raids and the Combine and Clans prefer such worlds.
 - **Changes** (`world.shifts`): every 48 to 72 h one planet you own or can see is announced to change, 54 h ahead, for 48 to 72 h. It never costs a planet. What you scanned moves along with it. During an eruption nobody can land, raids included.
 
+## Fights worth watching (Plan 7, step 2, `fights.ts`, `film.ts`, `replay.tsx`)
+
+- **One unexpected moment** per fight. `luck(seed)` pushes the guns of each side by up to 25%; `momentOf` tells the story of it, from the ground, the general, your captain or plain chance. The forecast plays with the same luck, so its chance already holds it. The rings of The Bastion have none: that fight is what the whole season prepared.
+- **One lesson** after a fight against 15 or more (a turret counts for 2.5): Data from the wrecks, a look at where they gather, or 10% harder hits in the next fight against that general. Every Remnant world answers to one general, by system (`commanderOf`). 48 hours to pick, in the film or in the report.
+- **They don't always fight on**: from your fourth win, a garrison that faces 2.5 times its power may flee (the drones turn up on another world), give up (let them go or strip their ships) or ask for four hours. Mercy moves both the chance that they give up and the chance that the request is a trap. Doing nothing never costs you the landing.
+- **The film** plays above the planet itself: who attacks comes from above, guns stand on the ground. A Storm dives, a Siege closes a ring, Precision aims one gun at a time. It lasts 12 seconds for one round, 20 for three.
+
 ## Next
 
 Later (Plan 5): the Ossari (4.4).
