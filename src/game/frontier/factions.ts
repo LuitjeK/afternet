@@ -9,6 +9,7 @@ import type { FSave } from "./engine";
 import type { Ask } from "./promises";
 import { FIRST_TRUST, raceDef } from "./races";
 import { worlds } from "./front";
+import { featureAt } from "./kinds";
 import { planetAt, systemName } from "./sector";
 
 export type FactionId = "combine" | "clans" | "drift";
@@ -105,6 +106,9 @@ export function meetFactions(s: FSave, at: number): FactionsState {
   };
 }
 
+/** Your neighbours want the planets with something special on them too. */
+const rareFirst = (s: FSave, list: ReturnType<typeof openPlanets>) => { const rare = list.filter((p) => featureAt(s, p.coord)); return rare.length ? rare : list; };
+
 /** Half a day in the sector. Returns what you would hear about it. */
 export function factionTick(s: FSave): string[] {
   const w = s.factions!, n = ++w.tick, news: string[] = [];
@@ -112,7 +116,7 @@ export function factionTick(s: FSave): string[] {
   w.nextTick += TICK_H * 3_600_000;
   const nameOf = (c: string) => planetAt(s.seed, c)!.name;
   if (n % 4 === 0 && w.of.combine.planets.length < MAX_FACTION_PLANETS) {
-    const p = pick(openPlanets(s, "wild"), r(1));
+    const p = pick(rareFirst(s, openPlanets(s, "wild")), r(1));
     if (p) { w.of.combine.planets.push(p.coord); news.push(`The Tessari Combine opened a trading post on ${p.name}.`); }
   }
   if (n % 3 === 0) {
@@ -120,7 +124,7 @@ export function factionTick(s: FSave): string[] {
     if (lost) news.push(`The Remnant drove the Korr Clans off ${nameOf(lost)}.`);
     else if (mine.length < MAX_FACTION_PLANETS) {
       const near = openPlanets(s, "remnant").filter((p) => mine.some((c) => { const a = planetAt(s.seed, c)!.system; return a === p.system || LANES.some(([x, y]) => (x === a && y === p.system) || (y === a && x === p.system)); }));
-      const p = pick(near, r(3));
+      const p = pick(rareFirst(s, near), r(3));
       if (p && r(4) < 0.5) { mine.push(p.coord); news.push(`The Korr Clans took ${p.name} from the Remnant.`); }
       else if (p) news.push(`The Korr Clans attacked ${p.name} and were thrown back.`);
     }

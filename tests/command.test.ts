@@ -1,3 +1,4 @@
+import { onGround, terrainOf } from "@/game/frontier/kinds";
 import { describe, expect, it } from "vitest";
 import * as F from "@/game/frontier/engine";
 import { battle } from "@/game/frontier/combat";
@@ -71,8 +72,9 @@ describe("How you attack", () => {
   it("a siege takes hours, can be called off, and flies home as fast as any other", () => {
     const a = landed("siege", "wall"), b = landed(undefined, "wall"), fa = a.out.fleets[0], fb = b.out.fleets[0];
     const wait = fa.arrivesAt - fb.arrivesAt;
-    expect(wait).toBe(approachOf("siege", false, fa.grit).wait * H);
-    expect(wait).toBeGreaterThanOrEqual(SIEGE_MIN_H * H);
+    const here = (h: number) => onGround({ wait: h, help: 1 }, terrainOf(a.out, a.c), "siege").wait;
+    expect(wait).toBe(here(approachOf("siege", false, fa.grit).wait) * H);
+    expect(wait).toBeGreaterThanOrEqual(here(SIEGE_MIN_H) * H);
     expect(wait).toBeLessThan(12 * H);
     const home = (s: F.FSave) => { const f = s.fleets[0], t = F.chooseLanding(s, f.id, "leave", f.landedAt!).fleets[0]; return t.returnsAt! - t.backAt!; };
     expect(home(a.s)).toBe(home(b.s));
@@ -122,7 +124,7 @@ describe("How you attack", () => {
     expect(siege(before)).toEqual([out.fleets[0].wait! / H, out.fleets[0].wait! / H]);
     const blind = structuredClone(before);
     delete blind.intel[c];
-    expect(siege(blind)).toEqual([SIEGE_MIN_H, 12]);
+    expect(siege(blind)).toEqual([SIEGE_MIN_H, 12].map((h) => onGround({ wait: h, help: 1 }, terrainOf(blind, c), "siege").wait));
   });
 
   it("a tactician halves the price, never the gain", () => {

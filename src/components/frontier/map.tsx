@@ -13,6 +13,7 @@ import { FACTIONS, factionDef } from "@/game/frontier/factions";
 import { meetPoints, raidRoute } from "@/game/frontier/raids";
 import { fleetAt, gatherings, raidAt, raidTarget, route, viewLanes, type Holder, type SystemView } from "@/game/frontier/map";
 import { RINGS } from "@/game/frontier/finale";
+import { FEATURES, SHIFTS, featureKnown, madeFor, shiftAt } from "@/game/frontier/kinds";
 import { planetAt } from "@/game/frontier/sector";
 import { actAt } from "@/game/frontier/season";
 import { warOf } from "@/game/frontier/war";
@@ -86,7 +87,7 @@ function HintCard({ m, hint }: { m: Layout; hint: Hint }) {
   if ("planet" in hint) {
     const p = F.planets(s).find((q) => q.coord === hint.planet);
     if (!p) return null;
-    return box(p.owner === "home" ? s.homeName : p.name, <><span><PlanetLine p={p} open /></span>{p.scanning.length > 0 && <span className="blue">Scan running, {duration(p.scanning[0].finishesAt - g.now)}</span>}</>, p.owner === "home" || p.known || p.colony || p.faction ? `${p.kind} · ${p.coord}` : p.coord);
+    return box(p.owner === "home" ? s.homeName : p.name, <><span><PlanetLine p={p} open /></span>{traits(s, p)}{p.scanning.length > 0 && <span className="blue">Scan running, {duration(p.scanning[0].finishesAt - g.now)}</span>}</>, p.owner === "home" || p.known || p.colony || p.faction ? `${p.kind} · ${p.coord}` : p.coord);
   }
   if ("raid" in hint) {
     const raid = s.incoming;
@@ -97,6 +98,13 @@ function HintCard({ m, hint }: { m: Layout; hint: Hint }) {
   const place = f.find ? "a strange signal" : f.hunt ? "an ambush" : planetAt(s.seed, f.coord)?.name ?? f.coord;
   return box(f.phase === "back" ? "Fleet coming home" : f.phase === "out" ? `Fleet to ${place}` : `Fleet at ${place}`, <ForceLine force={f.ships} />,
     f.phase === "out" ? `Arrives in ${duration(f.arrivesAt - g.now)}` : f.phase === "back" ? `Home in ${duration((f.returnsAt ?? g.now) - g.now)}` : f.phase === "holding" ? "Holding the planet until the outpost stands" : "Waits for your orders");
+}
+
+/** What is special about a planet you know, for the hint beside it. */
+function traits(s: F.FSave, p: F.PlanetView) {
+  const rare = featureKnown(s, p.coord), shift = shiftAt(s, p.coord);
+  if (p.owner === "home" || !(p.known || p.colony)) return null;
+  return <><span className="blue">{madeFor(s, p.coord)}</span>{rare && <span className="gold">{FEATURES[rare].name}</span>}{shift && <span className="gold">{SHIFTS[shift.id].name}{shift.on ? " now" : " coming"}</span>}</>;
 }
 
 const until = (ms: number) => duration(ms).replace(/ \d\ds$/, "");
@@ -176,6 +184,8 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
                       <circle r="13" fill="transparent" />
                       <circle r={size} fill={known ? `url(#pl${id(lookFor(planetAt(s.seed, d.coord)!.kind).light)})` : "#1b1a35"} stroke={known ? "none" : "#b4b8d8"} strokeDasharray={known ? undefined : "2 2"} />
                       {known && d.holder !== "wild" && <circle r={size + 3.4} fill="none" stroke={d.lost ? PEOPLE_COLOR.remnant : tone(d.holder)} strokeWidth={d.lost ? 3 : 1.9} strokeDasharray={d.lost ? "4 3" : undefined} />}
+                      {featureKnown(s, d.coord) && <path d="M0 11L3 14L0 17L-3 14Z" fill="#8fe3ff"><title>A rare find</title></path>}
+                      {shiftAt(s, d.coord) && <circle r={size + 6.5} fill="none" stroke="#ffb95e" strokeWidth="1.6" strokeDasharray="2 4" className={shiftAt(s, d.coord)!.on ? "twinkle" : undefined}><title>This planet is changing</title></circle>}
                       {done && <path d="M0 -15L3 -11L0 -7L-3 -11Z" fill={done.done >= 3 ? "#ffe9a8" : "none"} stroke="#ffe9a8" strokeWidth="1.4" className={done.until ? "twinkle" : undefined} />}
                     </g>
                   );

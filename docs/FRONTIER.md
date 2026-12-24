@@ -241,6 +241,14 @@ After more than half an hour away you go card by card through it (`recap.ts`, `r
 - They are painted with FLUX.2 klein 4B (Apache 2.0, runs on a normal computer, free), not at play time. Shared style: painterly portrait, head and shoulders, three-quarter view, dark space behind. Your captains get warm light with a teal rim, the Remnant amber light with a red rim, each faction its own light.
 - A wounded captain has a gold edge and faded colours, a captured one is grey behind bars.
 
+## Planets with a character (Plan 7, step 1, `kinds.ts`)
+
+- **Aptitude**: every kind has one role at 140% and one at 70%. It counts for income, the shipyard and listening levels, and fortress turrets. An ordinary world yields 15% less than before, so the total income of a season stays the same and picking the right world is what pays.
+- **Ground**: five kinds of terrain change one thing in a fight: landers take 40% more fire (magma), turrets are hit 25% harder (loose), a Storm loses 15% hull (bunker), Precision loses 10% attack and a Siege is hardly noticed (static), a Siege takes 40% less time (deep). The forecast uses the same functions as the fight.
+- **Scans** each tell something else: surface = what it is made for, defence = the ground, activity = who lives there and the rare find. One verdict line sums it up in the planet panel.
+- **Rare finds** lie on one planet in six, fixed by the seed. A surface scan hints, an activity scan or standing on it tells. They work while you hold the planet and a supply line reaches it. Raids and the Combine and Clans prefer such worlds.
+- **Changes** (`world.shifts`): every 48 to 72 h one planet you own or can see is announced to change, 54 h ahead, for 48 to 72 h. It never costs a planet. What you scanned moves along with it. During an eruption nobody can land, raids included.
+
 ## Next
 
 Later (Plan 5): the Ossari (4.4).

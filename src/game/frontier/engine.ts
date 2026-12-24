@@ -16,8 +16,9 @@ import {
   STRIKE_BASE, LAB_SPEED, baseCost, baseSeconds, YARD_POWER, YARD_SPEED, claimCost, roleDef, workCost, workSeconds, type ColonyWork, type RoleId,
 } from "./config";
 import {
-  activeColonies, economyExtra, isRole, listenHours, nameOfSystem, ownsSystem, quietScans, systemOf, turretsAt, yardFactor, type Colony,
+  activeColonies, economyExtra, holds, isRole, listenHours, nameOfSystem, ownsSystem, quietScans, systemOf, turretsAt, yardFactor, type Colony,
 } from "./colonies";
+import { FEATURES, TERRAIN, closedUntil, featureAt, featureHinted, kindOf, madeFor, nextShiftAt, noCalls, onGround, shiftForce, stir, terrainOf, theirGround, turnShift, yourGround } from "./kinds";
 import { PATHS, RANSACK_HEAT, TURN_DATA, TURN_H, TURN_SCAN_H, onPath, pathDef, type PathId, type PathState } from "./paths";
 import { ALLY_HELP, DRIFT_WARNING_H, factionAt, factionDef, factionTick, isAlly, meetFactions, react, shiftTrust, type FactionId, type FactionsState } from "./factions";
 import { askTick, endAsk, fulfilledBy, keepPromise } from "./promises";
@@ -270,13 +271,13 @@ export function garrisonNow(s: FSave, coord: string, at: number): { drones: numb
   const def = worldAt(s, coord);
   if (!def || def.owner !== "remnant" || s.colonies[coord]) return { drones: 0, turrets: 0 };
   const p = peek(s, coord);
-  const mult = (1 + ALERT_DEFENCE * alertNow(s, coord, at)) * (1 + 0.1 * p.adapted) * actAt(s, at).garrison * (s.world?.plans.some((x) => x.staging === coord) ? STAGING_FORCE : 1) * (1 + DUG_FORCE * (s.world?.front.dug[coord] ?? 0)) * (s.incoming?.home === coord ? EMPTY_HOME : 1);
+  const mult = (1 + ALERT_DEFENCE * alertNow(s, coord, at)) * (1 + 0.1 * p.adapted) * actAt(s, at).garrison * (s.world?.plans.some((x) => x.staging === coord) ? STAGING_FORCE : 1) * (1 + DUG_FORCE * (s.world?.front.dug[coord] ?? 0)) * (s.incoming?.home === coord ? EMPTY_HOME : 1), ground = shiftForce(s, coord);
   const left = Math.max(0, 1 - (at - p.lostAt) / rebuildMs(s));
   // A general who lost to you before brings more, and a known weak spot helps.
   const plan = s.world?.plans.find((x) => x.staging === coord), lead = grudge(s, plan && planGeneral(plan.kind)), blind = plan && planGeneral(plan.kind) === "mason" && knowsWeakness(s, "mason") ? MASON_BLIND : 1;
   return {
-    drones: Math.max(0, Math.round(def.drones * mult * lead) - Math.round(p.lostDrones * left)),
-    turrets: Math.max(0, Math.round((def.turrets + (theirs(s, "deep_bunkers") ? 2 : 0)) * mult * lead * blind) - Math.round(p.lostTurrets * left)),
+    drones: Math.max(0, Math.round(def.drones * mult * lead * ground.drones) - Math.round(p.lostDrones * left)),
+    turrets: Math.max(0, Math.round((def.turrets + (theirs(s, "deep_bunkers") ? 2 : 0)) * mult * lead * blind * ground.turrets) - Math.round(p.lostTurrets * left)),
   };
 }
 
@@ -293,7 +294,7 @@ export function lootNow(s: FSave, coord: string, at: number): Required<Cost> {
 }
 
 export function reinforceChance(s: FSave, coord: string, at: number) {
-  if (worldAt(s, coord)?.owner !== "remnant") return 0;
+  if (worldAt(s, coord)?.owner !== "remnant" || noCalls(s, coord)) return 0;
   return reinforceAt(s, alertNow(s, coord, at));
 }
 /** The chance that a Remnant planet calls for help at this alert level. */
@@ -303,7 +304,7 @@ function reinforceAt(s: FSave, alert: number) {
 }
 
 export function heatNow(s: FSave, at: number) {
-  return Math.max(heatFloor(s, at), s.heat - (HEAT_DECAY_PER_DAY * (ownsSystem(s, 5) ? 2 : 1) * (theirs(s, "open_archives") ? 0.5 : 1) * Math.max(0, at - s.heatAt)) / DAY);
+  return Math.max(heatFloor(s, at), s.heat - (HEAT_DECAY_PER_DAY * (ownsSystem(s, 5) ? 2 : 1) * (holds(s, "hush") ? 1.25 : 1) * (theirs(s, "open_archives") ? 0.5 : 1) * Math.max(0, at - s.heatAt)) / DAY);
 }
 /** In the later acts the Remnant never calms down completely, but calm enough to hold off a raid. */
 export const heatFloor = (s: FSave, at: number) => Math.min(actAt(s, at).floor, heatLimit(s) - 1);
@@ -328,7 +329,7 @@ export function travelMinutes(coord: string, ships: Partial<Ships>) {
 export const fuelCost = (coord: string, ships: Partial<Ships>): Cost => ({ minerals: FUEL_PER_SHIP_JUMP * shipCount(ships) * Math.max(1, jumpsTo(coord)) });
 
 /** Travel, fuel and ships as they are for this run, with system and shipyard bonuses. */
-export const fleetMinutes = (s: FSave, coord: string, ships: Partial<Ships>) => Math.round(travelMinutes(coord, ships) * (1 - YARD_SPEED * yardLevels(s)) * (ownsSystem(s, 8) ? 0.85 : 1) * (projectOn(s, "jump_gate") ? 0.5 : 1));
+export const fleetMinutes = (s: FSave, coord: string, ships: Partial<Ships>) => Math.round(travelMinutes(coord, ships) * (1 - YARD_SPEED * yardLevels(s)) * (ownsSystem(s, 8) ? 0.85 : 1) * (holds(s, "well") ? 0.92 : 1) * (projectOn(s, "jump_gate") ? 0.5 : 1));
 export const fleetFuel = (s: FSave, coord: string, ships: Partial<Ships>): Cost => ({ minerals: mine(s, "long_tanks") ? 0 : Math.ceil((fuelCost(coord, ships).minerals ?? 0) * (ownsSystem(s, 3) ? 0.5 : 1)) });
 /** Full burn: there in 60% of the time, for four times the fuel. Long Tanks make the normal fuel free, not the extra. */
 export const BURN_TIME = 0.6;
@@ -371,11 +372,12 @@ export const myMods = (s: FSave): Mods => ({
 export const landingMods = (s: FSave): Mods => ({ ...myMods(s), first: mine(s, "cold_approach") });
 /** A landing led by somebody, with a plan. */
 export type Led = Pick<Fleet, "approach" | "captain" | "tactic" | "grit">;
-/** What the approach does in the hands of whoever leads. */
-export const approachFor = (s: FSave, f: Led) => approachOf(f.approach, softens(captainOf(s, f.captain)), f.grit);
-export function ledMods(s: FSave, f: Led, formation: Formation, base: Mods = landingMods(s), ambush = false): Mods {
+/** What the approach does in the hands of whoever leads, and on this planet if there is one. */
+export const approachFor = (s: FSave, f: Led, on?: string) => { const a = approachOf(f.approach, softens(captainOf(s, f.captain)), f.grit); return on ? onGround(a, terrainOf(s, on), f.approach) : a; };
+export function ledMods(s: FSave, f: Led, formation: Formation, base: Mods = landingMods(s), ambush = false, /** the planet below */ on?: string): Mods {
   const a = approachFor(s, f), m = withOldPlan(captainMods(base, captainOf(s, f.captain), ambush), f.tactic, formation);
-  return { ...m, attack: m.attack * a.attack, hull: m.hull * a.hull };
+  const out = { ...m, attack: m.attack * a.attack, hull: m.hull * a.hull };
+  return on ? yourGround(out, terrainOf(s, on), f.approach) : out;
 }
 /** When a fleet breaks off, as an argument for `battle`. */
 export const breakOff = (f: { retreat?: boolean }) => (f.retreat ? RETREAT_AT : undefined);
@@ -391,7 +393,7 @@ export const raidMods = (s: FSave): Mods => ({
   attack: 1, hull: 1, shield: theirs(s, "shared_shield") ? 0.15 : 0, first: theirs(s, "cold_approach"),
   screen: theirs(s, "shepherds") ? ["raider", "drone"] : undefined, vs: theirs(s, "siege_lances") ? { drone: { turret: 1 } } : undefined,
 });
-export const groundMods = (s: FSave, adapted = 0): Mods => ({ attack: 1 + 0.1 * adapted, hull: 1, shield: 0, first: theirs(s, "early_guns") });
+export const groundMods = (s: FSave, adapted: number, on: string): Mods => theirGround({ attack: 1 + 0.1 * adapted, hull: 1, shield: 0, first: theirs(s, "early_guns") }, terrainOf(s, on));
 
 /** Ships at home, as a force. */
 export const homeForce = (s: FSave): Force => ({ ...s.ships, turret: gunsPerLevel(s) * (s.levels.gun_platform ?? 0) });
@@ -430,7 +432,9 @@ export function sendRaid(s: FSave, at: number, { heat, target: fixed, size: fact
   const realm = Object.values(s.colonies).reduce((a, c) => a + c.level, 0);
   // Raids look for colonies first, once those have had a day to settle.
   const open = activeColonies(s).filter((c) => at - c.since >= (theirs(s, "ghost_convoys") ? 0 : COLONY_GRACE_H) * H);
-  const target = home ? undefined : fixed ?? (open.length && rand(s.seed + k * 41) < COLONY_RAID_SHARE ? open[Math.floor(rand(s.seed + k * 43) * open.length)].coord : undefined);
+  // Nobody lands on an open crust, and a rare find draws them.
+  const eta0 = at + raidWarningHours(s) * H, goals = open.filter((c) => !closedUntil(s, c.coord, eta0)).flatMap((c) => (featureAt(s, c.coord) ? [c, c] : [c]));
+  const target = home ? undefined : fixed ?? (goals.length && rand(s.seed + k * 41) < COLONY_RAID_SHARE ? goals[Math.floor(rand(s.seed + k * 43) * goals.length)].coord : undefined);
   const size = factor * actAt(s, at).raid * RAID_WEIGHT * (1 + FORGE_SIZE * s.world!.forges.length) * (target ? COLONY_RAID_SIZE : 1) * (ownsSystem(s, 9) ? 0.75 : 1) * (projectOn(s, "sector_shield") ? 0.75 : 1);
   const drones = Math.max(1, Math.round((2 + heat * 1.2 + s.stats.wins * 0.4 + realm * 0.5) * (0.85 + rand(s.seed + k * 17) * 0.3) * size)) + (theirs(s, "decoys") && rand(s.seed + k * 59) < 1 / 3 ? 4 : 0);
   const raiders = Math.max(1, Math.round((2 + heat * 0.6 + realm * 0.15) * (0.85 + rand(s.seed + k * 29) * 0.3) * size));
@@ -634,6 +638,7 @@ function finishScan(s: FSave, j: ScanJob) {
   if (j.kind === "surface") {
     intel.surface = surfaceIntel(s, j.coord, at, j.seed);
     text = def.owner === "remnant" ? "Remnant-held. Defences estimated, loot measured." : "Unclaimed. Nothing guards it.";
+    text = `${madeFor(s, j.coord)}. ${kindOf(s, j.coord).text} ${text}${featureHinted(s, j.coord) ? " There is something here your instruments can't name. An activity scan might." : ""}`;
     if (spec(s, "wide_net")) {
       const more = worlds(s).filter((p) => p.system === def.system && p.coord !== j.coord && p.owner !== "home" && !s.colonies[p.coord] && !factionAt(s, p.coord));
       for (const [i, p] of more.entries()) s.intel[p.coord] = { ...s.intel[p.coord], surface: surfaceIntel(s, p.coord, at, j.seed + 17 * (i + 1)) };
@@ -644,11 +649,13 @@ function finishScan(s: FSave, j: ScanJob) {
     s.stats.defenceScans++;
     intel.defence = { at, ...g };
     honour(s, "scan", j.coord, at);
-    text += ` ${g.drones} drones and ${g.turrets} turrets.${total({ drone: g.drones, turret: g.turrets }) ? ` They stand as ${{ wall: "a wall", swarm: "a swarm", open: "an open ring" }[formationAt(s, j.coord, at)]}.` : ""}`;
+    text += ` ${g.drones} drones and ${g.turrets} turrets.${total({ drone: g.drones, turret: g.turrets }) ? ` They stand as ${{ wall: "a wall", swarm: "a swarm", open: "an open ring" }[formationAt(s, j.coord, at)]}.` : ""} ${TERRAIN[terrainOf(s, j.coord)].name}: ${lower(TERRAIN[terrainOf(s, j.coord)].text)}`;
   }
   if (j.kind === "activity" || deep) {
     intel.activity = { at, alert: alertNow(s, j.coord, at), reinforce: reinforceChance(s, j.coord, at) };
-    text += ` Alert ${intel.activity.alert} of ${MAX_ALERT}, ${Math.round(intel.activity.reinforce * 100)}% chance they call for help.`;
+    text += ` Alert ${intel.activity.alert} of ${MAX_ALERT}, ${Math.round(intel.activity.reinforce * 100)}% chance they call for help. ${kindOf(s, j.coord).life}`;
+    const rare = featureAt(s, j.coord);
+    if (rare) text += ` Rare find: ${lower(FEATURES[rare].name)}. ${FEATURES[rare].gives} for whoever holds this planet.`;
     if (def.owner === "remnant") learnPlan(s, at, "The scan caught their orders");
     const who = s.world!.plans.find((x) => x.staging === j.coord), general = who ? planGeneral(who.kind) : s.incoming?.home === j.coord ? s.incoming.general : undefined;
     if (general) { meetGeneral(s, general, at); learnGeneral(s, general, at); }
@@ -661,6 +668,7 @@ function finishScan(s: FSave, j: ScanJob) {
   }
   report(s, { at, kind: "scan", coord: j.coord, title: `${scanName(j.kind)} of ${j.coord}`, body: `${text.trim()}${noticed ? " They noticed the scan: alert raised." : ""}`, won: !noticed });
 }
+const lower = (x: string) => x[0].toLowerCase() + x.slice(1);
 const scanName = (k: ScanKind) => scanDef(k).name;
 
 // ---------- fleets (2.2, 3.1, 3.2, 3.3) ----------
@@ -682,7 +690,7 @@ function arriveColony(s: FSave, f: Fleet, c: Colony) {
   const name = worldAt(s, f.coord)!.name;
   if (c.occupier) {
     const before = shipCount(f.ships), form = f.form ?? formationAt(s, f.coord, at);
-    const res = battle({ ...f.ships }, c.occupier, f.seed, ledMods(s, f, form), stands(groundMods(s), f.approach, form), breakOff(f));
+    const res = battle({ ...f.ships }, c.occupier, f.seed, ledMods(s, f, form, landingMods(s), false, f.coord), stands(groundMods(s, 0, f.coord), f.approach, form), breakOff(f));
     const gone = surviveBattle(s, f, res);
     const lost = shipCount(gone);
     afterFight(s, f.captain, { won: res.won, share: lost / before, wiped: shipCount(f.ships) === 0, where: f.coord, seed: f.seed }, at);
@@ -728,7 +736,7 @@ function arrive(s: FSave, f: Fleet) {
   const p = pstate(s, f.coord);
   const res: BattleResult = total(defender) === 0
     ? { won: true, rounds: [], attacker: { start: allShips(f), end: allShips(f), lost: {} }, defender: { start: {}, end: {}, lost: {} } }
-    : battle(allShips(f), defender, f.seed, ledMods(s, f, form), stands(groundMods(s, p.adapted), f.approach, form), breakOff(f));
+    : battle(allShips(f), defender, f.seed, ledMods(s, f, form, landingMods(s), false, f.coord), stands(groundMods(s, p.adapted, f.coord), f.approach, form), breakOff(f));
   if (total(defender) > 0) { f.fought = true; f.form = form; }
   const before = shipCount(f.ships), landers = f.ships.lander, gone = surviveBattle(s, f, splitBattle(f, res));
   const lost = shipCount(gone);
@@ -1114,6 +1122,8 @@ function nextEvent(s: FSave): Ev | null {
     log(s, "season", "The Remnant misses its scout. A search party is on its way to where it was last heard.", at);
     sendRaid(s, at, { heat: 2, home: true });
   } }); }
+  if (!s.ending) { const at = nextShiftAt(s); evs.push({ at, run: () => stir(s, at) }); }
+  for (const x of w.shifts ?? []) { const at = x.on ? x.until : x.from; evs.push({ at, run: () => turnShift(s, x, at) }); }
   if (w.quarrel) { const at = w.quarrel.until; evs.push({ at, run: () => { coolTo(s, at); endQuarrel(s, at); } }); }
   if (s.path?.turning) evs.push({ at: s.path.turning.until, run: () => finishTurning(s) });
   for (const j of s.scans) evs.push({ at: j.finishesAt, run: () => finishScan(s, j) });
@@ -1393,8 +1403,10 @@ export function launch(save: FSave, coord: string, ships: Partial<Ships>, now: n
   for (const k of SHIP_IDS) s.ships[k] -= send[k];
   const minutes = flightMinutes(s, coord, send, burn, lead.captain);
   const f: Fleet = { id: uid(s, "f"), coord, ships: send, seed, launchedAt: now, arrivesAt: now + minutes * 60_000, phase: "out", cargo: noCargo(), order: s.colonies[coord] ? undefined : order, ...(burn ? { burn } : {}), ...(lead.approach ? { approach: lead.approach, form: formationAt(s, coord, now), grit: gritHere(s, coord, now) } : {}), ...(lead.retreat ? { retreat: true } : {}), ...(lead.captain ? { captain: lead.captain } : {}) };
-  const plan = approachFor(s, f);
+  const plan = approachFor(s, f, coord);
   if (plan.wait) { f.wait = plan.wait * H; f.arrivesAt += f.wait; }
+  const shut = closedUntil(s, coord, f.arrivesAt);
+  if (shut) throw new GameError(`The crust of ${def.name} is open when you would arrive. Nobody can land until ${Math.ceil((shut - now) / H)} h from now.`);
   if (partner) {
     f.partner = { id: partner, ships: partnerShips(s, partner, send) };
     s.factions!.of[partner].jointAt = now + JOINT_EVERY_H * H;
