@@ -263,6 +263,13 @@ After more than half an hour away you go card by card through it (`recap.ts`, `r
 - **Beat one where they stand** and you get Data, Heat −2, and four days without a raid in that name. A beaten raid keeps its general away for 40 hours. With Vann and Toller both gone a raid comes without a general, 30% smaller.
 - **The Curator** has one of four moods per season, from the seed: patient, paranoid, furious or curious. It shifts garrisons, raids, plans, how soon scans are noticed and how long generals stay. The game never names it before the end; three messages hint at it.
 
+## Neighbours with a life (Plan 7, step 4, `neighbours.ts`, `channel.ts`)
+
+- **Strength and mood** (4.1): each people has a strength (0 to 100). It grows 4 per half day, and a war costs 5. Below 30 they are exhausted. Now and then they are short of what you can give, and a gift counts one and a half times.
+- **War between two peoples**: from about day 4, at most one at a time, 60 to 108 hours, never in the last act. The stronger side takes one world, never the last one. While at war or exhausted a people helps nobody: no joint attack, no flight, and as your ally they stop half as much of a raid.
+- **Friends come by themselves** (4.2): when a raid leaves, a friendly people may fly out (35% plus trust / 250) and shoot down 10 to 38% of it on the way. When you lose a colony a friend sends a convoy with Metals. You see both on the map. Afterwards they ask something back, and leaving that unanswered costs 10 trust. An ordinary question still costs nothing to ignore.
+- **The open channel** (4.4): every 7 to 13 hours somebody says something on the People screen. Lines come from what is really going on (a general seen, a plan, a full storage, a war). Tips are true 7 out of 10 times. Some talk has fixed answers with a price or an effect written on them. A story is not told twice within 45 talks. No service behind it: the same save always hears the same talk.
+
 ## Next
 
 Later (Plan 5): the Ossari (4.4).

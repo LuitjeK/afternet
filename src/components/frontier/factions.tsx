@@ -18,6 +18,8 @@ import { GeneralsPanel } from "./command";
 import { Newspaper } from "./paper";
 import { useFrontier } from "./state";
 import { Messages } from "./world";
+import { OpenChannel } from "./channel";
+import { lifeOf, moodOfPeople, needText } from "@/game/frontier/neighbours";
 
 const label = (k: Stock) => `${k[0].toUpperCase()}${k.slice(1)}`;
 const STOCKS: Stock[] = ["metals", "minerals", "data"];
@@ -155,6 +157,7 @@ function FactionCard({ f }: { f: FactionDef }) {
   const g = useFrontier();
   const s = g.save, w = s.factions!, me = w.of[f.id];
   const cost = giftCost(s, f.id), waiting = g.now < me.giftAt, full = me.trust >= D.GIFT_CAP, blocked = D.dealBlocked(s, f.id, g.now);
+  const doing = moodOfPeople(s, f.id), strength = Math.round(lifeOf(s, f.id).strength);
   const mood = isBetrayed(s, f.id) ? "betrayed" : isAlly(s, f.id) ? "ally" : isFriendly(s, f.id) ? "friendly" : isCold(s, f.id) ? "cold" : "neutral";
   return (
     <Panel title={<span className="race-h"><Emblem people={f.id} size={22} />{f.name}</span>} meta={<span className={mood === "friendly" || mood === "ally" ? "teal" : mood === "cold" || mood === "betrayed" ? "danger-text" : ""}>{mood} · {Math.round(me.trust)}</span>}
@@ -162,6 +165,9 @@ function FactionCard({ f }: { f: FactionDef }) {
       <p style={{ margin: "0 0 10px", fontSize: 13 }}>{f.who}</p>
       <Trust value={me.trust} />
       <dl className="kv" style={{ margin: "12px 0" }}>
+        <dt>Mood</dt><dd className={doing === "at war" || doing === "exhausted" ? "danger-text" : ""}>{doing}</dd>
+        <dt>Strength</dt><dd>{strength} of 100</dd>
+        <dt>Needs</dt><dd className="say">{needText(s, f.id)}</dd>
         <dt>Goal</dt><dd className="say">{f.goal}</dd>
         <dt>{f.id === "drift" ? "Camp" : "Planets"}</dt><dd>{f.id === "drift" ? `${nameOfSystem(s, w.camp)} (7:${w.camp})` : me.planets.map((c) => planetAt(s.seed, c)?.name).join(", ")}</dd>
         <dt>Likes</dt><dd className="say">{f.likes}</dd>
@@ -192,13 +198,14 @@ export function FactionsScreen() {
     <>
       <PageHead path="factions" title="Factions" sub="Three peoples live between you and the Remnant. They have their own plans, and they remember what you do." />
       <Newspaper />
+      <OpenChannel />
       <Messages />
       <GeneralsPanel />
       {!s.factions ? <Panel title="Silence"><p className="muted" style={{ margin: 0, fontSize: 13 }}>Nobody answers yet. Win a landing or claim a planet, and they will notice you.</p></Panel> : <>
         {s.factions.ally && <p className="teal" style={{ margin: "0 0 14px" }}>Your ally: {factionDef(s.factions.ally.id).name}.</p>}
         <div className="grid g3">{FACTIONS.map((f) => <FactionCard key={f.id} f={f} />)}</div>
         <div className="grid g2" style={{ marginTop: 16 }}>
-          <Panel fold="help.friends" title="What friends are for"><p className="muted" style={{ margin: 0, fontSize: 13 }}>From {FRIENDLY} trust a faction is friendly. Your supply lines may run through the systems where they live, and their planets count when you complete a system. They also fly along on an attack: choose that when you launch a fleet. In the system where the Drift camps your scans go unnoticed, unless they are cold to you. A gift to one cools the other two by {D.GIFT_JEALOUSY}, and gifts stop working at {D.GIFT_CAP}: beyond that they look at what you do.</p></Panel>
+          <Panel fold="help.friends" title="What friends are for"><p className="muted" style={{ margin: 0, fontSize: 13 }}>From {FRIENDLY} trust a faction is friendly. Your supply lines may run through the systems where they live, and their planets count when you complete a system. They also fly along on an attack: choose that when you launch a fleet. When a raid comes they may fly out for you without being asked, and send a convoy when you lose a colony. Afterwards they ask something back. A people at war, or below 30 strength, helps nobody. In the system where the Drift camps your scans go unnoticed, unless they are cold to you. A gift to one cools the other two by {D.GIFT_JEALOUSY}, and gifts stop working at {D.GIFT_CAP}: beyond that they look at what you do.</p></Panel>
           <Panel fold="help.ally" title="One alliance"><p className="muted" style={{ margin: 0, fontSize: 13 }}>You can have one ally. They destroy part of every raid on its way to you (Korr Clans {ALLY_HELP.clans * 100}%, the others {ALLY_HELP.combine * 100}%) and share a scan every 12 h. The other two trust you less, and your gifts to them count half. Breaking an alliance is final.</p></Panel>
           <Panel fold="help.promises" title="Promises"><p className="muted" style={{ margin: 0, fontSize: 13 }}>Factions ask for help now and then. Saying nothing is fine. Once you promise, the deadline counts: a broken promise costs {BROKEN_TRUST} trust, a little with the others too, and every later promise to that faction is worth less.</p></Panel>
           <Panel title="Heard in the sector">

@@ -1,6 +1,7 @@
 // What you can do with the three factions: gifts, one service each, and one alliance (Plan 4, 3.1 and 3.2),
 // and giving and keeping your word (3.3).
 
+import { GIFT_NEEDED, lifeOf } from "./neighbours";
 import type { Cost, Stock } from "../config";
 import { canPay, pay } from "../economy";
 import { GameError, addLog, advance, coolTo, fullIntel, theName, type FSave } from "./engine";
@@ -35,7 +36,7 @@ export function dealBlocked(s: FSave, id: FactionId, now: number): string | null
 const need = (s: FSave, id: FactionId, now: number) => { const why = dealBlocked(s, id, now); if (why) throw new GameError(why); };
 
 /** Someone else's ally is harder to charm. */
-export const giftTrust = (s: FSave, id: FactionId) => (s.factions?.ally && s.factions.ally.id !== id ? GIFT_TRUST / 2 : GIFT_TRUST);
+export const giftTrust = (s: FSave, id: FactionId) => Math.round((s.factions?.ally && s.factions.ally.id !== id ? GIFT_TRUST / 2 : GIFT_TRUST) * (lifeOf(s, id).short ? GIFT_NEEDED : 1));
 export function giveGift(save: FSave, id: FactionId, now: number): FSave {
   const s = advance(save, now);
   const f = met(s).of[id], cost = giftCost(s, id);

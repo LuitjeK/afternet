@@ -818,6 +818,13 @@ details.fold[open] > summary::after { content: "▴"; }
 .crt .crt-dim { opacity: 0.78; font-size: 19px; }
 .crt canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--from) 45%, transparent)); }
 .crt .btn { position: relative; margin-top: 12px; border-color: currentColor; border-radius: 4px; background: none; color: inherit; font: inherit; }
+/* The open channel. */
+.irc { --from: #7be08a; }
+.irc-lines { max-height: 330px; overflow-y: auto; display: grid; gap: 5px; }
+.irc-when { display: block; margin-top: 8px; }
+.irc-say { position: relative; margin-top: 12px !important; padding-top: 10px; border-top: 2px dashed color-mix(in srgb, var(--from) 35%, transparent); }
+.irc-say .btn { display: block; width: 100%; height: auto; margin-top: 8px; padding: 8px 12px; text-align: left; white-space: normal; }
+.irc-say .btn small { display: block; font-size: 18px; opacity: 0.8; }
 /* New text comes in line by line. */
 .crt.fresh [style*="--i"] { animation: crt-line 0.09s linear both; animation-delay: calc(var(--i) * 95ms); }
 @keyframes crt-line { from { opacity: 0; } }

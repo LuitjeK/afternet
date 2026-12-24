@@ -6,6 +6,7 @@ import { rand } from "../rand";
 import type { Cost, Stock } from "../config";
 import { LANES, SYSTEM_COUNT } from "./config";
 import type { FSave } from "./engine";
+import type { FactionWar, Flight, Life } from "./neighbours";
 import type { Ask } from "./promises";
 import { FIRST_TRUST, raceDef } from "./races";
 import { worlds } from "./front";
@@ -21,7 +22,7 @@ export const FACTIONS: FactionDef[] = [
 ];
 export const factionDef = (id: FactionId) => FACTIONS.find((f) => f.id === id)!;
 
-export interface FactionState { /** −100 to 100 */ trust: number; planets: string[]; /** when they accept the next gift, and when their service is available again */ giftAt: number; dealAt: number; gifts: number; /** promises */ kept?: number; broken?: number; /** when they can fly along again */ jointAt?: number }
+export interface FactionState { /** −100 to 100 */ trust: number; planets: string[]; /** when they accept the next gift, and when their service is available again */ giftAt: number; dealAt: number; gifts: number; /** promises */ kept?: number; broken?: number; /** when they can fly along again */ jointAt?: number; /** strength and needs (neighbours.ts) */ life?: Life }
 export interface FactionsState {
   metAt: number;
   nextTick: number;
@@ -37,6 +38,10 @@ export interface FactionsState {
   // v8
   /** What each faction asks of you, or what you promised it. */
   asks: Partial<Record<FactionId, Ask>>;
+  // Plan 7 (neighbours.ts): a war between two of them, and friends on their way to you.
+  war?: FactionWar | null;
+  warTick?: number;
+  flights?: Flight[];
 }
 
 export const FRIENDLY = 30;

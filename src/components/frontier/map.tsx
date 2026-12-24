@@ -211,7 +211,8 @@ export function SectorMap({ m, systems, picked, onPick, onScout }: { m: Layout; 
           );
         })}
         <Lords m={m} sight={sight} onPick={onPick} />
-        {s.world?.quarrel && <Quarrel m={m} seen={(n) => sight(n) === "open"} />}
+        {(s.world?.quarrel || s.factions?.war) && <Quarrel m={m} seen={(n) => sight(n) === "open"} />}
+        <Friends m={m} onPick={onPick} />
         <Scans m={m} open={(n) => sight(n) === "open"} />
         {s.fleets.filter((f) => f.phase !== "home").map((f) => {
           const n = systemOf(f.coord), p = fleetAt(f, now);
@@ -304,10 +305,21 @@ function Lords({ m, sight, onPick }: { m: Layout; sight: (n: number) => string; 
   });
 }
 
+/** Friends who come to help: a raid to meet, or goods to bring. */
+function Friends({ m, onPick }: { m: Layout; onPick: (n: number) => void }) {
+  const { save: s, now } = useFrontier();
+  return (s.factions?.flights ?? []).map((f) => (
+    <Mover key={f.id} points={route(f.from, f.to).map((n) => m.at[n])} t={doneShare(f.leftAt, f.arrivesAt, now)} color={PEOPLE_COLOR[f.who]} label={`${factionDef(f.who).name}: ${f.kind === "convoy" ? "a convoy for you" : "on the way to meet the raid"}, ${duration(f.arrivesAt - now)}`} clock={until(f.arrivesAt - now)} onClick={() => onPick(f.to)} onHint={() => {}}>
+      <ShipShape unit={f.kind === "convoy" ? "lander" : "escort"} people={f.who} />
+      <g transform="translate(-17 15) scale(.62)"><ShipShape unit={f.kind === "convoy" ? "escort" : "striker"} people={f.who} /></g>
+    </Mover>
+  ));
+}
+
 /** Two factions fighting it out: sparks between their worlds, as far as you can see them. */
 function Quarrel({ m, seen }: { m: Layout; seen: (n: number) => boolean }) {
   const { save: s } = useFrontier();
-  const where = s.world!.quarrel!.pair.map((who) => { const c = s.factions!.of[who].planets.at(-1); return c ? { n: systemOf(c), p: dotAt(m, systemOf(c), slotOf(c)) } : { n: s.factions!.camp, p: m.at[s.factions!.camp] }; });
+  const where = (s.factions!.war ?? s.world!.quarrel!).pair.map((who) => { const c = s.factions!.of[who].planets.at(-1); return c ? { n: systemOf(c), p: dotAt(m, systemOf(c), slotOf(c)) } : { n: s.factions!.camp, p: m.at[s.factions!.camp] }; });
   if (!where.every((x) => seen(x.n))) return null;
   const [a, b] = where.map((x) => x.p);
   return (

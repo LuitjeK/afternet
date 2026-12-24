@@ -22,6 +22,8 @@ import { TIME_H, commanderOf, flee, lessonFrom, luck, momentOf, pushed, spend, s
 import { FEATURES, TERRAIN, closedUntil, featureAt, featureHinted, kindOf, madeFor, nextShiftAt, noCalls, onGround, shiftForce, stir, terrainOf, theirGround, turnShift, yourGround } from "./kinds";
 import { PATHS, RANSACK_HEAT, TURN_DATA, TURN_H, TURN_SCAN_H, onPath, pathDef, type PathId, type PathState } from "./paths";
 import { ALLY_HELP, DRIFT_WARNING_H, factionAt, factionDef, factionTick, isAlly, meetFactions, react, shiftTrust, type FactionId, type FactionsState } from "./factions";
+import { chatter, nextTalkAt } from "./channel";
+import { busyWith, flightEvents, friendsFly, friendsSend, lifeTick } from "./neighbours";
 import { askTick, endAsk, fulfilledBy, keepPromise } from "./promises";
 import { JOINT_EVERY_H, JOINT_LEFT, JOINT_LOST, JOINT_WON, allShips, cutOf, jointBlocked, jointHush, partnerName, partnerShips, splitBattle, type Partner } from "./joint";
 import { buildingNeeds, flightNeeds, missing, roleNeeds, shipNeeds, studyNeeds, type Need } from "./needs";
@@ -33,7 +35,7 @@ import { hearLeaders } from "./leaders";
 import { afterFight, captainHold, captainMods, captainOf, captainSpeed, checkCaptain, didDeed, freeCaptains, musterCaptains, softens, type Captain } from "./captains";
 import { arriveFind, findOptions, findUntil, settleFind, type Found } from "./finds";
 import type { Lead } from "./raids";
-import { lordBeaten, lordGone, lordEvents, lordForce, lordMove, lordOn, lordRaids, mood, raidOver, raider, reachable, wants } from "./lords";
+import { lordBeaten, lordGone, lordEvents, lordForce, lordMove, lordOn, lordRaids, mood, raider, reachable, wants } from "./lords";
 import { MASON_BLIND, favourite, generalMet, grudge, knowsWeakness, learnGeneral, meetGeneral, raidHaste, generalDef, planGeneral, shapeRaid, type GeneralId, type GeneralState } from "./generals";
 import { FORMATIONS, PRECISE_GRIT, PRECISE_LEVEL, RETREAT_AT, approachOf, formationAt, gritOf, planLine, stands, withOldPlan, type ApproachId, type Formation, type OldPlan } from "./tactics";
 import type { StoryKind } from "./news";
@@ -459,11 +461,12 @@ export function sendRaid(s: FSave, at: number, { heat, target: fixed, size: fact
   log(s, "raid", `${general ? generalDef(general).name : "A Remnant raid without a general"} is coming for ${where}${wish && (target || general === "thief") ? `, because ${wish.why}` : ""}: ${force.drone} drones and ${force.raider} raiders, arriving in ${Math.round(eta)} h.`, at);
   const ally = s.factions?.ally;
   if (ally) {
-    const left = (n: number) => Math.max(1, Math.round(n * (1 - ALLY_HELP[ally.id])));
+    const left = (n: number) => Math.max(1, Math.round(n * (1 - ALLY_HELP[ally.id] * (busyWith(s, ally.id) ? 0.5 : 1))));
     s.incoming.force = { drone: left(force.drone!), raider: left(force.raider!) };
     const gone = force.drone! + force.raider! - left(force.drone!) - left(force.raider!);
     if (gone > 0) log(s, "faction", `Your allies met the raid on its way and destroyed ${gone} ship${gone === 1 ? "" : "s"}. ${left(force.drone!)} drones and ${left(force.raider!)} raiders are left.`, at);
   }
+  friendsFly(s, at);
   if (s.orders.arms && onPath(s, "warden") && at >= s.path!.readyAt) rally(s, at);
   if (s.orders.meet) meetByOrder(s, at);
   if (target && s.orders.defend) sendHelp(s, target, at);
@@ -552,6 +555,7 @@ function resolveColonyRaid(s: FSave, r: Raid, coord: string) {
       c.bulwark = Math.max(0, c.bulwark - 1);
     }
     c.queue = [];
+    friendsSend(s, coord, at);
     if (shipCount(c.guard) > 0) retreat(s, c, at);
   }
   releaseHelpers(s, c, at);
@@ -1137,7 +1141,7 @@ function nextEvent(s: FSave): Ev | null {
       log(s, "colony", `The people of ${worldAt(s, c.coord)!.name} drove the Remnant out. The planet is yours again.`, at);
     } });
   }
-  if (s.factions) { const at = s.factions.nextTick; evs.push({ at, run: () => { coolTo(s, at); for (const text of factionTick(s)) log(s, "faction", text, at); shareScan(s, at); for (const text of askTick(s, at)) log(s, "faction", text, at); } }); }
+  if (s.factions) { const at = s.factions.nextTick; evs.push({ at, run: () => { coolTo(s, at); for (const text of factionTick(s)) log(s, "faction", text, at); lifeTick(s, at); shareScan(s, at); for (const text of askTick(s, at)) log(s, "faction", text, at); } }); }
   for (const [id, a] of Object.entries(s.factions?.asks ?? {})) {
     const at = a.due ?? a.until;
     evs.push({ at, run: () => { coolTo(s, at); const text = endAsk(s, id as FactionId); if (text) log(s, "faction", text, at); } });
@@ -1173,6 +1177,8 @@ function nextEvent(s: FSave): Ev | null {
   } }); }
   if (!s.ending) { const at = nextShiftAt(s); evs.push({ at, run: () => stir(s, at) }); }
   for (const x of w.shifts ?? []) { const at = x.on ? x.until : x.from; evs.push({ at, run: () => turnShift(s, x, at) }); }
+  evs.push(...flightEvents(s));
+  if (!s.ending) { const at = nextTalkAt(s); evs.push({ at, run: () => chatter(s, at) }); }
   if (!s.ending) for (const e of lordEvents(s)) evs.push({ at: e.at, run: () => lordMove(s, e.id, e.at) });
   if (w.quarrel) { const at = w.quarrel.until; evs.push({ at, run: () => { coolTo(s, at); endQuarrel(s, at); } }); }
   if (s.path?.turning) evs.push({ at: s.path.turning.until, run: () => finishTurning(s) });

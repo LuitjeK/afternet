@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ownsSystem, nameOfSystem } from "@/game/frontier/colonies";
 import { SYSTEM_BONUS } from "@/game/frontier/config";
 import * as F from "@/game/frontier/engine";
+import { voiceName } from "@/game/frontier/channel";
 import { eventDef } from "@/game/frontier/events";
 import { siegeBlocked } from "@/game/frontier/finale";
 import { viewSystems, type SystemView } from "@/game/frontier/map";
@@ -53,6 +54,7 @@ export function useItems(): Item[] {
   const plans = s.world?.plans ?? [], block = s.world?.blockade;
   if (plans.length || block) out.push({ key: "plan", text: [block && `${nameOfSystem(s, block.system)} is cut off`, plans.length > 0 && `${plans.length} ${plans.length === 1 ? "threat" : "threats"}, the first in ${duration(Math.min(...plans.map((p) => p.until)) - now)}`].filter(Boolean).join(". "), tone: "danger", card: <PlanCard /> });
   if (s.world?.unread) out.push({ key: "message", text: s.world.unread === 1 ? "A message for you" : `${s.world.unread} messages for you`, tone: "calm", card: s.world.unread === 1 ? <NewMessage /> : undefined, go: s.world.unread > 1 ? () => g.setView("factions") : undefined });
+  if (s.world?.channel?.unread && s.world.channel.topic) out.push({ key: "channel", text: `${voiceName(s, s.world.channel.topic.who)} on the open channel`, tone: "calm", go: () => g.setView("factions") });
   const open = s.reports.filter((r) => openOffer(r, now));
   if (open.length) out.push({ key: "lesson", text: open.length === 1 ? `Something to take along: ${open[0].title}` : `${open.length} fights with something to take along`, tone: "calm", go: () => g.setView("reports") });
   if (newsUnread(s, now)) out.push({ key: "news", text: "The morning paper", tone: "calm", card: <Newspaper fold /> });
