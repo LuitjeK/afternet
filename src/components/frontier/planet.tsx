@@ -18,7 +18,7 @@ import { RewardLine, ago, duration, range, usePhone } from "../ui";
 import { flightNeeds, missing, roleNeeds } from "@/game/frontier/needs";
 import { knownFormation } from "@/game/frontier/tactics";
 import type { Lead } from "@/game/frontier/raids";
-import { LeadPicker, lossCell, oddsCell, type CompareRow } from "./command";
+import { LeadPicker, LordHere, lossCell, oddsCell, type CompareRow } from "./command";
 import { Needs, useLive } from "./needs";
 import { ForceLine, ForecastLine, ORDER_LABEL, Price, ScanBar, ShipPicker } from "./parts";
 import { TurnWorld } from "./path";
@@ -199,6 +199,7 @@ function PlanetDetail({ coord, onDone }: { coord: string; onDone: () => void }) 
         </dl>}
       </div>
 
+      {open && !c && <LordHere coord={coord} />}
       {open && (p.known || c) && <Character coord={coord} ground={!!c || !!p.intel.defence} />}
 
       {!c && <><h3 className="sub-h">Scan</h3>

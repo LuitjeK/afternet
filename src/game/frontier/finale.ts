@@ -1,6 +1,7 @@
 // The end of a season (Plan 5, 2.2 to 2.4): the siege of The Bastion in the last week, three ways it can end,
 // and what is remembered. Nobody ever loses a season: whoever does nothing has still held out.
 
+import { mood } from "./lords";
 import type { Cost } from "../config";
 import { canPay, pay } from "../economy";
 import { battle, total } from "./combat";
@@ -177,6 +178,7 @@ export function endSeason(s: FSave, kind: EndingKind, at: number) {
   if (s.world) { s.world.plans = []; s.world.event = null; s.world.blockade = null; s.world.quarrel = null; }
   s.honours = [...(s.honours ?? []), honourOf(s)].slice(-20);
   addLog(s, "season", `${ENDINGS[kind].name}. The season is over.`, at);
+  addLog(s, "season", mood(s).after, at);
 }
 /** The last raid of the season, on your base. */
 export function lastRaid(s: FSave, at: number) {

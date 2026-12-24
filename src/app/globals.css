@@ -965,3 +965,8 @@ details.fold[open] > summary::after { content: "▴"; }
 .lesson .tactics { margin: 0; }
 .lesson-done { margin: 12px 0; font-size: 13px; color: var(--teal, #55c7b0); }
 @media (prefers-reduced-motion: reduce) { .film-say { animation: none; } }
+
+/* Generals on the map (Plan 7, step 3). */
+.lord { cursor: pointer; }
+.lord text { fill: #ffb09c; font-size: 13px; font-weight: 700; text-anchor: middle; }
+.general-line.lord { margin: 12px 0 4px; padding: 10px 12px; border: 1px solid #ff6a5255; border-radius: 8px; background: #ff6a520f; cursor: default; }

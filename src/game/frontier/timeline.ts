@@ -9,6 +9,7 @@ import { planetAt } from "./sector";
 import { sightAt } from "./fog";
 import { findUntil } from "./finds";
 import { PLAN_TITLE } from "./plans";
+import { GENERALS } from "./generals";
 import { SHIFTS } from "./kinds";
 import { RINGS } from "./finale";
 
@@ -23,6 +24,7 @@ export function coming(s: FSave, now: number): Coming[] {
   else if (w?.front.next) out.push({ id: "front", at: w.front.next.at, kind: "threat", text: "The front moves", view: "command" });
   if (w?.blockade) out.push({ id: "blockade", at: w.blockade.until, kind: "threat", text: `Blockade of ${nameOfSystem(s, w.blockade.system)} ends`, view: "command" });
   if (w?.event) out.push({ id: "event", at: w.event.until, kind: "season", text: "Answer needed", view: "command" });
+  for (const d of GENERALS) { const l = w?.lords?.[d.id]; if (l && !l.goneUntil && !l.raid && sightAt(s, l.coord) === "open") out.push({ id: `lord${d.id}`, at: l.here ? l.leavesAt : l.arrivesAt, kind: "threat", text: `${d.name.split(" ").at(-1)} ${l.here ? "leaves" : "reaches"} ${name(l.coord)}`, coord: l.coord }); }
   for (const x of w?.shifts ?? []) out.push({ id: `shift${x.coord}`, at: x.on ? x.until : x.from, kind: "season", text: x.on ? `${name(x.coord)} is calm again` : `${SHIFTS[x.id].name} on ${name(x.coord)}`, coord: x.coord });
   for (const f of s.fleets) {
     const c = f.coord;

@@ -5,11 +5,12 @@
 
 import { useState, type ReactNode } from "react";
 import { MAX_CAPTAINS, TRAITS, TRAIT_IDS, captainBlocked, captainOf, leads, type Captain } from "@/game/frontier/captains";
-import { nameOfSystem } from "@/game/frontier/colonies";
+import { activeColonies, nameOfSystem } from "@/game/frontier/colonies";
 import { SHIP_IDS, type ShipId } from "@/game/frontier/config";
 import * as F from "@/game/frontier/engine";
 import { BASTION } from "@/game/frontier/finale";
 import { FIND_TEXT, FIND_TITLE, HINT, answerFind, explore, exploreBlocked, findIn, findOptions, findUntil } from "@/game/frontier/finds";
+import { lordForce, lordOn, lordTo, wants, whereabouts } from "@/game/frontier/lords";
 import { GENERALS, GRUDGE, KNOWN_AT, MAX_GRUDGE, generalDef, generalState, knowsWeakness, type GeneralId } from "@/game/frontier/generals";
 import type { Lead } from "@/game/frontier/raids";
 import { coordOf, planetAt } from "@/game/frontier/sector";
@@ -109,8 +110,23 @@ export function CaptainsPanel() {
   );
 }
 
+/** What they would go for if they came now. Change that, and they change their mind. */
+function aim(s: F.FSave, id: GeneralId) {
+  const w = wants(s, id, activeColonies(s));
+  return w.coord ? `${planetAt(s.seed, w.coord)!.name}: ${w.why}.` : id === "thief" ? `${s.homeName}: ${w.why}.` : "Nothing of yours yet.";
+}
+/** On a planet: a general stands there, or will. */
+export function LordHere({ coord }: { coord: string }) {
+  const g = useFrontier(), s = g.save, on = lordOn(s, coord), to = lordTo(s, coord), id = on ?? to;
+  if (!id) return null;
+  const d = generalDef(id), l = s.world!.lords![id]!, n = lordForce(s, id, g.now);
+  return (
+    <div className="general-line lord"><Face name={d.name} size={48} /><p><b>{d.name} {on ? "is here" : "is on the way here"}.</b> {on ? <>About {n} extra drones, and they leave in <Countdown endsAt={l.leavesAt} now={g.now} />. Beat them here and nobody raids you in their name for 4 days. Or wait: part of the garrison leaves with them.</> : <>There in <Countdown endsAt={l.arrivesAt} now={g.now} />, with about {n} extra drones. Be earlier, or stay away.</>}</p></div>
+  );
+}
+
 export function GeneralsPanel() {
-  const s = useFrontier().save, met = GENERALS.filter((x) => s.generals?.[x.id]);
+  const g = useFrontier(), s = { ...g.save, stock: g.stock, levels: g.levels }, met = GENERALS.filter((x) => s.generals?.[x.id]);
   if (!met.length) return null;
   return (
     <Panel title="Their generals" meta={`${met.length} of ${GENERALS.length} met`} className="generals">
@@ -121,6 +137,8 @@ export function GeneralsPanel() {
             <article key={d.id}>
               <div className="who"><Face name={d.name} size={104} /><div><b>{d.name}</b><div className="gold" style={{ fontSize: 13 }}>{d.nick}</div><div className="muted" style={{ fontSize: 12 }}>You beat them {x.beaten}×, they beat you {x.won}×</div></div></div>
               <p>{d.style}</p>
+              {s.world?.lords?.[d.id] && <p><b>Where.</b> {whereabouts(s, d.id).text}</p>}
+              <p><b>After.</b> {aim(s, d.id)}</p>
               <p className="muted">{d.does}{more ? `, and ${Math.round(more * 100)}% stronger since you beat them` : ""}.</p>
               {x.insight >= KNOWN_AT ? <p><b className="teal">Weak spot.</b> {d.weak}</p> : <p className="gold">Weak spot unknown. {x.insight ? "One more encounter will show it," : "Two encounters will show it,"} or an activity scan of a world where they gather or left from.</p>}
             </article>

@@ -256,6 +256,13 @@ After more than half an hour away you go card by card through it (`recap.ts`, `r
 - **They don't always fight on**: from your fourth win, a garrison that faces 2.5 times its power may flee (the drones turn up on another world), give up (let them go or strip their ships) or ask for four hours. Mercy moves both the chance that they give up and the chance that the request is a trap. Doing nothing never costs you the landing.
 - **The film** plays above the planet itself: who attacks comes from above, guns stand on the ground. A Storm dives, a Siege closes a ring, Precision aims one gun at a time. It lasts 12 seconds for one round, 20 for three.
 
+## Generals with a will of their own (Plan 7, step 3, `lords.ts`)
+
+- **What they want**: Vann takes your weakest guarded colony, Toller your base when storage is 60% full and otherwise the colony that earns most, Keel the system that most other colonies hang on (blockades). `wants` is one function for raids, plans and the screen, so what you read is what they do. You can bait them. They react to your realm, never to your favourite approach.
+- **They fly around** from the third day (`world.lords`). Where one stands the garrison has extra drones; when they leave, 30% of the garrison goes along and what stays needs time to recover. In open systems you see them fly, next to those you hear a rumour, beyond that nothing. Never in your home system or at The Bastion.
+- **Beat one where they stand** and you get Data, Heat −2, and four days without a raid in that name. A beaten raid keeps its general away for 40 hours. With Vann and Toller both gone a raid comes without a general, 30% smaller.
+- **The Curator** has one of four moods per season, from the seed: patient, paranoid, furious or curious. It shifts garrisons, raids, plans, how soon scans are noticed and how long generals stay. The game never names it before the end; three messages hint at it.
+
 ## Next
 
 Later (Plan 5): the Ossari (4.4).

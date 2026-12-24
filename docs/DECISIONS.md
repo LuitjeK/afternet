@@ -91,3 +91,5 @@
 | 2026-12-24 | **Luck of up to 25% on both sides, told as one event** (Plan 7, 1.2) | 87% of match-ups had the same winner every time, so there was nothing to watch for. Large leads still always win |
 | 2026-12-24 | Watching gives nothing that the report doesn't also give (1.3) | A reward for sitting through a film would make it a chore |
 | 2026-12-24 | The Remnant never gives up before your fourth win (1.4) | Your first fights should be fights |
+| 2026-12-24 | **Raids are aimed, not drawn** (Plan 7, 3.1), and every raid says why it comes | A random target can't be outsmarted. A general with a wish can be baited |
+| 2026-12-24 | Generals are on the map with their own fleet (3.2) | They were names in a report. Now you can hunt them, avoid them, or strike where they just left |

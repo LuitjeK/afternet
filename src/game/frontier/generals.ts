@@ -1,9 +1,9 @@
 // Three generals of the Remnant (Plan 6, 3.4). Each has a way of fighting and a weak spot. Meet them twice, or look
 // into their orders, and you know it. They remember: a beaten general comes back with more.
 
-import { rand } from "../rand";
 import type { Force } from "./combat";
 import { addLog, type FSave, type Raid } from "./engine";
+import { raidOver } from "./lords";
 import type { PlanKind } from "./plans";
 import { MAX_MESSAGES } from "./leaders";
 import { raidFormation } from "./tactics";
@@ -58,11 +58,10 @@ export function generalMet(s: FSave, id: GeneralId | undefined, beaten: boolean,
   const g = edit(s, id);
   if (beaten) { if (++g.beaten === 1) say(s, id, generalDef(id).loses, at); } else if (++g.won === 1) say(s, id, generalDef(id).wins, at);
   learnGeneral(s, id, at);
+  raidOver(s, id, beaten, at);
 }
 
 export const grudge = (s: FSave, id: GeneralId | undefined) => (id ? 1 + GRUDGE * Math.min(MAX_GRUDGE, generalState(s, id).beaten) : 1);
-/** Who leads a raid that heat brought on. */
-export const raidLeader = (seed: number): GeneralId => (rand(seed) < 0.5 ? "hammer" : "thief");
 /** The last raid belongs to whoever has done best against you. */
 export const favourite = (s: FSave): GeneralId => (generalState(s, "thief").won > generalState(s, "hammer").won ? "thief" : "hammer");
 export function shapeRaid(s: FSave, id: GeneralId, f: Force): Force {
