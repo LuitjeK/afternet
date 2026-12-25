@@ -9,6 +9,7 @@ import * as F from "@/game/frontier/engine";
 import { answerEvent, eventDef, eventOptions, optionBlocked } from "@/game/frontier/events";
 import { LEADERS, type Message } from "@/game/frontier/leaders";
 import { sightAt } from "@/game/frontier/fog";
+import { DUG_FORCE } from "@/game/frontier/front";
 import { FOILED_HEAT, PLAN_AFTER, PLAN_TITLE, planText, type Plan } from "@/game/frontier/plans";
 import { planetAt } from "@/game/frontier/sector";
 import { Countdown, Panel, Progress, when } from "../ui";
@@ -54,31 +55,40 @@ export function PlanCard() {
   const plans = [...(w?.plans ?? [])].sort((x, y) => x.until - y.until);
   if (!plans.length && !b) return null;
   const at = (c: string) => `${planetAt(s.seed, c)!.name} (${c})`;
+  const seen = !!next && sightAt(s, next.coord) === "open";
   const hidden = plans.filter((p) => !p.known).length;
   return (
     <Panel title={<span className="race-h danger-text"><Emblem people="remnant" size={22} />{plans.length > 1 ? "They do more than you can stop" : "What the Remnant is doing"}</span>} className="span2">
-      {plans.length > 1 && <p className="muted" style={{ margin: "0 0 12px", fontSize: 13 }}>Pick your fight. Win where they gather and that plan is off, with Heat −{FOILED_HEAT}.</p>}
+      {plans.length > 1 && <p className="muted" style={{ margin: "0 0 12px", fontSize: 13 }}>Pick your fight: every plan has its own place where they gather.</p>}
       <div className="threats">
         {b && (
           <article style={{ ["--tone" as string]: "#c9b8ff" }}>
             <header><b>{nameOfSystem(s, b.system)} is cut off</b><Countdown endsAt={b.until} now={g.now} /></header>
             <p>Your colonies there send nothing home until they leave, or until you win at {at(b.staging)}.</p>
-            <button className="btn sm" onClick={() => g.setTarget(b.staging)}>Attack the blockade</button>
+            <button className="btn sm" onClick={() => g.setTarget(b.staging)}>Attack {at(b.staging)}</button>
           </article>
         )}
         {plans.map((p) => (
           <article key={p.id} style={{ ["--tone" as string]: KIND_COLOR[p.kind] }}>
             <header><b>{PLAN_TITLE[p.kind]}</b><Countdown endsAt={p.until} now={g.now} /></header>
             <Progress startedAt={p.since} endsAt={p.until} now={g.now} tone="gold" />
-            <p>{planText(s, p)}.</p>
+            <p>They want to {planText(s, p).replace(/^\w/, (c) => c.toLowerCase())}.</p>
             <GeneralLine id={planGeneral(p.kind)} />
+            <p><b className="teal">To stop it: </b>{p.known ? <>win a fight on {at(p.staging)}, where they gather, before the time runs out. That also gives Heat −{FOILED_HEAT}.</> : "find out where they gather, then win a fight there before the time runs out."}</p>
             <p className="muted">{PLAN_AFTER[p.kind]}</p>
-            {p.known ? <button className="btn sm" onClick={() => g.setTarget(p.staging)}>They gather at {at(p.staging)}</button> : <span className="gold" style={{ fontSize: 12.5 }}>You don&apos;t know where they gather.</span>}
+            {p.known && <button className="btn sm primary" onClick={() => g.setTarget(p.staging)}>Attack {at(p.staging)}</button>}
           </article>
         ))}
       </div>
-      {hidden > 0 && <p className="muted" style={{ margin: "12px 0 0", fontSize: 13 }}>An activity scan of any Remnant planet shows where the next one gathers. A listening post close to them does it by itself.</p>}
-      {next && <p style={{ margin: "12px 0 0", fontSize: 13 }}><span className="gold">The front: </span>{sightAt(s, next.coord) === "open" ? <button className="linkish" onClick={() => g.setTarget(next.coord)}>{next.dig ? `they dig in on ${at(next.coord)}` : `they settle ${at(next.coord)}`}</button> : "they settle a world in the fog"} in <Countdown endsAt={next.at} now={g.now} />.{!next.dig && " Claim it first, or be there with a fleet."}</p>}
+      {hidden > 0 && <p className="muted" style={{ margin: "12px 0 0", fontSize: 13 }}>To find out where they gather: do an activity scan of any Remnant planet. Each one shows the next place. A listening post close to them does it by itself.</p>}
+      {next && (
+        <div style={{ margin: "14px 0 0", fontSize: 13 }}>
+          <p style={{ margin: "0 0 4px" }}><b className="gold">The front: </b>in <Countdown endsAt={next.at} now={g.now} /> they {next.dig ? "dig in on" : "settle"} {seen ? <button className="linkish" onClick={() => g.setTarget(next.coord)}>{at(next.coord)}</button> : "a world in the fog"}.</p>
+          <p className="muted" style={{ margin: 0 }}>{next.dig
+            ? `This is no attack on you, and you can let it happen. The garrison there gets ${Math.round(DUG_FORCE * 100)}% stronger until you win there, and The Bastion a little stronger too.`
+            : `This is no attack on you. That world is still free: ${seen ? "claim it first if you want it, or you will" : "once they are there, you"} have to fight for it. It also makes The Bastion a little stronger.`}</p>
+        </div>
+      )}
     </Panel>
   );
 }
